@@ -80,7 +80,10 @@ CommandLinePreprocessor::GetCobaltParamSwitchDefaults() {
        // fragmentation.
        "--no-decommit-pooled-pages,"
        // Disable v8 concurrent marking by default.
-       "--no-concurrent-marking"},
+       "--no-concurrent-marking,"
+       // WebAssembly.Memory.prototype.type(), which CobaltWebAssembly uses to
+       // find memories that can't grow (cobalt/wasm/README.md).
+       "--experimental-wasm-type-reflection"},
       // Enable precise memory info so we can make accurate client-side
       // measurements.
       {::switches::kEnableBlinkFeatures, "PreciseMemoryInfo"},

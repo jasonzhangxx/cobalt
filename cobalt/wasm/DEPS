@@ -1,0 +1,7 @@
+include_rules = [
+  # The ABI and its host implementations don't depend on a Wasm engine; the
+  # binding backends (e.g. Blink's CobaltWebAssembly) do.
+  "-gin",
+  "-third_party/blink",
+  "-v8",
+]

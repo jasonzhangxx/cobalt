@@ -2154,6 +2154,13 @@ _CONFIG = [
         ]
     },
     {
+        'paths': ['third_party/blink/renderer/modules/cobalt/wasm/'],
+        'allowed': [
+            # CobaltWebAssembly binds the Cobalt Wasm ABI (//cobalt/wasm).
+            'cobalt::wasm(::.+)?',
+        ],
+    },
+    {
         'paths': ['third_party/blink/renderer/modules/manifest/'],
         'allowed': [
             'net::IsValidTopLevelMimeType',

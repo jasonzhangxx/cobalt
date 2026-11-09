@@ -1,0 +1,60 @@
+# Copyright 2026 The Cobalt Authors. All Rights Reserved.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+import("//cobalt/wasm/abi/abi.gni")
+
+# Generates a binding backend's table of every Cobalt Wasm import, as
+# $target_gen_dir/<target_name>.cc. The backend compiles it with its own
+# sources (get_target_outputs()) and depends on //cobalt/wasm:host.
+#
+#   bind_header (required): include path of the backend's bind header. In
+#       `bind_namespace`, it must provide the WasmImport type, the
+#       COBALT_WASM_BIND(module, name, function) macro, which makes a
+#       WasmImport from a host implementation, and the declaration
+#       base::span<const WasmImport> GetCobaltWasmImports(), which the
+#       generated file defines.
+#   bind_namespace (required): the backend's C++ namespace, e.g. "blink".
+#   deps, visibility (optional)
+#
+# Example:
+#   cobalt_wasm_import_table("cobalt_wasm_import_table") {
+#     bind_header = "third_party/blink/renderer/modules/cobalt/wasm/wasm_bind.h"
+#     bind_namespace = "blink"
+#   }
+template("cobalt_wasm_import_table") {
+  assert(defined(invoker.bind_header), "Set bind_header")
+  assert(defined(invoker.bind_namespace), "Set bind_namespace")
+  action(target_name) {
+    forward_variables_from(invoker,
+                           [
+                             "deps",
+                             "visibility",
+                           ])
+    script = "//cobalt/wasm/tools/gen_wasm_abi.py"
+    inputs = [ cobalt_wasm_abi_common ] + cobalt_wasm_abi_headers
+    outputs = [ "$target_gen_dir/$target_name.cc" ]
+    args = [
+             "--common",
+             rebase_path(cobalt_wasm_abi_common, root_build_dir),
+             "--source-root",
+             rebase_path("//", root_build_dir),
+             "--import-table-out",
+             rebase_path(outputs[0], root_build_dir),
+             "--bind-header",
+             invoker.bind_header,
+             "--bind-namespace",
+             invoker.bind_namespace,
+           ] + rebase_path(cobalt_wasm_abi_headers, root_build_dir)
+  }
+}

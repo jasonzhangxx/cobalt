@@ -48,8 +48,10 @@ TEST(CobaltSwitchDefaultsAndroidTest, DefaultSwitchesApplied) {
   EXPECT_EQ("2", cmd_line.GetSwitchValueASCII(::switches::kNumRasterThreads));
   EXPECT_EQ("26214400",
             cmd_line.GetSwitchValueASCII(switches::kMaxHttpCacheSize));
-  EXPECT_EQ("--no-decommit-pooled-pages,--no-concurrent-marking",
-            cmd_line.GetSwitchValueASCII(blink::switches::kJavaScriptFlags));
+  EXPECT_EQ(
+      "--no-decommit-pooled-pages,--no-concurrent-marking,"
+      "--experimental-wasm-type-reflection",
+      cmd_line.GetSwitchValueASCII(blink::switches::kJavaScriptFlags));
   EXPECT_EQ("PreciseMemoryInfo",
             cmd_line.GetSwitchValueASCII(::switches::kEnableBlinkFeatures));
   EXPECT_EQ(
@@ -105,7 +107,7 @@ TEST(CobaltSwitchDefaultsAndroidTest, MergeFeaturesAndFlagsWithUserOverrides) {
       cmd_line.GetSwitchValueASCII(::switches::kDisableFeatures));
   EXPECT_EQ(
       "--no-decommit-pooled-pages,--no-concurrent-marking,"
-      "--test-flag,--another-flag",
+      "--experimental-wasm-type-reflection,--test-flag,--another-flag",
       cmd_line.GetSwitchValueASCII(blink::switches::kJavaScriptFlags));
   EXPECT_EQ("TestBlinkFeature,PreciseMemoryInfo",
             cmd_line.GetSwitchValueASCII(::switches::kEnableBlinkFeatures));

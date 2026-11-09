@@ -1,0 +1,103 @@
+# Copyright 2026 The Cobalt Authors. All Rights Reserved.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# The Cobalt Wasm ABI and its host implementations, independent of any Wasm
+# engine. A binding backend (Blink's CobaltWebAssembly, in
+# third_party/blink/renderer/modules/cobalt/wasm) binds them with
+# cobalt_wasm_import_table() (import_table.gni). See README.md.
+
+import("//cobalt/wasm/abi/abi.gni")
+
+# The contract: plain C headers, shared with Wasm guests.
+source_set("abi") {
+  sources = [ cobalt_wasm_abi_common ] + cobalt_wasm_abi_headers
+}
+
+# The env every host implementation gets.
+static_library("env") {
+  sources = [
+    "wasm_env.cc",
+    "wasm_env.h",
+  ]
+  public_deps = [ "//base" ]
+}
+
+# Generates, from the ABI headers, the declarations of the host
+# implementations.
+action("generate_host_imports") {
+  script = "tools/gen_wasm_abi.py"
+  inputs = [ cobalt_wasm_abi_common ] + cobalt_wasm_abi_headers
+  outputs = [ "$target_gen_dir/host_imports.h" ]
+  args = [
+           "--common",
+           rebase_path(cobalt_wasm_abi_common, root_build_dir),
+           "--source-root",
+           rebase_path("//", root_build_dir),
+           "--host-header-out",
+           rebase_path(outputs[0], root_build_dir),
+         ] + rebase_path(cobalt_wasm_abi_headers, root_build_dir)
+}
+
+# The generated declarations of the host implementations.
+source_set("host_imports") {
+  sources = get_target_outputs(":generate_host_imports")
+  public_deps = [
+    ":env",
+    ":generate_host_imports",
+  ]
+}
+
+# The host implementation of each ABI.
+static_library("host") {
+  sources = [
+    "host/dogfood/dogfood_imports.cc",
+    "host/foo/foo_imports.cc",
+  ]
+  public_deps = [ ":host_imports" ]
+  deps = [
+    ":abi",
+    "//base",
+  ]
+}
+
+source_set("test_support") {
+  testonly = true
+  sources = [
+    "test/fake_wasm_env.cc",
+    "test/fake_wasm_env.h",
+  ]
+  public_deps = [
+    ":env",
+    "//base",
+  ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "host/dogfood/dogfood_imports_unittest.cc",
+    "host/foo/foo_imports_unittest.cc",
+    "wasm_env_unittest.cc",
+  ]
+  deps = [
+    ":abi",
+    ":env",
+    ":host",
+    ":host_imports",
+    ":test_support",
+    "//base",
+    "//base/test:test_support",
+    "//testing/gtest",
+  ]
+}

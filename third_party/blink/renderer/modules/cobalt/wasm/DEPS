@@ -1,0 +1,5 @@
+include_rules = [
+  "+cobalt/wasm/abi",
+  "+cobalt/wasm/host_imports.h",
+  "+cobalt/wasm/wasm_env.h",
+]

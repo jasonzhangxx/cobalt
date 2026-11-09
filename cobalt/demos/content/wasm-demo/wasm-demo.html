@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<!--
+ Copyright 2026 The Cobalt Authors. All Rights Reserved.
+
+ Licensed under the Apache License, Version 2.0 (the "License");
+ you may not use this file except in compliance with the License.
+ You may obtain a copy of the License at
+
+     http://www.apache.org/licenses/LICENSE-2.0
+
+ Unless required by applicable law or agreed to in writing, software
+ distributed under the License is distributed on an "AS IS" BASIS,
+ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ See the License for the specific language governing permissions and
+ limitations under the License.
+-->
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Cobalt Wasm ABI demo</title>
+  <style>
+    body {
+      background-color: #1e1e1e;
+      color: #e0e0e0;
+      font-family: monospace;
+      font-size: 20px;
+      margin: 40px;
+    }
+    h1 { font-size: 32px; }
+    .pass { color: #7cd67c; }
+    .fail { color: #ff7070; }
+    #log { white-space: pre-wrap; }
+  </style>
+  <script src="wasm-demo.js"></script>
+</head>
+<body>
+  <h1>Cobalt Wasm ABI demo</h1>
+  <p>
+    Instantiates foo_demo.wasm with CobaltWebAssembly.instantiate(), on the
+    main thread and in a dedicated worker. The module imports
+    cobalt_foo.{foo,boo} and cobalt_dogfood.woo from Cobalt and demo.done from
+    this page.
+  </p>
+  <div id="log"></div>
+  <script>
+    function log(message, className) {
+      const line = document.createElement('div');
+      line.textContent = message;
+      if (className) {
+        line.className = className;
+      }
+      document.getElementById('log').appendChild(line);
+      console.log(message);
+    }
+
+    async function runInWorker() {
+      const worker = new Worker('wasm-demo-worker.js');
+      await new Promise((resolve) => {
+        worker.onmessage = (event) => {
+          if (event.data.done) {
+            resolve();
+          } else {
+            log(event.data.message, event.data.className);
+          }
+        };
+        worker.onerror = (event) => {
+          log('[worker] ' + event.message, 'fail');
+          resolve();
+        };
+      });
+      worker.terminate();
+    }
+
+    window.onload = async () => {
+      await runWasmDemo('main thread', log);
+      await runInWorker();
+    };
+  </script>
+</body>
+</html>

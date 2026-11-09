@@ -213,6 +213,7 @@ component("modules") {
       "//third_party/blink/renderer/modules/cobalt/h5vcc_storage",
       "//third_party/blink/renderer/modules/cobalt/h5vcc_system",
       "//third_party/blink/renderer/modules/cobalt/h5vcc_updater",
+      "//third_party/blink/renderer/modules/cobalt/wasm",
     ]
 
     if (use_starboard_media) {
@@ -774,6 +775,14 @@ source_set("unit_tests") {
     sources += [
       "cobalt/h5vcc_accessibility/h_5_vcc_accessibility_test.cc",
       "cobalt/h5vcc_experiments/experiments_utils_test.cc",
+      "cobalt/wasm/cobalt_wasm_env_test.cc",
+      "cobalt/wasm/cobalt_web_assembly_test.cc",
+      "cobalt/wasm/testing/wasm_binding_test_helpers.cc",
+      "cobalt/wasm/testing/wasm_binding_test_helpers.h",
+      "cobalt/wasm/testing/wasm_test_helpers.cc",
+      "cobalt/wasm/testing/wasm_test_helpers.h",
+      "cobalt/wasm/wasm_bind_test.cc",
+      "cobalt/wasm/wasm_import_registry_test.cc",
     ]
   }
 
@@ -869,7 +878,11 @@ source_set("unit_tests") {
   }
 
   if (is_cobalt) {
-    deps += [ "//third_party/blink/renderer/modules/cobalt/h5vcc_experiments:experiments_utils" ]
+    deps += [
+      "//cobalt/wasm:abi",
+      "//cobalt/wasm:env",
+      "//third_party/blink/renderer/modules/cobalt/h5vcc_experiments:experiments_utils",
+    ]
     deps -= [
       "//third_party/blink/renderer/modules/hid:unit_tests",
       "//third_party/blink/renderer/modules/ml:unit_tests",

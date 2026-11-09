@@ -90,8 +90,8 @@ TEST(CobaltSwitchDefaultsTest, MergeJavaScriptFlags) {
 
   // V8 flags are last-wins, so defaults are prepended and the caller's flags
   // come last.
-  EXPECT_EQ(std::string("--no-decommit-pooled-pages --no-concurrent-marking,"
-                        "--expose-gc"),
+  EXPECT_EQ(std::string("--no-decommit-pooled-pages --no-concurrent-marking "
+                        "--experimental-wasm-type-reflection,--expose-gc"),
             GetSwitchValue(cmd_line_pxr, blink::switches::kJavaScriptFlags));
 }
 
