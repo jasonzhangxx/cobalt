@@ -76,6 +76,12 @@ class V8_EXPORT WasmMemoryObject : public Object {
    */
   Local<ArrayBuffer> Buffer();
 
+  /**
+   * Returns true if the memory can never grow: it has a declared maximum,
+   * and its size is that maximum. The memory then never moves either.
+   */
+  bool IsAtMaximum();
+
   V8_INLINE static WasmMemoryObject* Cast(Value* value) {
 #ifdef V8_ENABLE_CHECKS
     CheckCast(value);
