@@ -148,16 +148,16 @@ class CppFilesIncludesAndOrderTest(unittest.TestCase):
         _extract_includes(cpp['demo_host.h']), [
             '<string_view>',
             '"base/containers/span.h"',
+            '"cobalt/wasm/gen/host/other_host.h"',
             '"cobalt/wasm/host/core/wasm_env.h"',
-            '"cobalt/wasm/host/gen/other_host.h"',
         ])
     self.assertEqual(
         _extract_includes(cpp['demo_raw.h']), [
             '<stddef.h>',
             '<stdint.h>',
+            '"cobalt/wasm/gen/host/other_host.h"',
+            '"cobalt/wasm/gen/host/other_raw.h"',
             '"cobalt/wasm/host/core/wasm_env.h"',
-            '"cobalt/wasm/host/gen/other_host.h"',
-            '"cobalt/wasm/host/gen/other_raw.h"',
         ])
     # `_glue.cc` includes `<stddef.h>` (offsetof / size_t), `<string.h>`
     # (memset in ToWire), `bind.h` (BindRepeating), `guest_memory.h`,
@@ -168,12 +168,12 @@ class CppFilesIncludesAndOrderTest(unittest.TestCase):
             '<stddef.h>',
             '<string.h>',
             '"base/functional/bind.h"',
+            '"cobalt/wasm/gen/host/demo_host.h"',
+            '"cobalt/wasm/gen/host/demo_raw.h"',
+            '"cobalt/wasm/gen/host/other_raw.h"',
+            '"cobalt/wasm/gen/host/runtime_raw.h"',
             '"cobalt/wasm/host/core/guest_memory.h"',
             '"cobalt/wasm/host/core/wasm_env.h"',
-            '"cobalt/wasm/host/gen/demo_host.h"',
-            '"cobalt/wasm/host/gen/demo_raw.h"',
-            '"cobalt/wasm/host/gen/other_raw.h"',
-            '"cobalt/wasm/host/gen/runtime_raw.h"',
         ])
 
   def test_order_in_host_raw_and_glue_and_runtime_callbacks_g7_2_to_g7_4(self):
@@ -365,19 +365,19 @@ class CppFilesIncludesAndOrderTest(unittest.TestCase):
         '# To change this file, change the IDL files and run\n'
         '# cobalt/wasm/tools/regen.py.\n'
         '\n'
-        'cobalt_wasm_host_gen_sources = [\n'
-        '  "//cobalt/wasm/host/gen/demo_glue.cc",\n'
-        '  "//cobalt/wasm/host/gen/demo_host.h",\n'
-        '  "//cobalt/wasm/host/gen/demo_raw.h",\n'
-        '  "//cobalt/wasm/host/gen/runtime_host.h",\n'
-        '  "//cobalt/wasm/host/gen/runtime_raw.h",\n'
+        'cobalt_wasm_gen_host_sources = [\n'
+        '  "//cobalt/wasm/gen/host/demo_glue.cc",\n'
+        '  "//cobalt/wasm/gen/host/demo_host.h",\n'
+        '  "//cobalt/wasm/gen/host/demo_raw.h",\n'
+        '  "//cobalt/wasm/gen/host/runtime_host.h",\n'
+        '  "//cobalt/wasm/gen/host/runtime_raw.h",\n'
         ']\n')
     self.assertEqual(emit_cpp.CppEmitter(mod).sources_gni(), expected_default)
 
     custom_gni = emit_cpp.CppEmitter(mod, 'alt/My-Gen').sources_gni()
     self.assertIn('\nalt_my_gen_sources = [\n', custom_gni)
     self.assertIn('  "//alt/My-Gen/demo_host.h",\n', custom_gni)
-    self.assertNotIn('cobalt_wasm_host_gen_sources', custom_gni)
+    self.assertNotIn('cobalt_wasm_gen_host_sources', custom_gni)
 
 
 class CppConstantsNestedArraysAndCommentsTest(unittest.TestCase):

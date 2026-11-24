@@ -35,10 +35,11 @@ IDL files (.widl)
                                         | v8_binding_gen.py:               |
                                         | the engine generator for V8      |---> v8_binding_table.h,
                                         +----------------------------------+     v8_import_binding.cc,
-                                                                                 v8_export_binding.cc
+                                                                                 v8_export_binding.cc,
+                                                                                 sources.gni
 ```
 
-- **G1.1** There are two programs. The *IDL generator*, `widl_gen.py`, reads the IDL files and writes the host binding (Part IV of the specification), the guest binding (Part V) and the binding description (chapter 3 of the engine binding document). It can also write the list of the generated C++ files, for the build (G7.6). The *engine generator for V8*, `v8_binding_gen.py`, reads the binding description and writes the engine binding for V8 (chapters 5 and 6 of the engine binding document). Another engine gets an engine generator of its own, and nothing else changes.
+- **G1.1** There are two programs. The *IDL generator*, `widl_gen.py`, reads the IDL files and writes the host binding (Part IV of the specification), the guest binding (Part V) and the binding description (chapter 3 of the engine binding document). It can also write the list of the generated C++ files, for the build (G7.6). The *engine generator for V8*, `v8_binding_gen.py`, reads the binding description and writes the engine binding for V8 (chapters 5 and 6 of the engine binding document), and it can write the list of its files too (G12.6). Another engine gets an engine generator of its own, and nothing else changes.
 - **G1.2** The two programs share no code. An engine generator reads the binding description and no IDL file (E3.2): the description is the whole contract between the two.
 - **G1.3** Both are Python 3 scripts that use the standard library only. They need no build step and no package, so the same scripts run by hand, from another script, and from a step of a build.
 - **G1.4** The IDL generator has no file format of its own between its front end and its emitters. A run that writes only some of the outputs reads and checks all the IDL files again (G4.1). So one run can write every output, and a run can also write the host binding alone, or the guest binding alone.
@@ -78,10 +79,10 @@ widl_gen.py [options] FILE.widl ...
 | `--guest-out-dir=DIR` | writes the Rust guest binding to `DIR` | not written |
 | `--description-out=FILE` | writes the binding description to `FILE` | not written |
 | `--sources-gni-out=FILE` | writes the list of the generated C++ files to `FILE`, for a `BUILD.gn` file (G7.6) | not written |
-| `--gen-include-dir=DIR` | the directory of the generated C++ files, as an `#include` line has it: a path from the root of the source tree (G7.1, G7.6) | `cobalt/wasm/host/gen` |
+| `--gen-include-dir=DIR` | the directory of the generated C++ files, as an `#include` line has it: a path from the root of the source tree (G7.1, G7.6) | `cobalt/wasm/gen/host` |
 | `--core-include-dir=DIR` | the directory of the C++ support code, as an `#include` line has it: a path from the root of the source tree | `cobalt/wasm/host/core` |
 | `--rust-support-modules=a,b,...` | the modules of the Rust support code, which `lib.rs` declares (G8.2) | `callbacks,panics,payload,wire` |
-| `--rust-support-dir=PATH` | the directory of the Rust support files, as a path from the directory of `lib.rs`, such as `..` (G8.2) | the directory of `lib.rs` |
+| `--rust-support-dir=PATH` | the directory of the Rust support files, as a path from the directory of `lib.rs`, such as `../../guest` (G8.2) | the directory of `lib.rs` |
 | `--clang-format=PATH`, `--clang-format-style=STYLE` | the `clang-format` to run on the C++ files, and its `--style` | not laid out; `Chromium` |
 | `--rustfmt=PATH`, `--rustfmt-config=FILE` | the `rustfmt` to run on the Rust files, and its `rustfmt.toml` | not laid out; none |
 | `--werror` | a warning fails the run | off |
@@ -102,10 +103,10 @@ widl_gen.py [options] FILE.widl ...
 ```
 python3 cobalt/wasm/tools/widl/widl_gen.py \
     --include-root=. \
-    --host-out-dir=cobalt/wasm/host/gen \
-    --description-out=cobalt/wasm/host/gen/binding_description.json \
-    --sources-gni-out=cobalt/wasm/host/gen/sources.gni \
-    --guest-out-dir=cobalt/wasm/guest/gen --rust-support-dir=.. \
+    --host-out-dir=cobalt/wasm/gen/host \
+    --description-out=cobalt/wasm/gen/host/binding_description.json \
+    --sources-gni-out=cobalt/wasm/gen/host/sources.gni \
+    --guest-out-dir=cobalt/wasm/gen/guest --rust-support-dir=../../guest \
     --clang-format=buildtools/linux64-format/clang-format \
     --clang-format-style=file:.clang-format \
     --rustfmt=third_party/rust-toolchain/bin/rustfmt \
@@ -212,14 +213,14 @@ cobalt/wasm/idl/include/player.widl:2:10: error: 'cobalt/wasm/idl/drm.widl' is i
 
   The caller gives the formatters and their files with options (G3.1). A run without them leaves the code as the emitters write it, one statement on each line, which compiles and is not meant to be read. Generated code that is checked in, or that a document shows, is laid out.
 
-  A laid-out file is one that its formatter leaves as it is. So a checked-in generated file passes the format check of the tree as a hand-written file does, and someone who runs a formatter over the tree does not change it. (Checked on the generated files of the examples, of `zoo` and of `wide`: `clang-format` and `rustfmt` give each of the 57 files back unchanged, and `gn format` each of the three `sources.gni`.)
+  A laid-out file is one that its formatter leaves as it is. So a checked-in generated file passes the format check of the tree as a hand-written file does, and someone who runs a formatter over the tree does not change it. (Checked on the generated files of the examples, of `zoo` and of `wide`: `clang-format` and `rustfmt` give each of the 57 files back unchanged, and `gn format` each of the three `sources.gni` of the IDL generator, and the one of the engine generator.)
 
   *Informative.* The examples of the specification break some lines in other places than the generator does: its Rust examples are laid out with 120 columns. The specification says so (R16.1, R17.1).
 - **G6.5** *The first comments.* A generated C++ or Rust file starts with the copyright header that the hand-written files of `cobalt/` have, as `//` comments, and then a blank line: `Copyright 2026 The Cobalt Authors. All Rights Reserved.` and the notice of the Apache License 2.0. The header is fixed text of the generator, year included (G6.2), and there is no option for it: the `cpplint` of the tree asks for it in every C++ file.
 
   Then every generated file has a comment that says which IDL file it is generated from, what it is, and, in C++, "Do not edit". In Rust it is a `//!` comment, as in the examples of the specification.
 
-  That comment ends with a paragraph of its own, which tells a reader how the file is changed: `To change this file, change the IDL file and run cobalt/wasm/tools/regen.py.` A file that is generated from all the IDL files, which `lib.rs`, `sources.gni` and the three files of the engine generator are, has `the IDL files` there. The path of the script is fixed text of the generator too.
+  That comment ends with a paragraph of its own, which tells a reader how the file is changed: `To change this file, change the IDL file and run cobalt/wasm/tools/regen.py.` A file that is generated from all the IDL files, which `lib.rs`, `sources.gni` and the files of the engine generator are, has `the IDL files` there. The path of the script is fixed text of the generator too.
 
   `sources.gni` has the same comments, with `#`. The binding description has no comment at all: JSON has none.
 
@@ -247,8 +248,8 @@ cobalt/wasm/idl/include/player.widl:2:10: error: 'cobalt/wasm/idl/drm.widl' is i
   // To change this file, change the IDL file and run
   // cobalt/wasm/tools/regen.py.
 
-  #ifndef COBALT_WASM_HOST_GEN_PLAYER_HOST_H_
-  #define COBALT_WASM_HOST_GEN_PLAYER_HOST_H_
+  #ifndef COBALT_WASM_GEN_HOST_PLAYER_HOST_H_
+  #define COBALT_WASM_GEN_HOST_PLAYER_HOST_H_
   ```
 - **G6.6** *Comments of the IDL files.* The generator carries these comments into the files that people read, `<interface>_host.h` and `<interface>.rs`, as `//` comments with the text unchanged:
 
@@ -266,7 +267,7 @@ cobalt/wasm/idl/include/player.widl:2:10: error: 'cobalt/wasm/idl/drm.widl' is i
 
 Chapter 16 of the specification defines the content of the three C++ files of an interface. This chapter adds what a generator has to decide beyond it.
 
-- **G7.1** *The frame of a file.* A header has an include guard that is made from its path: `COBALT_WASM_HOST_GEN_PLAYER_HOST_H_` for `cobalt/wasm/host/gen/player_host.h`. A file includes what its own text uses, and nothing else:
+- **G7.1** *The frame of a file.* A header has an include guard that is made from its path: `COBALT_WASM_GEN_HOST_PLAYER_HOST_H_` for `cobalt/wasm/gen/host/player_host.h`. A file includes what its own text uses, and nothing else:
 
   | Used in the file | Include |
   |---|---|
@@ -295,24 +296,24 @@ Chapter 16 of the specification defines the content of the three C++ files of an
   | `float` | the shortest decimal text that gives the `float` back, with the suffix `f`: `0.1f` | the same text, without the suffix |
   | `string` | the literal, in double quotes | the same |
 
-- **G7.6** *The list of the files.* With `--sources-gni-out=FILE`, the generator writes a GN file that has one list: every generated C++ file of the run, sorted by name, each as a path from the root of the source tree, which is `//` and the directory of `--gen-include-dir`. The name of the list is that directory with `_` for every other character than a letter or a digit, and `_sources`: `cobalt_wasm_host_gen_sources` with the default. A `BUILD.gn` file imports the file and takes the list as the sources of its target, so a new interface needs no change to it. The file starts with the comments of G6.5, and is written as `gn format` leaves it.
+- **G7.6** *The list of the files.* With `--sources-gni-out=FILE`, the generator writes a GN file that has one list: every generated C++ file of the run, sorted by name, each as a path from the root of the source tree, which is `//` and the directory of `--gen-include-dir`. The name of the list is that directory in lower case, with `_` for every other character than a letter or a digit, and `_sources`: `cobalt_wasm_gen_host_sources` with the default. A `BUILD.gn` file imports the file and takes the list as the sources of its target, so a new interface needs no change to it. The file starts with the comments of G6.5, and is written as `gn format` leaves it.
 
   So that the path and the name are valid in GN, in an `#include` line and in an include guard, the directory of `--gen-include-dir` MUST be a path from the root of the source tree that starts with a letter and whose parts have letters, digits, `_`, `-` and `.` only, with no part `.` or `..`. A `/` at its end is dropped. The IDL generator refuses another value, and the same holds for its `--core-include-dir`.
 
-  The option does not need `--host-out-dir`: the names of the files depend only on the interfaces. The engine generator has no such option: it always writes the same three files (chapter 12).
+  The option does not need `--host-out-dir`: the names of the files depend only on the interfaces. The engine generator has the same option, for its own files (G12.6).
 
 *Example.* `sources.gni` for the examples, after its first comments:
 
 ```
-cobalt_wasm_host_gen_sources = [
-  "//cobalt/wasm/host/gen/demo_glue.cc",
-  "//cobalt/wasm/host/gen/demo_host.h",
-  "//cobalt/wasm/host/gen/demo_raw.h",
-  "//cobalt/wasm/host/gen/player_glue.cc",
-  "//cobalt/wasm/host/gen/player_host.h",
-  "//cobalt/wasm/host/gen/player_raw.h",
-  "//cobalt/wasm/host/gen/runtime_host.h",
-  "//cobalt/wasm/host/gen/runtime_raw.h",
+cobalt_wasm_gen_host_sources = [
+  "//cobalt/wasm/gen/host/demo_glue.cc",
+  "//cobalt/wasm/gen/host/demo_host.h",
+  "//cobalt/wasm/gen/host/demo_raw.h",
+  "//cobalt/wasm/gen/host/player_glue.cc",
+  "//cobalt/wasm/gen/host/player_host.h",
+  "//cobalt/wasm/gen/host/player_raw.h",
+  "//cobalt/wasm/gen/host/runtime_host.h",
+  "//cobalt/wasm/gen/host/runtime_raw.h",
 ]
 ```
 
@@ -373,16 +374,16 @@ Chapter 17 of the specification defines the content of the Rust files. This chap
 
   Without `--rust-support-dir`, the support files are in the directory of `lib.rs`. With `--rust-support-dir=PATH` they are in another directory, which R17.2 allows, and the declaration of each support module also has the attribute `#[path = "PATH/<module>.rs"]`. `PATH` is written into a Rust string as it is, so it has `/` between its parts, and no `"` and no `\`; a `/` at its end is dropped. It is a path from the directory of `lib.rs`: the generator refuses one that starts with `/`, which would be a path of the machine (G6.2). The name of a module in the crate does not change with it, `crate::wire` either way, so no other generated file depends on the option.
 
-  For example, with the hand-written support files in `cobalt/wasm/guest/` and the generated files in `cobalt/wasm/guest/gen/`, the option is `--rust-support-dir=..`, and `cobalt/wasm/guest/gen/lib.rs` is the root of the binding crate. The support code then starts like this:
+  For example, with the hand-written support files in `cobalt/wasm/guest/` and the generated files in `cobalt/wasm/gen/guest/`, the option is `--rust-support-dir=../../guest`, and `cobalt/wasm/gen/guest/lib.rs` is the root of the binding crate. The support code then starts like this:
 
   ```rust
   // Support code. App code can't use it (R17.6). The interfaces of a build need
   // not use all of it.
   #[allow(dead_code)]
-  #[path = "../callbacks.rs"]
+  #[path = "../../guest/callbacks.rs"]
   mod callbacks;
   #[allow(dead_code)]
-  #[path = "../panics.rs"]
+  #[path = "../../guest/panics.rs"]
   mod panics;
   ```
 - **G8.3** *The order in `<interface>.rs`:* as in the C++ header (G7.2): the constants and types in the order of the IDL file, the imports, and then the trait of the exports with the `pub use` of the macro.
@@ -395,7 +396,7 @@ Chapter 17 of the specification defines the content of the Rust files. This chap
 Chapter 3 of the engine binding document defines the binding description: its members, and its `version`. This chapter adds what a generator has to decide beyond it:
 
 - **G9.1** The IDL generator writes the `version` 1 (E3.1). A change of the format that an engine generator has to know about gets the next number.
-- **G9.2** `raw_header` is the path of `<interface>_raw.h` under the directory of `--gen-include-dir`. With the default that is `cobalt/wasm/host/gen/<interface>_raw.h`.
+- **G9.2** `raw_header` is the path of `<interface>_raw.h` under the directory of `--gen-include-dir`. With the default that is `cobalt/wasm/gen/host/<interface>_raw.h`.
 - **G9.3** The file is laid out with one function on each line, so that a change of one function is a change of one line.
 
 *Example.* The start of `binding_description.json` for `runtime`, `player` and `demo`:
@@ -407,7 +408,7 @@ Chapter 3 of the engine binding document defines the binding description: its me
     {
       "name": "runtime",
       "namespace": "cobalt_runtime",
-      "raw_header": "cobalt/wasm/host/gen/runtime_raw.h",
+      "raw_header": "cobalt/wasm/gen/host/runtime_raw.h",
       "imports": [
         {"name": "take", "raw_function": "cobalt_runtime_take", "params": ["i32", "i32"], "results": ["i32"], "raw_params": ["dst", "size"]}
       ],
@@ -435,9 +436,10 @@ v8_binding_gen.py --description=FILE --out-dir=DIR [options]
 |---|---|---|
 | `--description=FILE` | the binding description to read | required |
 | `--out-dir=DIR` | where the three files are written | required |
-| `--gen-include-dir=DIR` | the directory of these three files, as an `#include` line has it | `cobalt/wasm/v8/gen` |
-| `--engine-include-dir=DIR` | the directory of the engine layer for V8, as an `#include` line has it | `cobalt/wasm/v8` |
-| `--core-include-dir=DIR` | the directory of the C++ support code, as an `#include` line has it | `cobalt/wasm/host/core` |
+| `--sources-gni-out=FILE` | writes the list of the three files to `FILE`, for a `BUILD.gn` file (G12.6) | not written |
+| `--gen-include-dir=DIR` | the directory of these three files, as an `#include` line has it: a path from the root of the source tree, as G7.6 says for the IDL generator | `cobalt/wasm/gen/v8` |
+| `--engine-include-dir=DIR` | the directory of the engine layer for V8, in the same form | `cobalt/wasm/v8` |
+| `--core-include-dir=DIR` | the directory of the C++ support code, in the same form | `cobalt/wasm/host/core` |
 | `--clang-format=PATH`, `--clang-format-style=STYLE` | as for the IDL generator (G3.1) | not laid out; `Chromium` |
 
 - **G10.2** The exit status is 0 if the files are written, 1 if the binding description is not one that the generator understands (G11.1), and 2 if the generator can't run. G6.1 to G6.5 hold for it too: all or nothing, deterministic, laid out by `clang-format`, and with the same first comments.
@@ -476,6 +478,8 @@ Part II of the engine binding document shows the three files, as informative tex
 | `ArgToV8(call_.isolate(), p)` | the arguments of an export |
 
 *Informative.* The names that find the env, and the class of an export call, are constants of `v8_binding/emit.py`, in one place. The engine layer changed these names twice while the generator was written, and each time the generated code changed in one line of every function, and nothing else did.
+
+- **G12.6** With `--sources-gni-out=FILE`, the generator writes a GN file with one list, as G7.6 says for the IDL generator: the three files, sorted by name, each as a path from the root of the source tree. With the default of `--gen-include-dir` the list is `cobalt_wasm_gen_v8_sources`. The files are always the same three; the list is there so that a `BUILD.gn` file names no generated file itself.
 
 *Example.* The two functions of `cobalt_player.get_info`, whose parameter `info` has the name of something that the slow function uses itself, and the raw function of an export, as the generator writes them:
 
@@ -552,10 +556,10 @@ In `v8_binding/tests/`:
 | File | Tests | What it tests |
 |---|---|---|
 | `description_test.py` | 18 | `v8_binding/description.py` alone: each thing that it refuses (G11.1), with the place that the message names, and what is near to it and is accepted |
-| `emit_test.py` | 6 | `v8_binding/emit.py` alone: the three files (G12.1 to G12.5): the table, the fast and the slow function of an import, the function of an export, the includes |
-| `v8_binding_gen_test.py` | 11 | the command line: the options and the exit status (G10.1, G10.2), the formatter option with a stand-in for a formatter, all or nothing, the same output for two runs, and one run from a description to the three files |
+| `emit_test.py` | 7 | `v8_binding/emit.py` alone: the three files (G12.1 to G12.5): the table, the fast and the slow function of an import, the function of an export, the includes; `sources.gni` (G12.6) |
+| `v8_binding_gen_test.py` | 14 | the command line: the options and the exit status (G10.1, G10.2), the formatter option with a stand-in for a formatter, all or nothing, the same output for two runs, and one run from a description to the three files; `--sources-gni-out` (G12.6); what the include directories can be (G7.6) |
 
-`testing_util.py` and `v8_testing_util.py` have what the test files of one generator share. The result on the scripts in the tree: 411 tests of the IDL generator and 35 of the engine generator, all pass, in about 3 seconds, with Python 3.13 and with the Python 3.11 of the Chrobalt tree. A test of a test: 37 small breaks were made in copies of the scripts, at least one for each test file, and each made a test fail.
+`testing_util.py` and `v8_testing_util.py` have what the test files of one generator share. The result on the scripts in the tree: 411 tests of the IDL generator and 39 of the engine generator, all pass, in about 3 seconds, with Python 3.13 and with the Python 3.11 of the Chrobalt tree. A test of a test: 44 small breaks were made in copies of the scripts, at least one for each test file, and each made a test fail.
 
 **No generated code is stored for the tests.** A test that needs the output of a generator makes it in a temporary directory, checks the text that the rule is about, and removes the directory. There are no golden files: a change of the output does not show as a difference of a stored file. Where generated code is checked in, it shows as a difference of those files. For a construct that only a test interface has, it shows only if a test looks at that text. The tests of the two emitters therefore have the whole glue of one small interface in their own code, function by function: an import with a string, an array, `T*`, `ARRAY(T)*`, an enum and a callback, and exports with and without a payload.
 

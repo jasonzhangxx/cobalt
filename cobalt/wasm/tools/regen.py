@@ -21,10 +21,10 @@ It takes no argument. It runs the IDL generator (widl/widl_gen.py) on every
 (v8_binding/v8_binding_gen.py) on the binding description that the first one
 writes, with the formatters of the source tree. It writes:
 
-  cobalt/wasm/host/gen/   the C++ host binding, binding_description.json and
+  cobalt/wasm/gen/host/   the C++ host binding, binding_description.json and
                           sources.gni
-  cobalt/wasm/guest/gen/  the Rust guest binding
-  cobalt/wasm/v8/gen/     the engine binding for V8
+  cobalt/wasm/gen/guest/  the Rust guest binding
+  cobalt/wasm/gen/v8/     the engine binding for V8, and sources.gni
 
 Each of the three directories has generated files only. This script
 generates into a temporary directory, and puts the three directories in place
@@ -53,12 +53,12 @@ _V8_BINDING_GEN = os.path.join(_TOOLS_DIR, 'v8_binding', 'v8_binding_gen.py')
 
 # Paths from the root of the source tree.
 IDL_DIR = 'cobalt/wasm/idl'
-HOST_GEN_DIR = 'cobalt/wasm/host/gen'
-GUEST_GEN_DIR = 'cobalt/wasm/guest/gen'
-V8_GEN_DIR = 'cobalt/wasm/v8/gen'
-# The Rust support files are in cobalt/wasm/guest/, one directory above the
-# generated lib.rs.
-_RUST_SUPPORT_DIR = '..'
+HOST_GEN_DIR = 'cobalt/wasm/gen/host'
+GUEST_GEN_DIR = 'cobalt/wasm/gen/guest'
+V8_GEN_DIR = 'cobalt/wasm/gen/v8'
+# The Rust support files are in cobalt/wasm/guest/. This is the path to them
+# from the directory of the generated lib.rs, cobalt/wasm/gen/guest/.
+_RUST_SUPPORT_DIR = '../../guest'
 
 
 def tree_formatters():
@@ -126,6 +126,7 @@ def regen(root, clang_format, rustfmt):
             '--description=' + description,
             '--out-dir=' + v8,
             '--gen-include-dir=' + V8_GEN_DIR,
+            '--sources-gni-out=' + os.path.join(v8, 'sources.gni'),
         ], root)
     if status != 0:
       return 2

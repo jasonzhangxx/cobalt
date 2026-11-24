@@ -1651,11 +1651,11 @@ The glue is the generated code between the raw functions (16.8) and the function
 *Example.* `player_glue.cc`, the whole glue file for the file in chapter 10. It has an import with a string and a callback (`create`), an import with an indirect struct (`write_sample`, with its `GuestValue` overload), two imports with a `*` value, an export with no payload (`on_suspend`), and the function that an `ErrorCallback` runs, which has a payload:
 ```cpp
 #include "base/functional/bind.h"
+#include "cobalt/wasm/gen/host/player_host.h"
+#include "cobalt/wasm/gen/host/player_raw.h"
+#include "cobalt/wasm/gen/host/runtime_raw.h"
 #include "cobalt/wasm/host/core/guest_memory.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
-#include "cobalt/wasm/host/gen/player_host.h"
-#include "cobalt/wasm/host/gen/player_raw.h"
-#include "cobalt/wasm/host/gen/runtime_raw.h"
 
 namespace cobalt::wasm {
 
@@ -1932,12 +1932,12 @@ void cobalt_demo_on_library(WasmEnv& env, uint32_t payload_size);
 #include <string.h>
 
 #include "base/functional/bind.h"
+#include "cobalt/wasm/gen/host/demo_host.h"
+#include "cobalt/wasm/gen/host/demo_raw.h"
+#include "cobalt/wasm/gen/host/player_raw.h"
+#include "cobalt/wasm/gen/host/runtime_raw.h"
 #include "cobalt/wasm/host/core/guest_memory.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
-#include "cobalt/wasm/host/gen/demo_host.h"
-#include "cobalt/wasm/host/gen/demo_raw.h"
-#include "cobalt/wasm/host/gen/player_raw.h"
-#include "cobalt/wasm/host/gen/runtime_raw.h"
 
 namespace cobalt::wasm {
 

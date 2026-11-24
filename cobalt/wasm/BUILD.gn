@@ -12,11 +12,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import("//cobalt/wasm/host/gen/sources.gni")
+import("//cobalt/wasm/gen/host/sources.gni")
+import("//cobalt/wasm/gen/v8/sources.gni")
 
 # The host side of the Cobalt Wasm IDL (cobalt_wasm_idl_spec.md). The files of
-# the directories `gen` are generated from the IDL files of `idl`, by
-# tools/regen.py, and are checked in.
+# the directory `gen` are generated from the IDL files of `idl`, by
+# tools/regen.py, and are checked in. Each `sources.gni` there has the list of
+# the generated files of its directory, so a new interface needs no change to
+# this file.
 
 # The host binding, for every engine: the support code, and the generated
 # files of every interface.
@@ -28,7 +31,7 @@ source_set("host") {
     "host/core/wasm_env.cc",
     "host/core/wasm_env.h",
   ]
-  sources += cobalt_wasm_host_gen_sources
+  sources += cobalt_wasm_gen_host_sources
 
   public_deps = [ "//base" ]
 }
@@ -38,13 +41,11 @@ source_set("host") {
 # exports, which the host binding declares and calls.
 source_set("v8") {
   sources = [
-    "v8/gen/v8_binding_table.h",
-    "v8/gen/v8_export_binding.cc",
-    "v8/gen/v8_import_binding.cc",
     "v8/v8_wasm_env.cc",
     "v8/v8_wasm_env.h",
     "v8/v8_wasm_values.h",
   ]
+  sources += cobalt_wasm_gen_v8_sources
 
   public_deps = [
     ":host",

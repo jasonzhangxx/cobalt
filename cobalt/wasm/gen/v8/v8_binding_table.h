@@ -21,8 +21,8 @@
 // The binding table for V8: the imports and the exports of the IDL files,
 // as the engine layer for V8 needs them to instantiate a guest module.
 
-#ifndef COBALT_WASM_V8_GEN_V8_BINDING_TABLE_H_
-#define COBALT_WASM_V8_GEN_V8_BINDING_TABLE_H_
+#ifndef COBALT_WASM_GEN_V8_V8_BINDING_TABLE_H_
+#define COBALT_WASM_GEN_V8_V8_BINDING_TABLE_H_
 
 #include <stddef.h>
 
@@ -61,4 +61,4 @@ inline constexpr auto kV8ExportNames = std::to_array<const char*>({
 
 }  // namespace cobalt::wasm
 
-#endif  // COBALT_WASM_V8_GEN_V8_BINDING_TABLE_H_
+#endif  // COBALT_WASM_GEN_V8_V8_BINDING_TABLE_H_

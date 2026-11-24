@@ -19,8 +19,8 @@
 // To change this file, change the IDL file and run
 // cobalt/wasm/tools/regen.py.
 
-#ifndef COBALT_WASM_HOST_GEN_RUNTIME_RAW_H_
-#define COBALT_WASM_HOST_GEN_RUNTIME_RAW_H_
+#ifndef COBALT_WASM_GEN_HOST_RUNTIME_RAW_H_
+#define COBALT_WASM_GEN_HOST_RUNTIME_RAW_H_
 
 #include <stdint.h>
 
@@ -36,4 +36,4 @@ void cobalt_runtime_run_vi(WasmEnv& env, uint32_t id, uint32_t a0);
 
 }  // namespace cobalt::wasm::raw
 
-#endif  // COBALT_WASM_HOST_GEN_RUNTIME_RAW_H_
+#endif  // COBALT_WASM_GEN_HOST_RUNTIME_RAW_H_

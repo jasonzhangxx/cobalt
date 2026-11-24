@@ -174,7 +174,7 @@ class CppEmitter:
 
   def __init__(self,
                model,
-               gen_dir='cobalt/wasm/host/gen',
+               gen_dir='cobalt/wasm/gen/host',
                core_dir='cobalt/wasm/host/core'):
     self.model = model
     self.gen_dir = gen_dir

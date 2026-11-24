@@ -28,9 +28,9 @@ Every run reads all the IDL files, whatever it writes: the checks need them
 all. With no output option, the run only checks the files.
 
   widl_gen.py --include-root=. \\
-      --host-out-dir=cobalt/wasm/host/gen \\
-      --guest-out-dir=cobalt/wasm/guest/gen \\
-      --description-out=cobalt/wasm/host/gen/binding_description.json \\
+      --host-out-dir=cobalt/wasm/gen/host \\
+      --guest-out-dir=cobalt/wasm/gen/guest \\
+      --description-out=cobalt/wasm/gen/host/binding_description.json \\
       cobalt/wasm/idl/player.widl cobalt/wasm/idl/runtime.widl
 
 Exit status: 0 if the files are written, 1 if an IDL file breaks a rule,
@@ -95,7 +95,7 @@ def _include_dir(text):
   if not _INCLUDE_DIR.match(path) or text.startswith('/'):
     raise argparse.ArgumentTypeError(
         "'%s' is not a path from the root of the source tree, such as "
-        "'cobalt/wasm/host/gen'" % text)
+        "'cobalt/wasm/gen/host'" % text)
   return path
 
 
@@ -131,7 +131,7 @@ def _parse_args(argv):
   parser.add_argument(
       '--gen-include-dir',
       type=_include_dir,
-      default='cobalt/wasm/host/gen',
+      default='cobalt/wasm/gen/host',
       help='the directory of the generated C++ files, as '
       'an #include line has it')
   parser.add_argument(
@@ -150,8 +150,8 @@ def _parse_args(argv):
       '--rust-support-dir',
       type=_rust_path,
       help='the directory of the Rust support files, as a path from the '
-      'directory of lib.rs, such as "..": lib.rs then names each file with '
-      '#[path]. Without it they are in the directory of lib.rs')
+      'directory of lib.rs, such as "../../guest": lib.rs then names each '
+      'file with #[path]. Without it they are in the directory of lib.rs')
   parser.add_argument(
       '--clang-format',
       help='the clang-format to run on '

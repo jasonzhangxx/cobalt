@@ -24,16 +24,19 @@ binding for V8:
                         the definition of GetV8Imports()
   v8_export_binding.cc  the definition of each raw export function
 
+With --sources-gni-out it also writes the list of these files, for a
+BUILD.gn file.
+
   v8_binding_gen.py \\
-      --description=cobalt/wasm/host/gen/binding_description.json \\
-      --out-dir=cobalt/wasm/v8/gen
+      --description=cobalt/wasm/gen/host/binding_description.json \\
+      --out-dir=cobalt/wasm/gen/v8
 
 Exit status: 0 if the files are written, 1 if the binding description is not
 one that this generator understands, 2 if the generator can't run.
 
 This generator shares no code with the IDL generator: the binding
 description is the whole contract between the two. `description.py` reads
-and checks it, and `emit.py` writes the three files.
+and checks it, and `emit.py` writes the three files and the list of them.
 """
 
 # Messages are formatted with `%`, as in the other files of the generators.
@@ -41,6 +44,7 @@ and checks it, and `emit.py` writes the three files.
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 
@@ -76,6 +80,23 @@ def _format(text, name, clang_format, style):
   return result.stdout.decode('utf-8')
 
 
+_INCLUDE_DIR = re.compile(
+    r'[A-Za-z][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*\Z')
+
+
+def _include_dir(text):
+  """A directory as an #include line has it: a path from the root of the
+    source tree. It is also written into GN, as a path and as a part of a
+    name (G12.6), so it starts with a letter, and its parts have letters,
+    digits, '_', '-' and '.' only."""
+  path = text.rstrip('/')
+  if not _INCLUDE_DIR.match(path) or text.startswith('/'):
+    raise argparse.ArgumentTypeError(
+        "'%s' is not a path from the root of the source tree, such as "
+        "'cobalt/wasm/gen/v8'" % text)
+  return path
+
+
 def _parse_args(argv):
   parser = argparse.ArgumentParser(
       description='The engine generator for V8 of the Cobalt Wasm IDL.')
@@ -84,17 +105,24 @@ def _parse_args(argv):
   parser.add_argument(
       '--out-dir', required=True, help='where to write the engine binding')
   parser.add_argument(
+      '--sources-gni-out',
+      help='the file to write the list of the three files to, as a GN list '
+      'of paths from the root of the source tree')
+  parser.add_argument(
       '--gen-include-dir',
-      default='cobalt/wasm/v8/gen',
+      type=_include_dir,
+      default='cobalt/wasm/gen/v8',
       help='the directory of the files that this '
       'generator writes, as an #include line has it')
   parser.add_argument(
       '--engine-include-dir',
+      type=_include_dir,
       default='cobalt/wasm/v8',
       help='the directory of the engine layer for V8, as '
       'an #include line has it')
   parser.add_argument(
       '--core-include-dir',
+      type=_include_dir,
       default='cobalt/wasm/host/core',
       help='the directory of the C++ support code, as an '
       '#include line has it')
@@ -133,11 +161,15 @@ def main(argv):
         name: _format(text, name, args.clang_format, args.clang_format_style)
         for name, text in files.items()
     }
-    os.makedirs(args.out_dir, exist_ok=True)
-    for name, text in sorted(files.items()):
-      with open(
-          os.path.join(args.out_dir, name), 'w', encoding='utf-8',
-          newline='\n') as f:
+    # Everything is made before anything is written (G6.1).
+    outputs = [(os.path.join(args.out_dir, name), text)
+               for name, text in sorted(files.items())]
+    if args.sources_gni_out:
+      outputs.append(
+          (args.sources_gni_out, emit.sources_gni(args.gen_include_dir)))
+    for path, text in outputs:
+      os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+      with open(path, 'w', encoding='utf-8', newline='\n') as f:
         f.write(text)
   except OSError as e:
     print('v8_binding_gen: error: %s' % e, file=sys.stderr)

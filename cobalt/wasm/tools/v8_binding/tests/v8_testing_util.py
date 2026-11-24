@@ -56,7 +56,7 @@ def base_description():
               'namespace':
                   'cobalt_first',
               'raw_header':
-                  'cobalt/wasm/host/gen/first_raw.h',
+                  'cobalt/wasm/gen/host/first_raw.h',
               'imports': [{
                   'name': 'ping',
                   'raw_function': 'cobalt_first_ping',
@@ -78,7 +78,7 @@ def base_description():
               'namespace':
                   'cobalt_second',
               'raw_header':
-                  'cobalt/wasm/host/gen/second_raw.h',
+                  'cobalt/wasm/gen/host/second_raw.h',
               'imports': [{
                   'name': 'create',
                   'raw_function': 'cobalt_second_create',

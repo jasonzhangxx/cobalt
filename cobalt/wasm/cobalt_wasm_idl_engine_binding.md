@@ -168,9 +168,9 @@ This part shows the binding for V8: what V8 offers, the files, what the engine g
 | `cobalt/wasm/v8/v8_wasm_env.h`, `.cc` | hand | 197 and 348 | `V8WasmEnv`, the env class, with the steps of an instantiation (`Create`, `AddImports`, `Attach`), and with `FromOptions` and `FromV8Info` for the import binding; `V8WasmEnv::ExportCall`, for the export binding |
 | `cobalt/wasm/v8/v8_wasm_values.h` | hand | 146 | how each Wasm type crosses: four overloaded functions for each direction |
 | `v8/include/v8-wasm.h`, `v8/src/api/api.cc` | hand: a patch for V8 | 21 added | `WasmMemoryObject::IsAtMaximum()`, which tells whether a memory can grow |
-| `cobalt/wasm/v8/gen/v8_binding_table.h` | the engine generator for V8 | Appendix A.2 | the binding table: the imports and the exports, as the engine layer needs them (below) |
-| `cobalt/wasm/v8/gen/v8_import_binding.cc` | the engine generator for V8 | 443 for the 12 imports of the examples | the fast and the slow function of each import, and the definition of `GetV8Imports()` |
-| `cobalt/wasm/v8/gen/v8_export_binding.cc` | the engine generator for V8 | 96 for the 8 exports of the examples | the definition of each raw export function |
+| `cobalt/wasm/gen/v8/v8_binding_table.h` | the engine generator for V8 | Appendix A.2 | the binding table: the imports and the exports, as the engine layer needs them (below) |
+| `cobalt/wasm/gen/v8/v8_import_binding.cc` | the engine generator for V8 | 443 for the 12 imports of the examples | the fast and the slow function of each import, and the definition of `GetV8Imports()` |
+| `cobalt/wasm/gen/v8/v8_export_binding.cc` | the engine generator for V8 | 96 for the 8 exports of the examples | the definition of each raw export function |
 
 This engine layer has what every embedder of V8 needs. What Blink adds to it, so that a page can instantiate a guest module, is in Part III.
 
@@ -620,7 +620,7 @@ Written by hand here, as the IDL generator would write it. Each function is on o
     {
       "name": "runtime",
       "namespace": "cobalt_runtime",
-      "raw_header": "cobalt/wasm/host/gen/runtime_raw.h",
+      "raw_header": "cobalt/wasm/gen/host/runtime_raw.h",
       "imports": [
         {"name": "take", "raw_function": "cobalt_runtime_take", "params": ["i32", "i32"], "results": ["i32"], "raw_params": ["dst", "size"]}
       ],
@@ -632,7 +632,7 @@ Written by hand here, as the IDL generator would write it. Each function is on o
     {
       "name": "player",
       "namespace": "cobalt_player",
-      "raw_header": "cobalt/wasm/host/gen/player_raw.h",
+      "raw_header": "cobalt/wasm/gen/host/player_raw.h",
       "imports": [
         {"name": "create", "raw_function": "cobalt_player_create", "params": ["i32", "i32", "i32"], "results": ["i32"], "raw_params": ["surface_token", "surface_token_len", "on_error"]},
         {"name": "destroy", "raw_function": "cobalt_player_destroy", "params": ["i32"], "results": [], "raw_params": ["player"]},
@@ -648,7 +648,7 @@ Written by hand here, as the IDL generator would write it. Each function is on o
     {
       "name": "demo",
       "namespace": "cobalt_demo",
-      "raw_header": "cobalt/wasm/host/gen/demo_raw.h",
+      "raw_header": "cobalt/wasm/gen/host/demo_raw.h",
       "imports": [
         {"name": "get_name", "raw_function": "cobalt_demo_get_name", "params": ["i32", "i32", "i32"], "results": ["i32"], "raw_params": ["item", "name", "name_count"]},
         {"name": "set_tags", "raw_function": "cobalt_demo_set_tags", "params": ["i32", "i32"], "results": [], "raw_params": ["tags", "tags_count"]},
@@ -677,8 +677,8 @@ Written by hand here, as the IDL generator would write it. Each function is on o
 // The binding table for V8: the imports and the exports of the IDL files,
 // as the engine layer for V8 needs them to instantiate a guest module.
 
-#ifndef COBALT_WASM_V8_GEN_V8_BINDING_TABLE_H_
-#define COBALT_WASM_V8_GEN_V8_BINDING_TABLE_H_
+#ifndef COBALT_WASM_GEN_V8_V8_BINDING_TABLE_H_
+#define COBALT_WASM_GEN_V8_V8_BINDING_TABLE_H_
 
 #include <stddef.h>
 
@@ -731,12 +731,12 @@ inline constexpr auto kV8ExportNames = std::to_array<const char*>({
 
 }  // namespace cobalt::wasm
 
-#endif  // COBALT_WASM_V8_GEN_V8_BINDING_TABLE_H_
+#endif  // COBALT_WASM_GEN_V8_V8_BINDING_TABLE_H_
 ```
 
 # Appendix B. Files and folders *(informative)*
 
-The files of the host side, and who writes each. The paths are those of the `#include` lines in this document and in the specification. The generated files are checked in, in the folders `gen/`.
+The files of the host side, and who writes each. The paths are those of the `#include` lines in this document and in the specification. The generated files are checked in, in the folder `gen/`.
 
 ```
 cobalt/wasm/
@@ -745,18 +745,21 @@ cobalt/wasm/
       wasm_env.h, wasm_env.cc            WasmEnv, WasmEnvPtr, Fault()
       guest_memory.h, guest_memory.cc    checked access to the guest's memory
       runtime_take.cc                    the raw function of the import take
-    gen/                               generated
+  v8/                                engine layer for V8                   hand
+    v8_wasm_env.h, v8_wasm_env.cc      V8WasmEnv, V8WasmEnv::ExportCall
+    v8_wasm_values.h                   how each Wasm value crosses
+  gen/                               generated files only
+    host/                              the generated host binding
       <interface>_host.h                                                   IDL generator
       <interface>_raw.h                                                    IDL generator
       <interface>_glue.cc                                                  IDL generator
       binding_description.json                                             IDL generator
-  v8/                                engine layer for V8                   hand
-    v8_wasm_env.h, v8_wasm_env.cc      V8WasmEnv, V8WasmEnv::ExportCall
-    v8_wasm_values.h                   how each Wasm value crosses
-    gen/                               generated
+      sources.gni                        the list of the C++ files above   IDL generator
+    v8/                                the generated engine binding for V8
       v8_binding_table.h                                                   engine generator for V8
       v8_import_binding.cc                                                 engine generator for V8
       v8_export_binding.cc                                                 engine generator for V8
+      sources.gni                        the list of the three files       engine generator for V8
 
 third_party/blink/renderer/modules/cobalt/wasm/
                                      engine layer in Blink                 hand
@@ -770,23 +773,23 @@ v8/                                  a patch                               hand
 | Folder | Defined in |
 |---|---|
 | `cobalt/wasm/host/core/` | 16.2 of the specification |
-| `cobalt/wasm/host/gen/`, the files of an interface | 16.1 of the specification |
-| `cobalt/wasm/host/gen/binding_description.json` | chapter 3 |
+| `cobalt/wasm/gen/host/`, the files of an interface | 16.1 of the specification |
+| `cobalt/wasm/gen/host/binding_description.json` | chapter 3 |
 | `cobalt/wasm/v8/` | chapters 9 to 12 |
-| `cobalt/wasm/v8/gen/` | chapters 9 to 11, Appendix A.2 |
+| `cobalt/wasm/gen/v8/` | chapters 9 to 11, Appendix A.2 |
 | `third_party/blink/renderer/modules/cobalt/wasm/` | Part III |
 | `v8/` | chapter 12 |
 
-The code depends in one direction: Blink on `cobalt/wasm/v8`, that on `cobalt/wasm/host/core`, and the generated files of each folder `gen/` on the hand-written code next to them; those of `v8/gen/` also on `cobalt/wasm/host`. Everything under `cobalt/wasm` is in the namespace `cobalt::wasm`.
+The code depends in one direction: Blink on `cobalt/wasm/v8`, that on `cobalt/wasm/host/core`, and the generated files of `gen/host/` on `cobalt/wasm/host/core`; those of `gen/v8/` on `cobalt/wasm/v8`, on `cobalt/wasm/host/core` and on `gen/host/`. `cobalt/wasm/host/core` and `cobalt/wasm/v8` each include one generated header: `runtime_raw.h` and `v8_binding_table.h`. Everything under `cobalt/wasm` is in the namespace `cobalt::wasm`.
 
 What a generator has to know of the paths:
 
-- **The IDL generator** writes the `raw_header` of each interface into the binding description as an `#include` line has it: `cobalt/wasm/host/gen/<interface>_raw.h`.
-- **The engine generator for V8** writes these `#include` lines: each `raw_header`, `cobalt/wasm/v8/gen/v8_binding_table.h`, `cobalt/wasm/v8/v8_wasm_env.h`, `cobalt/wasm/v8/v8_wasm_values.h`, and `cobalt/wasm/host/core/wasm_env.h`.
+- **The IDL generator** writes the `raw_header` of each interface into the binding description as an `#include` line has it: `cobalt/wasm/gen/host/<interface>_raw.h`.
+- **The engine generator for V8** writes these `#include` lines: each `raw_header`, `cobalt/wasm/gen/v8/v8_binding_table.h`, `cobalt/wasm/v8/v8_wasm_env.h`, `cobalt/wasm/v8/v8_wasm_values.h`, and `cobalt/wasm/host/core/wasm_env.h`.
 
 Not defined by this document or by the specification:
 
 - how the generated files are made again;
 - where the IDL files are (`cobalt/wasm/idl/`), and where the host's functions of the imports are defined (folders of `cobalt/wasm/host/`, by area);
 - how a generator is called, and the build targets;
-- the files of the guest binding (`cobalt/wasm/guest/`; Part V of the specification).
+- the files of the guest binding (`cobalt/wasm/guest/` and `cobalt/wasm/gen/guest/`; Part V of the specification).

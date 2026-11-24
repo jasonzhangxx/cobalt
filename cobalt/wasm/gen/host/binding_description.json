@@ -4,7 +4,7 @@
     {
       "name": "runtime",
       "namespace": "cobalt_runtime",
-      "raw_header": "cobalt/wasm/host/gen/runtime_raw.h",
+      "raw_header": "cobalt/wasm/gen/host/runtime_raw.h",
       "imports": [
         {"name": "take", "raw_function": "cobalt_runtime_take", "params": ["i32", "i32"], "results": ["i32"], "raw_params": ["dst", "size"]}
       ],

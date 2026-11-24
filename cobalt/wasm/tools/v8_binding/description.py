@@ -141,7 +141,7 @@ def read_description(path):
     _check(
         _PATH.match(interface['raw_header']), where + '.raw_header',
         'expected the path of a header, such as '
-        "'cobalt/wasm/host/gen/player_raw.h'")
+        "'cobalt/wasm/gen/host/player_raw.h'")
     for kind, out in (('imports', imports), ('exports', exports)):
       for j, function in enumerate(interface[kind]):
         here = '%s.%s[%d]' % (where, kind, j)

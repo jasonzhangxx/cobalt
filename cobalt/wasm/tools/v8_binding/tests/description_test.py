@@ -392,16 +392,16 @@ class DescriptionTest(unittest.TestCase):
   def test_rejects_bad_raw_header_and_accepts_valid_headers(self):
     bad_headers = (
         '',
-        '/cobalt/wasm/host/gen/second_raw.h',
+        '/cobalt/wasm/gen/host/second_raw.h',
         '../second_raw.h',
         'cobalt/../second_raw.h',
         'cobalt/..second_raw.h',
         './second_raw.h',
         'cobalt/./second_raw.h',
         'cobalt//second_raw.h',
-        'cobalt/wasm/host/gen/second_raw.hpp',
-        'cobalt/wasm/host/gen/second_raw.cc',
-        'cobalt/wasm/host/gen/second_raw',
+        'cobalt/wasm/gen/host/second_raw.hpp',
+        'cobalt/wasm/gen/host/second_raw.cc',
+        'cobalt/wasm/gen/host/second_raw',
         'bad header.h',
         'second_raw.h\n',
     )

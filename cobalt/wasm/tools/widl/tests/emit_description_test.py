@@ -154,7 +154,7 @@ class EmitDescriptionTest(unittest.TestCase):
            '}\n')
     mod, rep = testing_util.analyze_idl(idl)
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
-    out = emit_description.text(mod, 'cobalt/wasm/host/gen')
+    out = emit_description.text(mod, 'cobalt/wasm/gen/host')
     lines = out.splitlines()
 
     fn_lines = [line for line in lines if line.startswith('        {')]
@@ -169,7 +169,7 @@ class EmitDescriptionTest(unittest.TestCase):
   def test_raw_params_of_strings_arrays_and_payloads(self):
     mod, rep = testing_util.analyze_idl(testing_util.BASIC_IDL)
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
-    lines = emit_description.text(mod, 'cobalt/wasm/host/gen').split('\n')
+    lines = emit_description.text(mod, 'cobalt/wasm/gen/host').split('\n')
     # A string is `<name>`, `<name>_len`; an array `<name>`, `<name>_count`
     # (R16.28); `T*` and a callback are one value.
     self.assertIn(
@@ -189,19 +189,19 @@ class EmitDescriptionTest(unittest.TestCase):
 
   def test_zoo_and_wide_descriptions(self):
     zoo_mod, _ = testing_util.analyze_zoo()
-    zoo_text = emit_description.text(zoo_mod, 'cobalt/wasm/host/gen')
+    zoo_text = emit_description.text(zoo_mod, 'cobalt/wasm/gen/host')
     zoo_data = json.loads(zoo_text)
     # `shapes` has types and a callback type, but no imports or exports.
     self.assertEqual([i['name'] for i in zoo_data['interfaces']],
                      ['runtime', 'zoo'])
     zoo_if = zoo_data['interfaces'][1]
-    self.assertEqual(zoo_if['raw_header'], 'cobalt/wasm/host/gen/zoo_raw.h')
+    self.assertEqual(zoo_if['raw_header'], 'cobalt/wasm/gen/host/zoo_raw.h')
     self.assertEqual(len(zoo_if['imports']), 12)
     self.assertEqual(len(zoo_if['exports']), 9)
 
     wide_mod, _ = testing_util.analyze_wide()
     wide_data = json.loads(
-        emit_description.text(wide_mod, 'cobalt/wasm/host/gen'))
+        emit_description.text(wide_mod, 'cobalt/wasm/gen/host'))
     self.assertEqual([i['name'] for i in wide_data['interfaces']],
                      ['runtime', 'wide'])
     wide_if = wide_data['interfaces'][1]
@@ -213,7 +213,7 @@ class EmitDescriptionTest(unittest.TestCase):
   def test_description_json_has_no_license_or_comment(self):
     mod, rep = testing_util.analyze_idl(testing_util.BASIC_IDL)
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
-    out = emit_description.text(mod, 'cobalt/wasm/host/gen')
+    out = emit_description.text(mod, 'cobalt/wasm/gen/host')
     self.assertTrue(out.startswith('{\n  "version": 1,\n'))
     for forbidden in ('//', '/*', '#', 'Copyright', 'Licensed', 'Generated',
                       'regen.py'):

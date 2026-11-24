@@ -25,16 +25,16 @@ extern crate alloc;
 // Support code. App code can't use it (R17.6). The interfaces of a build need
 // not use all of it.
 #[allow(dead_code)]
-#[path = "../callbacks.rs"]
+#[path = "../../guest/callbacks.rs"]
 mod callbacks;
 #[allow(dead_code)]
-#[path = "../panics.rs"]
+#[path = "../../guest/panics.rs"]
 mod panics;
 #[allow(dead_code)]
-#[path = "../payload.rs"]
+#[path = "../../guest/payload.rs"]
 mod payload;
 #[allow(dead_code)]
-#[path = "../wire.rs"]
+#[path = "../../guest/wire.rs"]
 mod wire;
 
 // Generated, three files for each interface. App code sees `<interface>.rs`

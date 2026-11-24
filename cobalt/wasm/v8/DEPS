@@ -1,4 +1,0 @@
-include_rules = [
-  # The engine layer for V8, and the generated engine binding for V8.
-  "+v8/include",
-]

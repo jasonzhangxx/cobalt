@@ -22,8 +22,8 @@
 // To change this file, change the IDL file and run
 // cobalt/wasm/tools/regen.py.
 
-#ifndef COBALT_WASM_HOST_GEN_RUNTIME_HOST_H_
-#define COBALT_WASM_HOST_GEN_RUNTIME_HOST_H_
+#ifndef COBALT_WASM_GEN_HOST_RUNTIME_HOST_H_
+#define COBALT_WASM_GEN_HOST_RUNTIME_HOST_H_
 
 #include <stdint.h>
 
@@ -37,4 +37,4 @@ inline constexpr uint32_t COBALT_RUNTIME_MAX_CALLBACK_PARAMS = 5;
 
 }  // namespace cobalt::wasm
 
-#endif  // COBALT_WASM_HOST_GEN_RUNTIME_HOST_H_
+#endif  // COBALT_WASM_GEN_HOST_RUNTIME_HOST_H_

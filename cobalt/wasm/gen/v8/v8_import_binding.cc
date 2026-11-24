@@ -25,8 +25,8 @@
 
 #include <stdint.h>
 
-#include "cobalt/wasm/host/gen/runtime_raw.h"
-#include "cobalt/wasm/v8/gen/v8_binding_table.h"
+#include "cobalt/wasm/gen/host/runtime_raw.h"
+#include "cobalt/wasm/gen/v8/v8_binding_table.h"
 #include "cobalt/wasm/v8/v8_wasm_env.h"
 #include "cobalt/wasm/v8/v8_wasm_values.h"
 #include "v8/include/v8-fast-api-calls.h"

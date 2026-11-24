@@ -17,7 +17,7 @@
 #include <string>
 #include <string_view>
 
-#include "cobalt/wasm/host/gen/runtime_host.h"
+#include "cobalt/wasm/gen/host/runtime_host.h"
 #include "cobalt/wasm/v8/v8_wasm_env.h"
 #include "third_party/blink/renderer/bindings/core/v8/script_promise.h"
 #include "third_party/blink/renderer/core/execution_context/execution_context.h"

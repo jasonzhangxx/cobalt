@@ -18,7 +18,7 @@
 # To change this file, change the IDL files and run
 # cobalt/wasm/tools/regen.py.
 
-cobalt_wasm_host_gen_sources = [
-  "//cobalt/wasm/host/gen/runtime_host.h",
-  "//cobalt/wasm/host/gen/runtime_raw.h",
+cobalt_wasm_gen_host_sources = [
+  "//cobalt/wasm/gen/host/runtime_host.h",
+  "//cobalt/wasm/gen/host/runtime_raw.h",
 ]

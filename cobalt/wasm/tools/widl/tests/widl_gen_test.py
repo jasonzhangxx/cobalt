@@ -388,9 +388,9 @@ class WidlGenCliOptionsAndStatusTest(unittest.TestCase):
           list(testing_util.collect_tree(tmp).keys()), ['sub/sources.gni'])
       with open(gni_path, encoding='utf-8') as f:
         text = f.read()
-      self.assertIn('cobalt_wasm_host_gen_sources = [\n', text)
-      self.assertIn('  "//cobalt/wasm/host/gen/wide_glue.cc",\n', text)
-      self.assertIn('  "//cobalt/wasm/host/gen/runtime_raw.h",\n', text)
+      self.assertIn('cobalt_wasm_gen_host_sources = [\n', text)
+      self.assertIn('  "//cobalt/wasm/gen/host/wide_glue.cc",\n', text)
+      self.assertIn('  "//cobalt/wasm/gen/host/runtime_raw.h",\n', text)
 
       # Bare filename in cwd with custom `--gen-include-dir`:
       cwd_dir = os.path.join(tmp, 'cwd')
