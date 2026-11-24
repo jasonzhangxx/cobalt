@@ -594,7 +594,7 @@ The examples of the specification, `player` and `demo`, are not among the test i
 
 ### 13.3 The generated code
 
-The tests of 13.1 check what the scripts write, as text. Whether that text is right is checked by building and running it, which needs a C++ compiler, a Rust compiler and a Wasm engine. Such tests exist for `zoo` and `wide`, and are not in the tree yet: they need the support code of `cobalt/wasm/host/core/` and `cobalt/wasm/guest/`, and come into the tree with it. The test interfaces of 13.2 are not among the IDL files of the product, so their generated code needs tests of its own.
+The tests of 13.1 check what the scripts write, as text. Whether that text is right is checked by building and running it, which needs a C++ compiler, a Rust compiler and a Wasm engine. Such tests exist for `zoo` and `wide`, and are not in the tree yet. The Rust support code that they need is in `cobalt/wasm/guest/`; the C++ support code of `cobalt/wasm/host/core/` is not in the tree yet either. The test interfaces of 13.2 are not among the IDL files of the product, so their generated code needs tests of its own.
 
 ### 13.4 What a change to a generator has to pass
 
