@@ -5,9 +5,9 @@
 // expect: 12: error: [R6.13]
 #include "runtime.widl"
 interface r6_13_const_of_a_typedef_wrong_expression {
-typedef uint32_t handle;
-typedef double seconds;
-const handle A = 1.5;
-const seconds B = 1 << 2;
-const handle C = "one";
+typedef uint32_t Handle;
+typedef double Seconds;
+const Handle A = 1.5;
+const Seconds B = 1 << 2;
+const Handle C = "one";
 }

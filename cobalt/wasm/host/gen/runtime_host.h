@@ -25,7 +25,6 @@
 #ifndef COBALT_WASM_HOST_GEN_RUNTIME_HOST_H_
 #define COBALT_WASM_HOST_GEN_RUNTIME_HOST_H_
 
-#include <stddef.h>
 #include <stdint.h>
 
 namespace cobalt::wasm {
@@ -35,15 +34,6 @@ inline constexpr uint32_t COBALT_RUNTIME_ABI_VERSION_MINOR = 0;
 
 // The most parameters that a callback passes as Wasm values.
 inline constexpr uint32_t COBALT_RUNTIME_MAX_CALLBACK_PARAMS = 5;
-
-struct CobaltRuntimeSize {
-  uint32_t width;
-  uint32_t height;
-};
-static_assert(sizeof(CobaltRuntimeSize) == 8 &&
-              alignof(CobaltRuntimeSize) == 4);
-static_assert(offsetof(CobaltRuntimeSize, width) == 0);
-static_assert(offsetof(CobaltRuntimeSize, height) == 4);
 
 }  // namespace cobalt::wasm
 

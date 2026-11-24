@@ -1,5 +1,5 @@
 // expect: 4: error: [R5.12]
 interface r5_12_unknown_enumerator {
-enum state { OK = 1 };
-const uint32_t X = state::MISSING;
+enum State { OK = 1 };
+const uint32_t X = State::MISSING;
 }

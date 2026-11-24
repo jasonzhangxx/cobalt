@@ -6,9 +6,9 @@
 interface multi_independent_errors {
 const uint32_t BAD_SHIFT = 1 << 70;
 const uint32_t USES_BROKEN_CONST = BAD_SHIFT + 1;
-enum bad_enum { NEG = -1 };
-struct bad_struct { void x; };
-typedef string bad_typedef;
+enum BadEnum { NEG = -1 };
+struct BadStruct { void x; };
+typedef string BadTypedef;
 MODULE_EXPORT void bad_export(uint32_t* out);
-MODULE_IMPORT void uses_broken_struct(bad_struct s);
+MODULE_IMPORT void uses_broken_struct(BadStruct s);
 }

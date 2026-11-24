@@ -6,9 +6,9 @@ const uint32_t ABI_VERSION_MAJOR = 1;
 const uint32_t ABI_VERSION_MINOR = 0;
 const uint32_t MAX_CALLBACK_PARAMS = 5;
 
-typedef ARRAY(uint8_t) bytes;
+typedef ARRAY(uint8_t) Bytes;
 
-struct size {
+struct Size {
   uint32_t width;
   uint32_t height;
 };

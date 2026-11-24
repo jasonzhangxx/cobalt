@@ -11,7 +11,7 @@ MODULE_IMPORT void f1(uint32_t size_t);
 MODULE_IMPORT void f2(uint32_t errno);
 MODULE_EXPORT void f3(uint32_t stdin);
 MODULE_EXPORT void f4(uint32_t stdout);
-typedef void cb5(uint32_t stderr);
-typedef void cb6(uint32_t linux);
+typedef void Cb5(uint32_t stderr);
+typedef void Cb6(uint32_t linux);
 MODULE_IMPORT void f7(uint32_t unix);
 }

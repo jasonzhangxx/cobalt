@@ -21,6 +21,8 @@ out: the emitters decide nothing about the IDL, they only write it down.
 # Messages are formatted with `%`, as in the other files of the generators.
 # pylint: disable=consider-using-f-string
 
+import re
+
 # The scalar types that are built in, with their Wasm type (R11.8).
 WASM_TYPE = {
     'int32_t': 'i32',
@@ -401,18 +403,35 @@ class Model:
 # ---- Generated names (5.5) ----
 
 
+def camel_words(name):
+  """The words of a CamelCase name, which is the name of a type (R5.2):
+    `VideoCodec` gives `Video` and `Codec`, and `H264V2` gives `H264` and
+    `V2`. The form of a name is that of the thing it names (R5.3), and is not
+    read from its letters: `H264V2` is also an upper-case name of one word."""
+  found = re.findall(r'[A-Z][a-z0-9]+', name)
+  return found if ''.join(found) == name else [name]
+
+
 def camel(name):
-  """`key_id` and `KEY_ID` both give `KeyId`."""
+  """A lower-case or an upper-case name in CamelCase: `key_id` and `KEY_ID`
+    both give `KeyId`."""
   return ''.join(
       word[:1].upper() + word[1:].lower() for word in name.split('_'))
 
 
 def type_name(decl):
-  return 'Cobalt%s%s' % (camel(decl.interface.name), camel(decl.name))
+  """The generated name of a type, whose own name is a CamelCase name."""
+  return 'Cobalt%s%s' % (camel(decl.interface.name), decl.name)
 
 
 def function_name(decl):
-  return 'cobalt_%s_%s' % (decl.interface.name, decl.name)
+  """The generated name of an import or an export. For a callback type it
+    is the name that its glue function is built from (R17.39): the words of
+    the type's name in lower case."""
+  name = decl.name
+  if decl.kind == 'callback type':
+    name = '_'.join(word.lower() for word in camel_words(name))
+  return 'cobalt_%s_%s' % (decl.interface.name, name)
 
 
 def const_name(decl):
@@ -421,8 +440,8 @@ def const_name(decl):
 
 def enumerator_name(decl, enumerator):
   """The name of an enumerator in C++."""
-  return 'COBALT_%s_%s_%s' % (decl.interface.name.upper(), decl.name.upper(),
-                              enumerator.name)
+  return 'COBALT_%s_%s_%s' % (decl.interface.name.upper(), '_'.join(
+      word.upper() for word in camel_words(decl.name)), enumerator.name)
 
 
 def variant_name(enumerator):

@@ -1,5 +1,5 @@
 // expect: 4: error: [R6.37]
 interface r6_37_star_array_of_indirect_struct {
-struct ind { string label; };
-MODULE_IMPORT void f(ARRAY(ind)* out);
+struct Ind { string label; };
+MODULE_IMPORT void f(ARRAY(Ind)* out);
 }

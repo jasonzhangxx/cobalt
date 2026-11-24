@@ -171,8 +171,8 @@ python3 cobalt/wasm/tools/widl/widl_gen.py --include-root=. cobalt/wasm/idl/*.wi
 
 ```
 cobalt/wasm/idl/media.widl:8:3: error: [R6.31] the type of a field is a scalar type, string, an array type or a struct; not a callback type or void
-    8 |   error_callback on_error;
-      |   ^~~~~~~~~~~~~~
+    8 |   ErrorCallback on_error;
+      |   ^~~~~~~~~~~~~
 cobalt/wasm/idl/media.widl:13:10: error: [R6.8] two enumerators of one enum can't have the same value: 'IDLE' is 0 too
    13 |   BUSY = 0,
       |          ^
@@ -180,7 +180,7 @@ cobalt/wasm/idl/media.widl:16:15: error: [R7.2] a result is void or a scalar typ
    16 | MODULE_IMPORT string get_name(uint32_t player);
       |               ^~~~~~
 cobalt/wasm/idl/media.widl:17:55: error: [R5.18] the C++ glue of 'set_tags' would have two variables named 'tags_wire_': one for 'tags_wire', and one for 'tags'
-   17 | MODULE_IMPORT void set_tags(ARRAY(string) tags, bytes tags_wire);
+   17 | MODULE_IMPORT void set_tags(ARRAY(string) tags, Bytes tags_wire);
       |                                                       ^~~~~~~~~
 cobalt/wasm/idl/media.widl:3:11: warning: [R4.12] 'cobalt/wasm/idl/media.widl' declares 'player': a file should contain one interface, and have its name
     3 | interface player {
@@ -259,7 +259,7 @@ cobalt/wasm/idl/include/player.widl:2:10: error: 'cobalt/wasm/idl/drm.widl' is i
   | the `//` lines right above `interface` | into the first comment of the file |
   | any other comment: at the start of a file, between declarations with blank lines around it, inside a parameter list | nowhere |
 
-  A name of the IDL in a comment stays as it is written: `info_flag bits`, not `CobaltPlayerInfoFlag bits`. The formatter can break a comment line that is too long for the file: the Chromium tree's `.rustfmt.toml` has `wrap_comments`. A comment above a typedef of a variable-length array, which has no generated type (R16.9, R17.8), goes nowhere. Comments go by lines: of two fields or enumerators that are written on one line, both get the comment lines above that line, and only the last one gets the comment after it.
+  A name of the IDL in a comment stays as it is written: `InfoFlag bits`, not `CobaltPlayerInfoFlag bits`. The formatter can break a comment line that is too long for the file: the Chromium tree's `.rustfmt.toml` has `wrap_comments`. A comment above a typedef of a variable-length array, which has no generated type (R16.9, R17.8), goes nowhere. Comments go by lines: of two fields or enumerators that are written on one line, both get the comment lines above that line, and only the last one gets the comment after it.
 - **G6.7** *Echoes.* Above the code for an import, an export or a callback type, a generated file has the declaration as a comment: the *echo*. It is the declaration on one line, with single spaces. If that is longer than 80 columns, it is broken after commas of the parameter list, and the next lines start under the first parameter. The raw headers (`_raw.h`) have no echoes and none of the comments of G6.6.
 
 ## 7. The C++ files
@@ -316,7 +316,7 @@ cobalt_wasm_host_gen_sources = [
 ]
 ```
 
-*Example (informative).* R16.35 and R16.38 name the variables that the glue has for an array whose elements are not plain, at every depth. This is what the generator writes for an array of arrays of strings, from the test interface `zoo` (chapter 13): `MODULE_IMPORT void set_names(names names, name_lists groups, ...)`, where `name_lists` is `ARRAY(ARRAY(string))`. The part of its raw function for `groups`:
+*Example (informative).* R16.35 and R16.38 name the variables that the glue has for an array whose elements are not plain, at every depth. This is what the generator writes for an array of arrays of strings, from the test interface `zoo` (chapter 13): `MODULE_IMPORT void set_names(Names names, NameLists groups, ...)`, where `NameLists` is `ARRAY(ARRAY(string))`. The part of its raw function for `groups`:
 
 ```cpp
 base::span<const wire::Pair> groups_wire_;
@@ -539,11 +539,11 @@ In `widl/tests/`:
 | File | Tests | What it tests |
 |---|---|---|
 | `lexer_test.py` | 12 | `widl/lexer.py` alone: the tokens and their places, numbers, strings, `#include`, the comments that are kept, line ends, the place of the end of the file, and the tokens that the IDL does not have |
-| `parser_test.py` | 12 | `widl/parser.py` alone: the node of each kind of declaration, the type of a constant with its place, expressions and their precedence, arrays inside arrays, the 64 levels of G5.7, syntax errors, and which comments a declaration gets |
+| `parser_test.py` | 13 | `widl/parser.py` alone: the forms of names (R5.1, R5.2), the node of each kind of declaration, the type of a constant with its place, expressions and their precedence, arrays inside arrays, the 64 levels of G5.7, syntax errors, and which comments a declaration gets |
 | `analyzer_test.py` | 25 | `widl/analyzer.py`: the order of the files (G4.5), names, constant expressions, constants whose type is a typedef (R6.13), layouts, Wasm types, signatures of callback types, headers of payloads, generated names, and that a broken declaration is given up with one message (G5.4) |
-| `rule_cases_test.py` | 290 | every case of `testdata/errors/` and `testdata/ok/`, through the whole front end (13.2): one test for each case, and one that the cases are found |
-| `emit_cpp_test.py` | 19 | the C++ text: the glue of one small interface, function by function (16.9 of the specification); the frame and the includes of a file (G7.1), the order (G7.2 to G7.4), `alignas(8)` (R16.11), constants (G7.5), the variables of nested arrays (R16.35, R16.38), comments and echoes (G6.6, G6.7); the first comments of every file (G6.5); `sources.gni` (G7.6) |
-| `emit_rust_test.py` | 15 | the Rust text: the glue of the same small interface, function by function (17.8 of the specification); `use` lines (G8.1), `lib.rs` (G8.2), the order (G8.3 to G8.5), the closure `f_` and its result (R17.39), `from_raw` (G8.6), types of `runtime` (R17.43); the first comments of every file (G6.5); `lib.rs` with the support files in another directory (G8.2) |
+| `rule_cases_test.py` | 305 | every case of `testdata/errors/` and `testdata/ok/`, through the whole front end (13.2): one test for each case, and one that the cases are found |
+| `emit_cpp_test.py` | 20 | the C++ text: the glue of one small interface, function by function (16.9 of the specification); the frame and the includes of a file (G7.1), the order (G7.2 to G7.4), `alignas(8)` (R16.11), constants (G7.5), the variables of nested arrays (R16.35, R16.38), comments and echoes (G6.6, G6.7); the first comments of every file (G6.5); `sources.gni` (G7.6) |
+| `emit_rust_test.py` | 16 | the Rust text: the glue of the same small interface, function by function (17.8 of the specification); `use` lines (G8.1), `lib.rs` (G8.2), the order (G8.3 to G8.5), the closure `f_` and its result (R17.39), `from_raw` (G8.6), types of `runtime` (R17.43); the first comments of every file (G6.5); `lib.rs` with the support files in another directory (G8.2) |
 | `emit_description_test.py` | 5 | the binding description: the raw parameters of strings, arrays and payloads, `version`, the order, the interfaces that are left out, `raw_header`, one function on each line (chapter 9); no comment (G6.5) |
 | `widl_gen_test.py` | 15 | the command line: the options, the exit status (G3.3), a run that only checks (G3.2), all or nothing (G6.1), `--werror`, `--interfaces`, the formatter options with a stand-in for a formatter, and that the output is the same for two runs and for every order of the input files (G6.2); `--sources-gni-out` and `--rust-support-dir`; what the include directories can be (G7.6) |
 
@@ -555,7 +555,7 @@ In `v8_binding/tests/`:
 | `emit_test.py` | 6 | `v8_binding/emit.py` alone: the three files (G12.1 to G12.5): the table, the fast and the slow function of an import, the function of an export, the includes |
 | `v8_binding_gen_test.py` | 11 | the command line: the options and the exit status (G10.1, G10.2), the formatter option with a stand-in for a formatter, all or nothing, the same output for two runs, and one run from a description to the three files |
 
-`testing_util.py` and `v8_testing_util.py` have what the test files of one generator share. The result on the scripts in the tree: 393 tests of the IDL generator and 35 of the engine generator, all pass, in about 3 seconds, with Python 3.13 and with the Python 3.11 of the Chrobalt tree. A test of a test: 32 small breaks were made in copies of the scripts, at least one for each test file, and each made a test fail.
+`testing_util.py` and `v8_testing_util.py` have what the test files of one generator share. The result on the scripts in the tree: 411 tests of the IDL generator and 35 of the engine generator, all pass, in about 3 seconds, with Python 3.13 and with the Python 3.11 of the Chrobalt tree. A test of a test: 37 small breaks were made in copies of the scripts, at least one for each test file, and each made a test fail.
 
 **No generated code is stored for the tests.** A test that needs the output of a generator makes it in a temporary directory, checks the text that the rule is about, and removes the directory. There are no golden files: a change of the output does not show as a difference of a stored file. Where generated code is checked in, it shows as a difference of those files. For a construct that only a test interface has, it shows only if a test looks at that text. The tests of the two emitters therefore have the whole glue of one small interface in their own code, function by function: an import with a string, an array, `T*`, `ARRAY(T)*`, an enum and a callback, and exports with and without a payload.
 
@@ -565,8 +565,8 @@ In `v8_binding/tests/`:
 
 | In `widl/testdata/` | Content |
 |---|---|
-| `errors/` | 268 cases: one small IDL file, or a directory of them, for each thing that the IDL generator refuses or warns about. The file says in comments which diagnostics it expects (`// expect: 12: error: [R6.30]`): the line, error or warning, and the rule. The run has to give exactly these, each as often as it is expected. A case with no such comment fails. |
-| `ok/` | 21 cases that are close to an error and have to be accepted, with no diagnostic |
+| `errors/` | 280 cases: one small IDL file, or a directory of them, for each thing that the IDL generator refuses or warns about. The file says in comments which diagnostics it expects (`// expect: 12: error: [R6.30]`): the line, error or warning, and the rule. The run has to give exactly these, each as often as it is expected. A case with no such comment fails. |
+| `ok/` | 24 cases that are close to an error and have to be accepted, with no diagnostic |
 | `runtime.widl` | the `runtime` that a case includes, if it has none of its own |
 | `zoo/` | `runtime.widl`, `shapes.widl` and `zoo.widl`: the constructs of the IDL that a small example does not have (below) |
 | `wide/` | `runtime.widl` and `wide.widl`: every way in which a 64-bit number can be a member (R16.11) |

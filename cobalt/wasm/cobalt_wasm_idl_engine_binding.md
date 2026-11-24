@@ -234,7 +234,7 @@ void cobalt_player_create(const v8::FunctionCallbackInfo<v8::Value>& info_) {
 
 `V8WasmEnv::FromOptions` and `V8WasmEnv::FromV8Info` are hand-written (`v8_wasm_env.cc`): the first is for the fast function, the second for the slow one. Each does steps 1 to 3 of E5.2: it takes the env of the thread, and returns null if there is none, if the instance is dead, or if it is not ready (chapter 12).
 
-- **The parameters have the names of the raw function's parameters** (R16.28), which the binding description carries. Every name that the binding adds ends in an underscore: `receiver_`, `options_`, `info_`, `context_`, `env_` (E3.3). No IDL name ends in one, so the two can't clash. Without the underscores, the import `get_info(handle player, info* info)` of `player` would not compile: its parameter `info` would clash with the `info` of the slow function.
+- **The parameters have the names of the raw function's parameters** (R16.28), which the binding description carries. Every name that the binding adds ends in an underscore: `receiver_`, `options_`, `info_`, `context_`, `env_` (E3.3). No IDL name ends in one, so the two can't clash. Without the underscores, the import `get_info(Handle player, Info* info)` of `player` would not compile: its parameter `info` would clash with the `info` of the slow function.
 - **The slow function finds the env after it has converted the arguments.** A conversion of a value that does not come from Wasm can run a script, which can shut the instance down.
 - **A function with no result** returns nothing in both forms:
 
@@ -361,7 +361,7 @@ base::span<const V8Import> GetV8Imports() {
 | 32-bit (arm, x86), such as `android-arm` and `android-x86` | an import whose parameters and result are all `i32`. If one of them is an `i64`, an `f32` or an `f64`, V8 calls the slow function, every time. The slow function converts each value, and an `i64` is a BigInt there, which V8 allocates. |
 | without V8's optimizing compiler, as on tvOS | none |
 
-The binding is correct on every build: the two functions of an import do the same (E5.2), and only the cost of a call differs. In the IDL, a parameter or a result of the type `int64_t` or `uint64_t` is an `i64`, a `float` is an `f32`, and a `double` is an `f64`. A string, an array, a struct, and any parameter with `*` are passed as `i32` values. So an import that the guest calls often on 32-bit devices takes its 64-bit and floating-point values in a struct, or with `*`: `write_sample(handle, sample)` is fast there, and an import with an `int64_t` parameter is not.
+The binding is correct on every build: the two functions of an import do the same (E5.2), and only the cost of a call differs. In the IDL, a parameter or a result of the type `int64_t` or `uint64_t` is an `i64`, a `float` is an `f32`, and a `double` is an `f64`. A string, an array, a struct, and any parameter with `*` are passed as `i32` values. So an import that the guest calls often on 32-bit devices takes its 64-bit and floating-point values in a struct, or with `*`: `write_sample(Handle player, Sample sample)` is fast there, and an import with an `int64_t` parameter is not.
 
 This is what V8 does in the Chrobalt tree: `CanOptimizeFastSignature` in `v8/src/compiler/fast-api-calls.cc`, with `V8_TARGET_ARCH_64_BIT` and `V8_ENABLE_FP_PARAMS_IN_C_LINKAGE`, and `V8_ENABLE_TURBOFAN` in `v8/src/wasm/module-instantiate.cc`.
 

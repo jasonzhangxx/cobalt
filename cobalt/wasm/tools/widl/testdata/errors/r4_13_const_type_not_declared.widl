@@ -3,7 +3,7 @@
 // expect: 8: error: [R5.10]
 #include "runtime.widl"
 interface r4_13_const_type_not_declared {
-const handle A = 1;
-typedef uint32_t handle;
-const other::handle B = 1;
+const Handle A = 1;
+typedef uint32_t Handle;
+const other::Handle B = 1;
 }

@@ -5,26 +5,26 @@ interface shapes {
 
 const uint32_t SIDES = 4;
 
-enum kind {
+enum Kind {
   CIRCLE = 0,
   SQUARE = 1,
   H264_4K = 1 << 31,
 };
 
-typedef int64_t time;
+typedef int64_t Time;
 
-struct point {
+struct Point {
   int32_t x;
   int32_t y;
 };
 
 // An indirect struct with an array of arrays of plain elements.
-struct outline {
+struct Outline {
   string name;
-  ARRAY(point) points;
-  ARRAY(bytes) chunks;
+  ARRAY(Point) points;
+  ARRAY(Bytes) chunks;
 };
 
-typedef void seek_callback(time position, double volume);
+typedef void SeekCallback(Time position, double volume);
 
 }

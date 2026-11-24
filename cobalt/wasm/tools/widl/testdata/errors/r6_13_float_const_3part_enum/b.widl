@@ -1,5 +1,5 @@
 // expect: 4: error: [R6.13]
 #include "a.widl"
 interface b {
-const double X = a::state::OK;
+const double X = a::State::OK;
 }

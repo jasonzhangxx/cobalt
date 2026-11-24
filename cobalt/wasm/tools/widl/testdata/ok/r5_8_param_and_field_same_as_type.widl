@@ -1,4 +1,0 @@
-interface r5_8_param_and_field_same_as_type {
-struct info { uint32_t info; };
-MODULE_IMPORT bool get_info(info* info);
-}

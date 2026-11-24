@@ -71,7 +71,7 @@ class CppFilesIncludesAndOrderTest(unittest.TestCase):
     files = {
         'runtime.widl': testing_util.runtime_text(),
         'empty.widl': 'interface empty {}\n',
-        'types.widl': 'interface types { enum k { A = 0 }; }\n',
+        'types.widl': 'interface types { enum Kind { A = 0 }; }\n',
     }
     mod, rep = testing_util.analyze_files(files)
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
@@ -101,7 +101,7 @@ class CppFilesIncludesAndOrderTest(unittest.TestCase):
         'interface demo {\n'
         'const string MSG = "GuestValue memset base::span https://a//b";\n'
         'const uint32_t Y = 1; // WasmEnv offsetof\n'
-        'struct indirect_s { string memset; string offsetof; };\n'
+        'struct IndirectStruct { string memset; string offsetof; };\n'
         '}\n')
     mod1, rep1 = testing_util.analyze_idl(idl_no_fn)
     self.assertIsNotNone(mod1, [d.format() for d in rep1.diagnostics])
@@ -127,16 +127,16 @@ class CppFilesIncludesAndOrderTest(unittest.TestCase):
   def test_glue_and_header_minimal_includes_and_cross_interface_deps_g7_1(self):
     other = ('#include "runtime.widl"\n'
              'interface other {\n'
-             'struct plain_o { uint32_t x; };\n'
-             'struct ind_o { string label; };\n'
-             'typedef void cb_o();\n'
+             'struct PlainOther { uint32_t x; };\n'
+             'struct IndOther { string label; };\n'
+             'typedef void CbOther();\n'
              '}\n')
     demo = ('#include "other.widl"\n'
             'interface demo {\n'
-            'struct ind_d { other::plain_o p; other::ind_o sub; };\n'
+            'struct IndDemo { other::PlainOther p; other::IndOther sub; };\n'
             'MODULE_IMPORT void take_all(\n'
-            '    ind_d x, ARRAY(string) names, other::cb_o cb);\n'
-            'MODULE_EXPORT void send_ind(ind_d x);\n'
+            '    IndDemo x, ARRAY(string) names, other::CbOther cb);\n'
+            'MODULE_EXPORT void send_ind(IndDemo x);\n'
             '}\n')
     rt = testing_util.runtime_text('MODULE_EXPORT void run_v(uint32_t id);\n')
     mod, rep = testing_util.analyze_idl(
@@ -181,7 +181,7 @@ class CppFilesIncludesAndOrderTest(unittest.TestCase):
           'const uint32_t ABI_VERSION_MAJOR = 1;\n'
           'const uint32_t ABI_VERSION_MINOR = 0;\n'
           'const uint32_t MAX_CALLBACK_PARAMS = 5;\n'
-          'typedef void tick_cb(uint32_t step);\n'
+          'typedef void TickCb(uint32_t step);\n'
           'MODULE_IMPORT bool take(uint32_t dst, uint32_t size);\n'
           'MODULE_EXPORT void run_vi(uint32_t id, uint32_t a0);\n'
           '}\n')
@@ -191,13 +191,13 @@ class CppFilesIncludesAndOrderTest(unittest.TestCase):
            'const uint32_t C2 = 2;\n'
            '// Documented constant gets a blank line above it.\n'
            'const uint32_t C3 = 3;\n'
-           'typedef uint32_t t1;\n'
-           'typedef uint32_t t2;\n'
-           'typedef ARRAY(uint8_t) omitted_var_td;\n'
-           'struct s_in { string a; };\n'
-           'struct s_out { string b; };\n'
-           'MODULE_EXPORT void exp_first(s_out x);\n'
-           'MODULE_IMPORT void imp_second(s_in x, tick_cb cb);\n'
+           'typedef uint32_t T1;\n'
+           'typedef uint32_t T2;\n'
+           'typedef ARRAY(uint8_t) OmittedVarTd;\n'
+           'struct StructIn { string a; };\n'
+           'struct StructOut { string b; };\n'
+           'MODULE_EXPORT void exp_first(StructOut x);\n'
+           'MODULE_IMPORT void imp_second(StructIn x, TickCb cb);\n'
            '}\n')
     mod, rep = testing_util.analyze_idl(idl, runtime_idl=rt)
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
@@ -230,9 +230,9 @@ class CppFilesIncludesAndOrderTest(unittest.TestCase):
 
     glue_cc = cpp['demo_glue.cc']
     idx_gv = glue_cc.index('bool GuestValue(WasmEnv& env, uint32_t address, '
-                           'CobaltDemoSIn* out)')
-    idx_tw = glue_cc.index('wire::CobaltDemoSOut ToWire(Payload& payload, '
-                           'const CobaltDemoSOut& value)')
+                           'CobaltDemoStructIn* out)')
+    idx_tw = glue_cc.index('wire::CobaltDemoStructOut ToWire(Payload& payload, '
+                           'const CobaltDemoStructOut& value)')
     idx_cb = glue_cc.index('void RunCobaltRuntimeTickCb(')
     idx_raw = glue_cc.index('namespace raw {')
     idx_exp = glue_cc.index('void cobalt_demo_exp_first(const WasmEnvPtr& env,')
@@ -268,15 +268,15 @@ class CppFilesIncludesAndOrderTest(unittest.TestCase):
         'demo.widl': ('#include "runtime.widl"\n'
                       '// Demo interface doc.\n'
                       'interface demo {\n'
-                      'struct s { string label; };\n'
-                      'MODULE_IMPORT void put(s item);\n'
-                      'MODULE_EXPORT void got(s item);\n'
+                      'struct Item { string label; };\n'
+                      'MODULE_IMPORT void put(Item item);\n'
+                      'MODULE_EXPORT void got(Item item);\n'
                       '}\n'),
         # `bare` has only a variable-array typedef (no C++ alias, no wire
         # structs, no functions), so all three generated files have no code.
         'bare.widl': ('#include "runtime.widl"\n'
                       'interface bare {\n'
-                      'typedef ARRAY(uint8_t) blob;\n'
+                      'typedef ARRAY(uint8_t) Blob;\n'
                       '}\n'),
     }
     mod, rep = testing_util.analyze_files(files)
@@ -381,7 +381,7 @@ class CppFilesIncludesAndOrderTest(unittest.TestCase):
 
 
 class CppConstantsNestedArraysAndCommentsTest(unittest.TestCase):
-  """G6.6, G6.7, R16.35, G7.5: constants, nested-array locals, comments/echoes."""
+  """G6.6, G6.7, R16.35, G7.5: constants, nested-array locals, echoes."""
 
   def test_constant_literals_and_float32_round_trip_g7_5(self):
     idl = ('interface demo {\n'
@@ -436,13 +436,13 @@ class CppConstantsNestedArraysAndCommentsTest(unittest.TestCase):
     idl = (
         '#include "runtime.widl"\n'
         'interface demo {\n'
-        'struct note { string text; };\n'
-        'typedef ARRAY(string) row;\n'
-        'typedef ARRAY(row) grid;\n'
-        'typedef void ok_cb(string id, uint32_t header);\n'
+        'struct Note { string text; };\n'
+        'typedef ARRAY(string) Row;\n'
+        'typedef ARRAY(Row) Grid;\n'
+        'typedef void OkCb(string id, uint32_t header);\n'
         'MODULE_IMPORT void imp(\n'
-        '    uint32_t import_scope, ok_cb instance, grid g, ARRAY(note) ns);\n'
-        'MODULE_EXPORT void exp(string header, uint32_t instance, grid g);\n'
+        '    uint32_t import_scope, OkCb instance, Grid g, ARRAY(Note) ns);\n'
+        'MODULE_EXPORT void exp(string header, uint32_t instance, Grid g);\n'
         '}\n')
     mod, rep = testing_util.analyze_idl(idl)
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
@@ -476,19 +476,19 @@ class CppConstantsNestedArraysAndCommentsTest(unittest.TestCase):
            '// Detached inner comment.\n'
            '\n'
            '// Doc on var-array typedef is dropped.\n'
-           'typedef ARRAY(uint8_t) raw_buf;\n'
+           'typedef ARRAY(uint8_t) RawBuf;\n'
            '// Constant doc.\n'
            'const uint32_t LIMIT = 8; // max items\n'
            '// Typedef doc.\n'
-           'typedef uint32_t handle; // opaque\n'
+           'typedef uint32_t Handle; // opaque\n'
            '// Enum doc.\n'
-           'enum mode {\n'
+           'enum Mode {\n'
            '  // Idle doc.\n'
            '  IDLE = 0, // rest\n'
            '  BUSY = 1 // active\n'
            '};\n'
            '// Struct doc.\n'
-           'struct packet {\n'
+           'struct Packet {\n'
            '  // Field doc.\n'
            '  uint32_t seq; // seq num\n'
            '};\n'
@@ -544,22 +544,22 @@ class CppConstantsNestedArraysAndCommentsTest(unittest.TestCase):
   def test_const_of_typedef_emits_builtin_type_and_no_extra_include(self):
     other = ('#include "runtime.widl"\n'
              'interface other {\n'
-             'typedef uint32_t handle;\n'
-             'typedef handle player_handle;\n'
-             'typedef int64_t ticks;\n'
-             'typedef double seconds;\n'
-             'typedef float ratio;\n'
+             'typedef uint32_t Handle;\n'
+             'typedef Handle PlayerHandle;\n'
+             'typedef int64_t Ticks;\n'
+             'typedef double Seconds;\n'
+             'typedef float Ratio;\n'
              '}\n')
     demo = ('#include "other.widl"\n'
             'interface demo {\n'
-            'typedef uint32_t local_h;\n'
-            'typedef local_h deep_h;\n'
-            'const other::handle CROSS = 7;\n'
-            'const other::player_handle CROSS_CHAIN = 8;\n'
-            'const deep_h LOCAL_CHAIN = 9;\n'
-            'const other::ticks NEG = -1;\n'
-            'const other::seconds SEC = 2;\n'
-            'const other::ratio RAT = 0.5;\n'
+            'typedef uint32_t LocalHandle;\n'
+            'typedef LocalHandle DeepHandle;\n'
+            'const other::Handle CROSS = 7;\n'
+            'const other::PlayerHandle CROSS_CHAIN = 8;\n'
+            'const DeepHandle LOCAL_CHAIN = 9;\n'
+            'const other::Ticks NEG = -1;\n'
+            'const other::Seconds SEC = 2;\n'
+            'const other::Ratio RAT = 0.5;\n'
             '}\n')
     mod, rep = testing_util.analyze_idl(demo, extra_files={'other.widl': other})
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
@@ -576,6 +576,39 @@ class CppConstantsNestedArraysAndCommentsTest(unittest.TestCase):
     self.assertIn('inline constexpr float COBALT_DEMO_RAT = 0.5f;', host_h)
     self.assertNotIn('CobaltOther', host_h)
     self.assertEqual(_extract_includes(host_h), ['<stdint.h>'])
+
+  def test_multiword_camel_enum_and_callback_names_and_echo(self):
+    idl = ('#include "runtime.widl"\n'
+           'interface player {\n'
+           'enum VideoCodec { H264 = 0, VP9 = 1 };\n'
+           'typedef void ErrorCallback(uint32_t code);\n'
+           'MODULE_IMPORT void set_codec(VideoCodec codec,\n'
+           '                             ErrorCallback on_error);\n'
+           '}\n')
+    mod, rep = testing_util.analyze_files({
+        'runtime.widl': testing_util.runtime_text(),
+        'player.widl': idl,
+    })
+    self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
+    cpp = emit_cpp.CppEmitter(mod).files()
+    host_h = cpp['player_host.h']
+    glue_cc = cpp['player_glue.cc']
+
+    self.assertIn(
+        'enum CobaltPlayerVideoCodec : uint32_t {\n'
+        'COBALT_PLAYER_VIDEO_CODEC_H264 = 0,\n'
+        'COBALT_PLAYER_VIDEO_CODEC_VP9 = 1,\n'
+        '};', host_h)
+    self.assertIn(
+        '// typedef void ErrorCallback(uint32_t code);\n'
+        'using CobaltPlayerErrorCallback =', host_h)
+    self.assertIn(
+        '// MODULE_IMPORT void set_codec(VideoCodec codec, '
+        'ErrorCallback on_error);', host_h)
+    self.assertIn(
+        'void RunCobaltPlayerErrorCallback('
+        'const WasmEnvPtr& env_, uint32_t id_, uint32_t code)', glue_cc)
+    self.assertIn('base::BindRepeating(&RunCobaltPlayerErrorCallback,', glue_cc)
 
 
 class CppGlueOfBasicInterfaceTest(unittest.TestCase):
@@ -684,97 +717,97 @@ class CppAlignasAndTestdataTest(unittest.TestCase):
       'const double C_F64 = 1.5;\n'
       'const uint32_t C_U32 = 7;\n'
       'const float C_F32 = 2.5;\n'
-      'enum mode { FAST = 0, SLOW = 1 };\n'
-      'typedef int64_t time;\n'
-      'typedef time later;\n'
-      'typedef uint32_t count32;\n'
-      'typedef ARRAY(uint64_t, 3) triple;\n'
-      'typedef ARRAY(triple, 2) grid;\n'
-      'typedef ARRAY(uint32_t, 2) pair32;\n'
-      'typedef ARRAY(uint64_t) span64;\n'
-      'struct small_plain { uint32_t x; float y; };\n'
-      'struct wide_box { bool tag; int64_t val; };\n'
-      'typedef ARRAY(wide_box, 2) two_boxes;\n'
-      'struct small_ind { string label; uint32_t code; };\n'
-      'struct wide_ind { string label; double score; };\n'
-      'struct all_plain {\n'
+      'enum Mode { FAST = 0, SLOW = 1 };\n'
+      'typedef int64_t Time;\n'
+      'typedef Time Later;\n'
+      'typedef uint32_t Count32;\n'
+      'typedef ARRAY(uint64_t, 3) Triple;\n'
+      'typedef ARRAY(Triple, 2) Grid;\n'
+      'typedef ARRAY(uint32_t, 2) Pair32;\n'
+      'typedef ARRAY(uint64_t) Span64;\n'
+      'struct SmallPlain { uint32_t x; float y; };\n'
+      'struct WideBox { bool tag; int64_t val; };\n'
+      'typedef ARRAY(WideBox, 2) TwoBoxes;\n'
+      'struct SmallInd { string label; uint32_t code; };\n'
+      'struct WideInd { string label; double score; };\n'
+      'struct AllPlain {\n'
       '  int32_t m_i32;\n'
       '  uint32_t m_u32;\n'
-      '  count32 m_td_u32;\n'
+      '  Count32 m_td_u32;\n'
       '  float m_f32;\n'
       '  bool m_bool;\n'
-      '  mode m_enum;\n'
+      '  Mode m_enum;\n'
       '  ARRAY(uint8_t, 3) m_arr_u8;\n'
       '  ARRAY(uint32_t, 2) m_arr_u32;\n'
-      '  pair32 m_td_arr_u32;\n'
-      '  ARRAY(mode, 2) m_arr_enum;\n'
-      '  small_plain m_small_struct;\n'
-      '  wide_box m_wide_struct;\n'
-      '  ARRAY(small_plain, 2) m_arr_small_struct;\n'
-      '  ARRAY(wide_box, 2) m_arr_wide_struct;\n'
-      '  two_boxes m_td_arr_wide_struct;\n'
+      '  Pair32 m_td_arr_u32;\n'
+      '  ARRAY(Mode, 2) m_arr_enum;\n'
+      '  SmallPlain m_small_struct;\n'
+      '  WideBox m_wide_struct;\n'
+      '  ARRAY(SmallPlain, 2) m_arr_small_struct;\n'
+      '  ARRAY(WideBox, 2) m_arr_wide_struct;\n'
+      '  TwoBoxes m_td_arr_wide_struct;\n'
       '  int64_t w_i64;\n'
       '  uint64_t w_u64;\n'
       '  double w_f64;\n'
-      '  time w_td_i64;\n'
-      '  later w_td_chain;\n'
+      '  Time w_td_i64;\n'
+      '  Later w_td_chain;\n'
       '  ARRAY(int64_t, 2) w_arr_i64;\n'
       '  ARRAY(uint64_t, 2) w_arr_u64;\n'
       '  ARRAY(double, 2) w_arr_f64;\n'
-      '  ARRAY(later, 2) w_arr_td;\n'
-      '  triple w_td_arr;\n'
-      '  grid w_td_nested;\n'
+      '  ARRAY(Later, 2) w_arr_td;\n'
+      '  Triple w_td_arr;\n'
+      '  Grid w_td_nested;\n'
       '};\n'
-      'struct all_indirect {\n'
+      'struct AllIndirect {\n'
       '  int32_t m_i32;\n'
       '  uint32_t m_u32;\n'
       '  float m_f32;\n'
       '  bool m_bool;\n'
-      '  mode m_enum;\n'
+      '  Mode m_enum;\n'
       '  string m_str;\n'
       '  ARRAY(uint32_t) m_var_u32;\n'
       '  ARRAY(int64_t) m_var_i64;\n'
       '  ARRAY(double) m_var_f64;\n'
-      '  span64 m_td_var_u64;\n'
-      '  small_plain m_small_struct;\n'
-      '  wide_box m_wide_struct;\n'
-      '  ARRAY(wide_box, 2) m_arr_wide_struct;\n'
-      '  small_ind m_small_ind;\n'
-      '  wide_ind m_wide_ind;\n'
+      '  Span64 m_td_var_u64;\n'
+      '  SmallPlain m_small_struct;\n'
+      '  WideBox m_wide_struct;\n'
+      '  ARRAY(WideBox, 2) m_arr_wide_struct;\n'
+      '  SmallInd m_small_ind;\n'
+      '  WideInd m_wide_ind;\n'
       '  int64_t w_i64;\n'
       '  uint64_t w_u64;\n'
       '  double w_f64;\n'
-      '  time w_td_i64;\n'
-      '  later w_td_chain;\n'
+      '  Time w_td_i64;\n'
+      '  Later w_td_chain;\n'
       '  ARRAY(double, 2) w_arr_f64;\n'
-      '  ARRAY(later, 2) w_arr_td;\n'
-      '  triple w_td_arr;\n'
-      '  grid w_td_nested;\n'
+      '  ARRAY(Later, 2) w_arr_td;\n'
+      '  Triple w_td_arr;\n'
+      '  Grid w_td_nested;\n'
       '};\n'
-      'typedef void payload_cb(\n'
-      '  uint32_t m_u32, float m_f32, bool m_bool, mode m_enum, string m_str,\n'
-      '  ARRAY(int64_t) m_var_i64, span64 m_td_var_u64,\n'
-      '  wide_box m_wide_struct, ARRAY(wide_box, 2) m_arr_wide_struct,\n'
-      '  wide_ind m_wide_ind, int64_t w_i64, uint64_t w_u64, double w_f64,\n'
-      '  time w_td_i64, later w_td_chain, ARRAY(double, 2) w_arr_f64,\n'
-      '  triple w_td_arr, grid w_td_nested);\n'
-      'typedef int64_t scalar_payload_cb(\n'
+      'typedef void PayloadCb(\n'
+      '  uint32_t m_u32, float m_f32, bool m_bool, Mode m_enum, string m_str,\n'
+      '  ARRAY(int64_t) m_var_i64, Span64 m_td_var_u64,\n'
+      '  WideBox m_wide_struct, ARRAY(WideBox, 2) m_arr_wide_struct,\n'
+      '  WideInd m_wide_ind, int64_t w_i64, uint64_t w_u64, double w_f64,\n'
+      '  Time w_td_i64, Later w_td_chain, ARRAY(double, 2) w_arr_f64,\n'
+      '  Triple w_td_arr, Grid w_td_nested);\n'
+      'typedef int64_t ScalarPayloadCb(\n'
       '  uint32_t m_u32, int64_t w_i64, bool m_bool, uint64_t w_u64,\n'
       '  float m_f32, double w_f64);\n'
-      'typedef void no_payload_cb(int64_t a, double b);\n'
+      'typedef void NoPayloadCb(int64_t a, double b);\n'
       'MODULE_IMPORT int64_t imp(\n'
-      '  int64_t a, uint64_t b, double c, time d, triple e, grid f,\n'
-      '  wide_box g, all_indirect h, ARRAY(int64_t) xs,\n'
-      '  int64_t* out_i64, double* out_f64, triple* out_triple,\n'
-      '  wide_box* out_box, ARRAY(uint64_t)* out_buf,\n'
-      '  payload_cb cb1, scalar_payload_cb cb2, no_payload_cb cb3);\n'
+      '  int64_t a, uint64_t b, double c, Time d, Triple e, Grid f,\n'
+      '  WideBox g, AllIndirect h, ARRAY(int64_t) xs,\n'
+      '  int64_t* out_i64, double* out_f64, Triple* out_triple,\n'
+      '  WideBox* out_box, ARRAY(uint64_t)* out_buf,\n'
+      '  PayloadCb cb1, ScalarPayloadCb cb2, NoPayloadCb cb3);\n'
       'MODULE_EXPORT void exp_payload(\n'
-      '  uint32_t m_u32, float m_f32, bool m_bool, mode m_enum, string m_str,\n'
-      '  ARRAY(int64_t) m_var_i64, span64 m_td_var_u64,\n'
-      '  wide_box m_wide_struct, ARRAY(wide_box, 2) m_arr_wide_struct,\n'
-      '  wide_ind m_wide_ind, int64_t w_i64, uint64_t w_u64, double w_f64,\n'
-      '  time w_td_i64, later w_td_chain, ARRAY(double, 2) w_arr_f64,\n'
-      '  triple w_td_arr, grid w_td_nested);\n'
+      '  uint32_t m_u32, float m_f32, bool m_bool, Mode m_enum, string m_str,\n'
+      '  ARRAY(int64_t) m_var_i64, Span64 m_td_var_u64,\n'
+      '  WideBox m_wide_struct, ARRAY(WideBox, 2) m_arr_wide_struct,\n'
+      '  WideInd m_wide_ind, int64_t w_i64, uint64_t w_u64, double w_f64,\n'
+      '  Time w_td_i64, Later w_td_chain, ARRAY(double, 2) w_arr_f64,\n'
+      '  Triple w_td_arr, Grid w_td_nested);\n'
       'MODULE_EXPORT double exp_scalars(int64_t a, uint64_t b, double c);\n'
       '}\n')
 
@@ -861,23 +894,22 @@ class CppAlignasAndTestdataTest(unittest.TestCase):
         'double c);', cpp['demo_raw.h'])
 
   def test_direct_nested_fixed_array_without_typedef_gets_alignas(self):
-    idl = (
-        '#include "runtime.widl"\n'
-        'interface demo {\n'
-        'struct mat_plain {\n'
-        '  bool flag;\n'
-        '  ARRAY(ARRAY(int64_t, 2), 3) cells;\n'
-        '  ARRAY(ARRAY(uint32_t, 2), 3) narrow;\n'
-        '};\n'
-        'struct mat_ind {\n'
-        '  string tag;\n'
-        '  ARRAY(ARRAY(double, 2), 2) weights;\n'
-        '};\n'
-        'typedef void mat_cb(bool flag, ARRAY(ARRAY(uint64_t, 2), 2) grid);\n'
-        'MODULE_IMPORT void take_cb(mat_cb cb);\n'
-        'MODULE_EXPORT void send_mat('
-        'bool flag, ARRAY(ARRAY(double, 3), 2) grid);\n'
-        '}\n')
+    idl = ('#include "runtime.widl"\n'
+           'interface demo {\n'
+           'struct MatPlain {\n'
+           '  bool flag;\n'
+           '  ARRAY(ARRAY(int64_t, 2), 3) cells;\n'
+           '  ARRAY(ARRAY(uint32_t, 2), 3) narrow;\n'
+           '};\n'
+           'struct MatInd {\n'
+           '  string tag;\n'
+           '  ARRAY(ARRAY(double, 2), 2) weights;\n'
+           '};\n'
+           'typedef void MatCb(bool flag, ARRAY(ARRAY(uint64_t, 2), 2) grid);\n'
+           'MODULE_IMPORT void take_cb(MatCb cb);\n'
+           'MODULE_EXPORT void send_mat('
+           'bool flag, ARRAY(ARRAY(double, 3), 2) grid);\n'
+           '}\n')
     mod, rep = testing_util.analyze_idl(idl, runtime_idl=self._RT)
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
     cpp = emit_cpp.CppEmitter(mod).files()

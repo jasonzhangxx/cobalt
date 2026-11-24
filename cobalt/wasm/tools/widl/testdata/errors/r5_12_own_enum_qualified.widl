@@ -1,4 +1,4 @@
 // expect: 3: error: [R5.12]
 interface r5_12_own_enum_qualified {
-enum state { A = 0, B = state::A + 1 };
+enum State { A = 0, B = State::A + 1 };
 }

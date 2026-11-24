@@ -11,7 +11,7 @@
 interface r5_20_builtin_as_other_declared_names {
 const uint32_t string = 1;
 enum bool { A = 0 };
-enum mood { ARRAY = 0 };
+enum Mood { ARRAY = 0 };
 typedef uint32_t void;
 typedef void uint8_t();
 MODULE_IMPORT void double();

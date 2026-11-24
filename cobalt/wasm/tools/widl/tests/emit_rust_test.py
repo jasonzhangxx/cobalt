@@ -142,15 +142,15 @@ class RustLibUsesAndOrderTest(unittest.TestCase):
         'demo.widl': ('#include "runtime.widl"\n'
                       '// Demo interface doc.\n'
                       'interface demo {\n'
-                      'struct s { string label; };\n'
-                      'MODULE_IMPORT void put(s item);\n'
-                      'MODULE_EXPORT void got(s item);\n'
+                      'struct Item { string label; };\n'
+                      'MODULE_IMPORT void put(Item item);\n'
+                      'MODULE_EXPORT void got(Item item);\n'
                       '}\n'),
         # `bare` has only a variable-array typedef, so all three generated
         # files (`bare.rs`, `bare_raw.rs`, `bare_glue.rs`) have empty bodies.
         'bare.widl': ('#include "runtime.widl"\n'
                       'interface bare {\n'
-                      'typedef ARRAY(uint8_t) blob;\n'
+                      'typedef ARRAY(uint8_t) Blob;\n'
                       '}\n'),
     }
     mod, rep = testing_util.analyze_files(files)
@@ -207,13 +207,13 @@ class RustLibUsesAndOrderTest(unittest.TestCase):
   def test_use_lines_sorting_grouping_and_no_unused_uses_g8_1(self):
     other = ('#include "runtime.widl"\n'
              'interface other {\n'
-             'enum tag { ONE = 1 };\n'
-             'struct meta { uint32_t id; };\n'
+             'enum Tag { ONE = 1 };\n'
+             'struct Meta { uint32_t id; };\n'
              '}\n')
     demo = ('#include "other.widl"\n'
             'interface demo {\n'
-            'struct item { other::meta m; other::tag t; };\n'
-            'MODULE_EXPORT void on_item(other::meta m, other::tag t);\n'
+            'struct Item { other::Meta m; other::Tag t; };\n'
+            'MODULE_EXPORT void on_item(other::Meta m, other::Tag t);\n'
             '}\n')
     mod, rep = testing_util.analyze_idl(demo, extra_files={'other.widl': other})
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
@@ -253,12 +253,12 @@ class RustLibUsesAndOrderTest(unittest.TestCase):
            'interface demo {\n'
            'const uint32_t C1 = 1;\n'
            'const uint32_t C2 = 2;\n'
-           'enum mode { A = 0 };\n'
-           'struct plain_s { uint32_t x; };\n'
-           'struct ind_s { string label; };\n'
-           'typedef void cb(uint32_t x);\n'
-           'MODULE_EXPORT void exp_fn(ind_s s);\n'
-           'MODULE_IMPORT mode imp_fn(plain_s s, cb c);\n'
+           'enum Mode { A = 0 };\n'
+           'struct PlainStruct { uint32_t x; };\n'
+           'struct IndStruct { string label; };\n'
+           'typedef void Cb(uint32_t x);\n'
+           'MODULE_EXPORT void exp_fn(IndStruct s);\n'
+           'MODULE_IMPORT Mode imp_fn(PlainStruct s, Cb c);\n'
            '}\n')
     mod, rep = testing_util.analyze_idl(idl)
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
@@ -276,7 +276,7 @@ class RustLibUsesAndOrderTest(unittest.TestCase):
 
     raw = rs['demo_raw.rs']
     self.assertTrue(
-        raw.index('size_of::<CobaltDemoPlainS>()') < raw.index(
+        raw.index('size_of::<CobaltDemoPlainStruct>()') < raw.index(
             'assert_slice_layout::<CobaltDemoMode>') < raw.index(
                 '#[link(wasm_import_module = "cobalt_demo")]') < raw.index(
                     'pub extern "C" fn cobalt_demo_exp_fn('))
@@ -404,10 +404,10 @@ class RustCallbacksEnumsAndRuntimeTest(unittest.TestCase):
         'MODULE_EXPORT uint32_t run_ii(uint32_t id, uint32_t a0);\n')
     idl = ('#include "runtime.widl"\n'
            'interface demo {\n'
-           'enum mood { CALM = 0, WILD = 1 };\n'
-           'typedef mood mood_cb(mood previous, bool f);\n'
-           'typedef uint32_t u32_cb(uint32_t f);\n'
-           'MODULE_IMPORT void listen(mood_cb a, u32_cb b);\n'
+           'enum Mood { CALM = 0, WILD = 1 };\n'
+           'typedef Mood MoodCb(Mood previous, bool f);\n'
+           'typedef uint32_t U32Cb(uint32_t f);\n'
+           'MODULE_IMPORT void listen(MoodCb a, U32Cb b);\n'
            '}\n')
     mod, rep = testing_util.analyze_idl(idl, runtime_idl=rt)
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
@@ -438,19 +438,19 @@ class RustCallbacksEnumsAndRuntimeTest(unittest.TestCase):
   def test_allow_dead_code_on_from_raw_g8_6(self):
     other = ('#include "runtime.widl"\n'
              'interface other {\n'
-             'enum unchecked_field_e { A = 0 };\n'
-             'enum checked_cross_cb_e { B = 0 };\n'
-             'struct box_s { unchecked_field_e e; };\n'
+             'enum UncheckedFieldEnum { A = 0 };\n'
+             'enum CheckedCrossCbEnum { B = 0 };\n'
+             'struct BoxStruct { UncheckedFieldEnum e; };\n'
              '}\n')
     demo = ('#include "other.widl"\n'
             'interface demo {\n'
-            'enum unchecked_imp_param_e { C = 0 };\n'
-            'enum checked_imp_res_e { D = 0 };\n'
-            'enum checked_exp_param_e { E = 0 };\n'
-            'typedef void cb(other::checked_cross_cb_e x);\n'
-            'MODULE_IMPORT checked_imp_res_e imp('
-            'unchecked_imp_param_e p, other::box_s b, cb c);\n'
-            'MODULE_EXPORT void exp(checked_exp_param_e e);\n'
+            'enum UncheckedImpParamEnum { C = 0 };\n'
+            'enum CheckedImpResEnum { D = 0 };\n'
+            'enum CheckedExpParamEnum { E = 0 };\n'
+            'typedef void Cb(other::CheckedCrossCbEnum x);\n'
+            'MODULE_IMPORT CheckedImpResEnum imp('
+            'UncheckedImpParamEnum p, other::BoxStruct b, Cb c);\n'
+            'MODULE_EXPORT void exp(CheckedExpParamEnum e);\n'
             '}\n')
     mod, rep = testing_util.analyze_idl(demo, extra_files={'other.widl': other})
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
@@ -459,20 +459,21 @@ class RustCallbacksEnumsAndRuntimeTest(unittest.TestCase):
     other_glue = rs['other_glue.rs']
     demo_glue = rs['demo_glue.rs']
     self.assertIn(
-        'impl CobaltOtherUncheckedFieldE {\n'
+        'impl CobaltOtherUncheckedFieldEnum {\n'
         '#[allow(dead_code)]\n'
         'pub(crate) fn from_raw(', other_glue)
     self.assertIn(
-        'impl CobaltOtherCheckedCrossCbE {\n'
+        'impl CobaltOtherCheckedCrossCbEnum {\n'
         'pub(crate) fn from_raw(', other_glue)
     self.assertIn(
-        'impl CobaltDemoUncheckedImpParamE {\n'
+        'impl CobaltDemoUncheckedImpParamEnum {\n'
         '#[allow(dead_code)]\n'
         'pub(crate) fn from_raw(', demo_glue)
-    self.assertIn('impl CobaltDemoCheckedImpResE {\n'
-                  'pub(crate) fn from_raw(', demo_glue)
     self.assertIn(
-        'impl CobaltDemoCheckedExpParamE {\n'
+        'impl CobaltDemoCheckedImpResEnum {\n'
+        'pub(crate) fn from_raw(', demo_glue)
+    self.assertIn(
+        'impl CobaltDemoCheckedExpParamEnum {\n'
         'pub(crate) fn from_raw(', demo_glue)
 
   def test_types_and_callbacks_declared_in_runtime_r17_43(self):
@@ -480,17 +481,17 @@ class RustCallbacksEnumsAndRuntimeTest(unittest.TestCase):
           'const uint32_t ABI_VERSION_MAJOR = 1;\n'
           'const uint32_t ABI_VERSION_MINOR = 0;\n'
           'const uint32_t MAX_CALLBACK_PARAMS = 5;\n'
-          'enum status { OK = 0, FAIL = 1 };\n'
-          'struct packet { string tag; };\n'
-          'typedef void tick_cb(uint32_t step);\n'
-          'typedef bool msg_cb(packet p, status s);\n'
+          'enum Status { OK = 0, FAIL = 1 };\n'
+          'struct Packet { string tag; };\n'
+          'typedef void TickCb(uint32_t step);\n'
+          'typedef bool MsgCb(Packet p, Status s);\n'
           'MODULE_IMPORT bool take(uint32_t dst, uint32_t size);\n'
           'MODULE_EXPORT void run_vi(uint32_t id, uint32_t a0);\n'
           'MODULE_EXPORT uint32_t run_ii(uint32_t id, uint32_t a0);\n'
           '}\n')
     demo = ('#include "runtime.widl"\n'
             'interface demo {\n'
-            'MODULE_IMPORT void watch(tick_cb on_tick, msg_cb on_msg);\n'
+            'MODULE_IMPORT void watch(TickCb on_tick, MsgCb on_msg);\n'
             '}\n')
     mod, rep = testing_util.analyze_idl(demo, runtime_idl=rt)
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
@@ -523,8 +524,8 @@ class RustCallbacksEnumsAndRuntimeTest(unittest.TestCase):
            '340282346638528859811704183484516925440.0;\n'
            'const float SUBNORMAL_MIN = '
            '0.000000000000000000000000000000000000000000001401298464324817;\n'
-           'struct wide_plain { bool flag; int64_t val; };\n'
-           'struct wide_ind { string name; double score; };\n'
+           'struct WidePlain { bool flag; int64_t val; };\n'
+           'struct WideInd { string name; double score; };\n'
            '}\n')
     mod, rep = testing_util.analyze_idl(idl)
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
@@ -579,22 +580,22 @@ class RustCallbacksEnumsAndRuntimeTest(unittest.TestCase):
   def test_const_of_typedef_emits_builtin_type_and_no_extra_use(self):
     other = ('#include "runtime.widl"\n'
              'interface other {\n'
-             'typedef uint32_t handle;\n'
-             'typedef handle player_handle;\n'
-             'typedef int64_t ticks;\n'
-             'typedef double seconds;\n'
-             'typedef float ratio;\n'
+             'typedef uint32_t Handle;\n'
+             'typedef Handle PlayerHandle;\n'
+             'typedef int64_t Ticks;\n'
+             'typedef double Seconds;\n'
+             'typedef float Ratio;\n'
              '}\n')
     demo = ('#include "other.widl"\n'
             'interface demo {\n'
-            'typedef uint32_t local_h;\n'
-            'typedef local_h deep_h;\n'
-            'const other::handle CROSS = 7;\n'
-            'const other::player_handle CROSS_CHAIN = 8;\n'
-            'const deep_h LOCAL_CHAIN = 9;\n'
-            'const other::ticks NEG = -1;\n'
-            'const other::seconds SEC = 2;\n'
-            'const other::ratio RAT = 0.5;\n'
+            'typedef uint32_t LocalHandle;\n'
+            'typedef LocalHandle DeepHandle;\n'
+            'const other::Handle CROSS = 7;\n'
+            'const other::PlayerHandle CROSS_CHAIN = 8;\n'
+            'const DeepHandle LOCAL_CHAIN = 9;\n'
+            'const other::Ticks NEG = -1;\n'
+            'const other::Seconds SEC = 2;\n'
+            'const other::Ratio RAT = 0.5;\n'
             '}\n')
     mod, rep = testing_util.analyze_idl(demo, extra_files={'other.widl': other})
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
@@ -610,6 +611,40 @@ class RustCallbacksEnumsAndRuntimeTest(unittest.TestCase):
     self.assertIn('pub const COBALT_DEMO_RAT: f32 = 0.5;', demo_rs)
     self.assertNotIn('CobaltOther', demo_rs)
     self.assertEqual(_use_lines(demo_rs), [])
+
+  def test_multiword_camel_enum_and_callback_names_and_echo(self):
+    idl = ('#include "runtime.widl"\n'
+           'interface player {\n'
+           'enum VideoCodec { H264 = 0, VP9 = 1 };\n'
+           'typedef void ErrorCallback(uint32_t code);\n'
+           'MODULE_IMPORT VideoCodec set_codec(VideoCodec codec,\n'
+           '                                   ErrorCallback on_error);\n'
+           '}\n')
+    mod, rep = testing_util.analyze_files({
+        'runtime.widl': testing_util.runtime_text(),
+        'player.widl': idl,
+    })
+    self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
+    rs = emit_rust.RustEmitter(mod).files()
+    player_rs = rs['player.rs']
+    player_glue = rs['player_glue.rs']
+
+    self.assertIn(
+        'pub enum CobaltPlayerVideoCodec {\n'
+        'H264 = 0,\n'
+        'Vp9 = 1,\n'
+        '}', player_rs)
+    self.assertIn(
+        '// typedef void ErrorCallback(uint32_t code);\n'
+        'pub struct CobaltPlayerErrorCallback {', player_rs)
+    self.assertIn('player_glue::new_cobalt_player_error_callback(f)', player_rs)
+    self.assertIn(
+        '// MODULE_IMPORT VideoCodec set_codec(VideoCodec codec, '
+        'ErrorCallback on_error);', player_rs)
+    self.assertIn('pub(crate) fn new_cobalt_player_error_callback(',
+                  player_glue)
+    self.assertIn('impl CobaltPlayerVideoCodec {\npub(crate) fn from_raw(',
+                  player_glue)
 
 
 if __name__ == '__main__':

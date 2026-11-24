@@ -8,16 +8,16 @@
 // expect: 22: error: [R6.13]
 #include "runtime.widl"
 interface r6_13_const_of_a_typedef_that_is_no_number {
-typedef bool flag;
-typedef flag flag_again;
-typedef ARRAY(uint32_t, 2) pair;
-typedef ARRAY(uint8_t) blob;
-enum mood { CALM = 0 };
-struct point { int32_t x; };
-const flag A = 1;
-const flag_again B = 1;
-const pair C = 1;
-const blob D = 1;
-const mood E = 0;
-const point F = 0;
+typedef bool Flag;
+typedef Flag FlagAgain;
+typedef ARRAY(uint32_t, 2) Pair;
+typedef ARRAY(uint8_t) Blob;
+enum Mood { CALM = 0 };
+struct Point { int32_t x; };
+const Flag A = 1;
+const FlagAgain B = 1;
+const Pair C = 1;
+const Blob D = 1;
+const Mood E = 0;
+const Point F = 0;
 }

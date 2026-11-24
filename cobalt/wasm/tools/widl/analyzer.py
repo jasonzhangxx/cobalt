@@ -633,8 +633,8 @@ class Analyzer:
 
   def _enum(self, interface, node):
     decl = m.EnumDecl(interface, node)
-    if node.name == 'exports':
-      raise DeclFailure(decl.pos, 'R5.14', "a type can't be named 'exports'")
+    if node.name == 'Exports':
+      raise DeclFailure(decl.pos, 'R5.14', "a type can't be named 'Exports'")
     scope = {}
     by_value = {}
     variants = {}
@@ -680,8 +680,8 @@ class Analyzer:
 
   def _struct(self, interface, node):
     decl = m.StructDecl(interface, node)
-    if node.name == 'exports':
-      raise DeclFailure(decl.pos, 'R5.14', "a type can't be named 'exports'")
+    if node.name == 'Exports':
+      raise DeclFailure(decl.pos, 'R5.14', "a type can't be named 'Exports'")
     fields = []
     names = set()
     self._struct_name = node.name
@@ -720,8 +720,8 @@ class Analyzer:
 
   def _typedef(self, interface, node):
     decl = m.TypedefDecl(interface, node)
-    if node.name == 'exports':
-      raise DeclFailure(decl.pos, 'R5.14', "a type can't be named 'exports'")
+    if node.name == 'Exports':
+      raise DeclFailure(decl.pos, 'R5.14', "a type can't be named 'Exports'")
     if node.stars:
       raise DeclFailure(node.type.pos, 'R6.36', "a typedef can't have a '*'")
     type_ = self._type(node.type, interface)
@@ -737,8 +737,8 @@ class Analyzer:
 
   def _callback(self, interface, node):
     decl = m.CallbackDecl(interface, node)
-    if node.name == 'exports':
-      raise DeclFailure(decl.pos, 'R5.14', "a type can't be named 'exports'")
+    if node.name == 'Exports':
+      raise DeclFailure(decl.pos, 'R5.14', "a type can't be named 'Exports'")
     decl.text = node.text
     decl.result = self._result(node.result, node.result_stars, interface,
                                'R6.44')
@@ -820,9 +820,15 @@ class Analyzer:
             "different: '%s' is declared twice" % item.name)
         continue
       try:
-        is_const = isinstance(item, p.Const)
-        self._check_name(item.name, pos, 'upper' if is_const else 'lower',
-                         _WHAT[type(item)](item))
+        # A constant has an upper-case name, a function a lower-case name,
+        # and a type a CamelCase name (R5.3).
+        if isinstance(item, p.Const):
+          form = 'upper'
+        elif isinstance(item, p.Function):
+          form = 'lower'
+        else:
+          form = 'camel'
+        self._check_name(item.name, pos, form, _WHAT[type(item)](item))
         decl = self._DECLS[type(item)](self, interface, item)
       except DeclFailure as failure:
         self.reporter.fail(failure)

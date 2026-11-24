@@ -255,31 +255,31 @@ class ConstantExpressionTests(unittest.TestCase):
   def test_const_of_typedef_chains_cross_interface_and_uses_r6_13(self):
     other = ('#include "runtime.widl"\n'
              'interface other {\n'
-             'typedef uint32_t handle;\n'
-             'typedef handle player_handle;\n'
-             'typedef int64_t ticks;\n'
-             'typedef double seconds;\n'
-             'typedef float ratio;\n'
-             'typedef bool flag;\n'
-             'enum kind { ONE = 1 };\n'
-             'const handle OTHER_BASE = 2;\n'
+             'typedef uint32_t Handle;\n'
+             'typedef Handle PlayerHandle;\n'
+             'typedef int64_t Ticks;\n'
+             'typedef double Seconds;\n'
+             'typedef float Ratio;\n'
+             'typedef bool Flag;\n'
+             'enum Kind { ONE = 1 };\n'
+             'const Handle OTHER_BASE = 2;\n'
              '}\n')
     demo = ('#include "other.widl"\n'
             'interface demo {\n'
-            'typedef other::player_handle local_handle;\n'
-            'typedef local_handle deep_handle;\n'
-            'typedef other::seconds duration;\n'
-            'typedef other::ratio scale;\n'
-            'const other::handle CROSS_U32 = other::OTHER_BASE + 1;\n'
-            'const deep_handle CHAIN_U32 = CROSS_U32 * 2;\n'
-            'const other::ticks NEG_I64 = -1;\n'
-            'const duration FLOAT_D = CHAIN_U32 + 0.5;\n'
-            'const scale FLOAT_F = 0.1;\n'
+            'typedef other::PlayerHandle LocalHandle;\n'
+            'typedef LocalHandle DeepHandle;\n'
+            'typedef other::Seconds Duration;\n'
+            'typedef other::Ratio Scale;\n'
+            'const other::Handle CROSS_U32 = other::OTHER_BASE + 1;\n'
+            'const DeepHandle CHAIN_U32 = CROSS_U32 * 2;\n'
+            'const other::Ticks NEG_I64 = -1;\n'
+            'const Duration FLOAT_D = CHAIN_U32 + 0.5;\n'
+            'const Scale FLOAT_F = 0.1;\n'
             'const uint32_t FROM_TYPEDEF_CONST = CHAIN_U32 + 1;\n'
             'const double FLOAT_FROM_TYPEDEF = FLOAT_D + FLOAT_F;\n'
-            'enum slot { SLOT_A = CROSS_U32, SLOT_B = CHAIN_U32 };\n'
-            'typedef ARRAY(uint8_t, CROSS_U32) small_buf;\n'
-            'struct box { ARRAY(uint32_t, CHAIN_U32) items; };\n'
+            'enum Slot { SLOT_A = CROSS_U32, SLOT_B = CHAIN_U32 };\n'
+            'typedef ARRAY(uint8_t, CROSS_U32) SmallBuf;\n'
+            'struct Box { ARRAY(uint32_t, CHAIN_U32) items; };\n'
             '}\n')
     mod, rep = testing_util.analyze_idl(demo, extra_files={'other.widl': other})
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
@@ -302,20 +302,20 @@ class ConstantExpressionTests(unittest.TestCase):
             'FROM_TYPEDEF_CONST': ('uint32_t', 7),
             'FLOAT_FROM_TYPEDEF': ('double', 6.5 + expected_f32),
         })
-    slot = demo_iface.symbols['slot']
+    slot = demo_iface.symbols['Slot']
     self.assertEqual([(e.name, e.value) for e in slot.enumerators],
                      [('SLOT_A', 3), ('SLOT_B', 6)])
-    self.assertEqual(demo_iface.symbols['small_buf'].type.count, 3)
-    self.assertEqual(demo_iface.symbols['box'].fields[0].type.count, 6)
-    self.assertEqual(demo_iface.symbols['box'].size, 24)
+    self.assertEqual(demo_iface.symbols['SmallBuf'].type.count, 3)
+    self.assertEqual(demo_iface.symbols['Box'].fields[0].type.count, 6)
+    self.assertEqual(demo_iface.symbols['Box'].size, 24)
 
     bad_cases = [
-        ('const other::flag BAD = 1;', 'R6.13'),
-        ('const other::kind BAD = 1;', 'R6.13'),
+        ('const other::Flag BAD = 1;', 'R6.13'),
+        ('const other::Kind BAD = 1;', 'R6.13'),
         ('const other::OTHER_BASE BAD = 1;', 'R6.13'),
         ('const uint8_t BAD = 1;', 'R6.13'),
-        ('const other::handle BAD = -1;', 'R6.16'),
-        ('const other::ratio BAD = 1' + '0' * 40 + '.0;', 'R6.17'),
+        ('const other::Handle BAD = -1;', 'R6.16'),
+        ('const other::Ratio BAD = 1' + '0' * 40 + '.0;', 'R6.17'),
     ]
     for line, expected_rule in bad_cases:
       with self.subTest(line=line):
@@ -332,57 +332,57 @@ class LayoutAndSignatureTests(unittest.TestCase):
   def test_struct_and_payload_header_layouts(self):
     idl = ('#include "runtime.widl"\n'
            'interface demo {\n'
-           'struct pair_u32 { uint32_t clear_bytes; uint32_t cipher_bytes; };\n'
-           'struct info_box { int64_t pos; double vol; uint32_t flags; };\n'
-           'struct frame_packet {\n'
+           'struct PairU32 { uint32_t clear_bytes; uint32_t cipher_bytes; };\n'
+           'struct InfoBox { int64_t pos; double vol; uint32_t flags; };\n'
+           'struct FramePacket {\n'
            '  int64_t pts;\n'
-           '  bytes data;\n'
+           '  Bytes data;\n'
            '  ARRAY(uint8_t, 16) key_id;\n'
-           '  ARRAY(pair_u32) pairs;\n'
+           '  ARRAY(PairU32) pairs;\n'
            '};\n'
-           'struct list_view { string title; ARRAY(string) items; };\n'
-           'struct catalog_view {\n'
+           'struct ListView { string title; ARRAY(string) items; };\n'
+           'struct CatalogView {\n'
            '  string owner;\n'
-           '  list_view featured;\n'
-           '  ARRAY(list_view) others;\n'
+           '  ListView featured;\n'
+           '  ARRAY(ListView) others;\n'
            '};\n'
-           'typedef void err_cb(uint32_t code, string message);\n'
-           'typedef void stats_cb(\n'
+           'typedef void ErrCb(uint32_t code, string message);\n'
+           'typedef void StatsCb(\n'
            '    uint32_t a, uint32_t b, int64_t c,\n'
            '    double d, uint32_t e, bool f);\n'
-           'MODULE_IMPORT void register_cbs(err_cb e, stats_cb s);\n'
+           'MODULE_IMPORT void register_cbs(ErrCb e, StatsCb s);\n'
            'MODULE_EXPORT void on_msg(\n'
-           '    uint32_t level, string text, double stamp, pair_u32 span);\n'
+           '    uint32_t level, string text, double stamp, PairU32 span);\n'
            'MODULE_EXPORT void on_tags(ARRAY(string) tags);\n'
            '}\n')
     mod, rep = testing_util.analyze_idl(idl)
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
 
-    rt_size = mod.interface('runtime').symbols['size']
+    rt_size = mod.interface('runtime').symbols['Size']
     self.assertEqual((rt_size.size, rt_size.align, rt_size.is_plain),
                      (8, 4, True))
     self.assertEqual([f.offset for f in rt_size.fields], [0, 4])
 
     demo = mod.interface('demo')
-    pair_u32 = demo.symbols['pair_u32']
+    pair_u32 = demo.symbols['PairU32']
     self.assertEqual((pair_u32.size, pair_u32.align, pair_u32.is_plain),
                      (8, 4, True))
     self.assertEqual([f.offset for f in pair_u32.fields], [0, 4])
 
-    info_box = demo.symbols['info_box']
+    info_box = demo.symbols['InfoBox']
     self.assertEqual((info_box.size, info_box.align, info_box.is_plain),
                      (24, 8, True))
     self.assertEqual([f.offset for f in info_box.fields], [0, 8, 16])
 
-    pkt = demo.symbols['frame_packet']
+    pkt = demo.symbols['FramePacket']
     self.assertEqual((pkt.size, pkt.align, pkt.is_plain), (40, 8, False))
     self.assertEqual([f.offset for f in pkt.fields], [0, 8, 16, 32])
 
-    lv = demo.symbols['list_view']
+    lv = demo.symbols['ListView']
     self.assertEqual((lv.size, lv.align, lv.is_plain), (16, 4, False))
     self.assertEqual([f.offset for f in lv.fields], [0, 8])
 
-    cv = demo.symbols['catalog_view']
+    cv = demo.symbols['CatalogView']
     self.assertEqual((cv.size, cv.align, cv.is_plain), (32, 4, False))
     self.assertEqual([f.offset for f in cv.fields], [0, 8, 24])
 
@@ -391,7 +391,7 @@ class LayoutAndSignatureTests(unittest.TestCase):
     self.assertEqual((on_msg.header_size, on_msg.header_align), (32, 8))
     self.assertEqual(on_msg.header_offsets, [0, 4, 16, 24])
 
-    err_cb = demo.symbols['err_cb']
+    err_cb = demo.symbols['ErrCb']
     self.assertTrue(err_cb.has_payload)
     self.assertEqual((err_cb.header_size, err_cb.header_align), (12, 4))
     self.assertEqual(err_cb.header_offsets, [0, 4])
@@ -401,7 +401,7 @@ class LayoutAndSignatureTests(unittest.TestCase):
     self.assertEqual((on_tags.header_size, on_tags.header_align), (8, 4))
     self.assertEqual(on_tags.header_offsets, [0])
 
-    stats_cb = demo.symbols['stats_cb']
+    stats_cb = demo.symbols['StatsCb']
     self.assertTrue(stats_cb.has_payload)
     self.assertEqual((stats_cb.header_size, stats_cb.header_align), (32, 8))
     self.assertEqual(stats_cb.header_offsets, [0, 4, 8, 16, 24, 28])
@@ -409,10 +409,10 @@ class LayoutAndSignatureTests(unittest.TestCase):
   def test_zoo_and_wide_layouts(self):
     zoo_mod, zoo_rep = testing_util.analyze_zoo()
     self.assertIsNotNone(zoo_mod, [d.format() for d in zoo_rep.diagnostics])
-    cage = zoo_mod.interface('zoo').symbols['cage']
+    cage = zoo_mod.interface('zoo').symbols['Cage']
     self.assertTrue(cage.is_plain)
     self.assertEqual(cage.align, 8)
-    herd = zoo_mod.interface('zoo').symbols['herd']
+    herd = zoo_mod.interface('zoo').symbols['Herd']
     self.assertFalse(herd.is_plain)
     self.assertEqual(herd.align, 8)
 
@@ -420,18 +420,18 @@ class LayoutAndSignatureTests(unittest.TestCase):
     self.assertIsNotNone(wide_mod, [d.format() for d in wide_rep.diagnostics])
     self.assertEqual(wide_rep.diagnostics, [])
     wide = wide_mod.interface('wide')
-    self.assertEqual((wide.symbols['note'].size, wide.symbols['note'].align),
+    self.assertEqual((wide.symbols['Note'].size, wide.symbols['Note'].align),
                      (12, 4))
-    self.assertEqual(wide.symbols['plain'].align, 8)
-    self.assertEqual(wide.symbols['plain'].size % 8, 0)
-    self.assertEqual(wide.symbols['outer'].align, 8)
-    self.assertEqual(wide.symbols['record'].align, 8)
-    self.assertEqual(wide.symbols['outer_record'].align, 8)
+    self.assertEqual(wide.symbols['Plain'].align, 8)
+    self.assertEqual(wide.symbols['Plain'].size % 8, 0)
+    self.assertEqual(wide.symbols['Outer'].align, 8)
+    self.assertEqual(wide.symbols['Record'].align, 8)
+    self.assertEqual(wide.symbols['OuterRecord'].align, 8)
 
   def test_bool_array_and_padding_layouts(self):
     idl = ('interface demo {\n'
-           'struct single_bool { bool flag; };\n'
-           'struct padded {\n'
+           'struct SingleBool { bool flag; };\n'
+           'struct Padded {\n'
            '  bool a;\n'
            '  int64_t b;\n'
            '  ARRAY(uint8_t, 3) c;\n'
@@ -444,11 +444,11 @@ class LayoutAndSignatureTests(unittest.TestCase):
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
     demo = mod.interface('demo')
 
-    sb = demo.symbols['single_bool']
+    sb = demo.symbols['SingleBool']
     self.assertEqual((sb.size, sb.align), (1, 1))
     self.assertEqual([f.offset for f in sb.fields], [0])
 
-    padded = demo.symbols['padded']
+    padded = demo.symbols['Padded']
     self.assertEqual([f.offset for f in padded.fields], [0, 8, 16, 20, 24])
     self.assertEqual((padded.size, padded.align), (32, 8))
 
@@ -459,18 +459,18 @@ class LayoutAndSignatureTests(unittest.TestCase):
   def test_import_wasm_signatures_r12_2(self):
     idl = ('#include "runtime.widl"\n'
            'interface demo {\n'
-           'enum mode { FAST = 0 };\n'
-           'typedef ARRAY(uint8_t, 16) key;\n'
-           'struct plain { uint32_t a; };\n'
-           'struct ind { string a; };\n'
-           'typedef void cb();\n'
-           'MODULE_IMPORT mode all_forms(\n'
+           'enum Mode { FAST = 0 };\n'
+           'typedef ARRAY(uint8_t, 16) Key;\n'
+           'struct Plain { uint32_t a; };\n'
+           'struct Ind { string a; };\n'
+           'typedef void Cb();\n'
+           'MODULE_IMPORT Mode all_forms(\n'
            '    int32_t i32v, uint64_t u64v, float f32v, double f64v,\n'
-           '    bool bv, mode ev,\n'
-           '    string text, ARRAY(uint32_t) arr, key fixed_arr,\n'
-           '    plain ps, ind is, cb on_cb,\n'
-           '    int64_t* out_val, plain* out_ps, key* out_fixed,\n'
-           '    bytes* out_bytes, ARRAY(plain)* out_buf);\n'
+           '    bool bv, Mode ev,\n'
+           '    string text, ARRAY(uint32_t) arr, Key fixed_arr,\n'
+           '    Plain ps, Ind is, Cb on_cb,\n'
+           '    int64_t* out_val, Plain* out_ps, Key* out_fixed,\n'
+           '    Bytes* out_bytes, ARRAY(Plain)* out_buf);\n'
            '}\n')
     rt = testing_util.runtime_text('MODULE_EXPORT void run_v(uint32_t id);\n')
     mod, rep = testing_util.analyze_idl(idl, runtime_idl=rt)
@@ -509,40 +509,39 @@ class LayoutAndSignatureTests(unittest.TestCase):
         'MODULE_EXPORT double run_dd(uint32_t id, double a0);\n',
         max_cb=2,
     )
-    idl = (
-        '#include "runtime.widl"\n'
-        'interface demo {\n'
-        'typedef void cb_empty();\n'
-        'typedef void cb_at_limit(int64_t a, float b);\n'
-        'typedef int64_t cb_over_limit(uint32_t a, uint32_t b, uint32_t c);\n'
-        'typedef int64_t cb_string(string s);\n'
-        'typedef double cb_double(double x);\n'
-        'MODULE_EXPORT void exp_many_scalars(\n'
-        '    uint32_t a, uint32_t b, uint32_t c,\n'
-        '    int64_t d, float e, double f);\n'
-        'MODULE_EXPORT bool exp_plain_struct(size s);\n'
-        'MODULE_EXPORT void exp_fixed_array(ARRAY(uint8_t, 4) k);\n'
-        '}\n')
+    idl = ('#include "runtime.widl"\n'
+           'interface demo {\n'
+           'typedef void CbEmpty();\n'
+           'typedef void CbAtLimit(int64_t a, float b);\n'
+           'typedef int64_t CbOverLimit(uint32_t a, uint32_t b, uint32_t c);\n'
+           'typedef int64_t CbString(string s);\n'
+           'typedef double CbDouble(double x);\n'
+           'MODULE_EXPORT void exp_many_scalars(\n'
+           '    uint32_t a, uint32_t b, uint32_t c,\n'
+           '    int64_t d, float e, double f);\n'
+           'MODULE_EXPORT bool exp_plain_struct(Size s);\n'
+           'MODULE_EXPORT void exp_fixed_array(ARRAY(uint8_t, 4) k);\n'
+           '}\n')
     mod, rep = testing_util.analyze_idl(idl, runtime_idl=rt)
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
     demo = mod.interface('demo')
 
-    self.assertFalse(demo.symbols['cb_empty'].has_payload)
-    self.assertEqual(demo.symbols['cb_empty'].signature, 'v')
+    self.assertFalse(demo.symbols['CbEmpty'].has_payload)
+    self.assertEqual(demo.symbols['CbEmpty'].signature, 'v')
 
-    self.assertFalse(demo.symbols['cb_at_limit'].has_payload)
-    self.assertEqual(demo.symbols['cb_at_limit'].signature, 'vjf')
+    self.assertFalse(demo.symbols['CbAtLimit'].has_payload)
+    self.assertEqual(demo.symbols['CbAtLimit'].signature, 'vjf')
 
-    cb_over = demo.symbols['cb_over_limit']
+    cb_over = demo.symbols['CbOverLimit']
     self.assertTrue(cb_over.has_payload)
     self.assertEqual(cb_over.signature, 'ji')
     self.assertEqual(cb_over.wasm_params, [('i32', 'payload_size')])
 
-    self.assertTrue(demo.symbols['cb_string'].has_payload)
-    self.assertEqual(demo.symbols['cb_string'].signature, 'ji')
+    self.assertTrue(demo.symbols['CbString'].has_payload)
+    self.assertEqual(demo.symbols['CbString'].signature, 'ji')
 
-    self.assertFalse(demo.symbols['cb_double'].has_payload)
-    self.assertEqual(demo.symbols['cb_double'].signature, 'dd')
+    self.assertFalse(demo.symbols['CbDouble'].has_payload)
+    self.assertEqual(demo.symbols['CbDouble'].signature, 'dd')
 
     exp_scalars = demo.symbols['exp_many_scalars']
     self.assertFalse(exp_scalars.has_payload)
@@ -554,37 +553,37 @@ class LayoutAndSignatureTests(unittest.TestCase):
   def test_usage_collection_received_passed_taken_and_checked_enums(self):
     other = ('#include "runtime.widl"\n'
              'interface other {\n'
-             'enum unused_e { A = 0 };\n'
-             'enum checked_by_res { B = 0 };\n'
-             'enum checked_by_cb { C = 0 };\n'
-             'struct s_in { string tag; };\n'
-             'struct s_cb { string msg; };\n'
-             'typedef void remote_cb(checked_by_cb e, s_cb payload);\n'
+             'enum UnusedEnum { A = 0 };\n'
+             'enum CheckedByRes { B = 0 };\n'
+             'enum CheckedByCb { C = 0 };\n'
+             'struct StructIn { string tag; };\n'
+             'struct StructCb { string msg; };\n'
+             'typedef void RemoteCb(CheckedByCb e, StructCb payload);\n'
              '}\n')
     demo = ('#include "other.widl"\n'
             'interface demo {\n'
-            'enum only_import_param { D = 0 };\n'
-            'enum checked_by_exp { E = 0 };\n'
-            'typedef void unused_cb(uint32_t a);\n'
-            'MODULE_IMPORT other::checked_by_res call(\n'
-            '    only_import_param p, other::s_in x, other::remote_cb cb);\n'
-            'MODULE_EXPORT void notify(checked_by_exp e);\n'
+            'enum OnlyImportParam { D = 0 };\n'
+            'enum CheckedByExp { E = 0 };\n'
+            'typedef void UnusedCb(uint32_t a);\n'
+            'MODULE_IMPORT other::CheckedByRes call(\n'
+            '    OnlyImportParam p, other::StructIn x, other::RemoteCb cb);\n'
+            'MODULE_EXPORT void notify(CheckedByExp e);\n'
             '}\n')
     mod, rep = testing_util.analyze_idl(demo, extra_files={'other.widl': other})
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
     other_if = mod.interface('other')
     demo_if = mod.interface('demo')
 
-    self.assertFalse(other_if.symbols['unused_e'].is_checked)
-    self.assertTrue(other_if.symbols['checked_by_res'].is_checked)
-    self.assertTrue(other_if.symbols['checked_by_cb'].is_checked)
-    self.assertFalse(demo_if.symbols['only_import_param'].is_checked)
-    self.assertTrue(demo_if.symbols['checked_by_exp'].is_checked)
+    self.assertFalse(other_if.symbols['UnusedEnum'].is_checked)
+    self.assertTrue(other_if.symbols['CheckedByRes'].is_checked)
+    self.assertTrue(other_if.symbols['CheckedByCb'].is_checked)
+    self.assertFalse(demo_if.symbols['OnlyImportParam'].is_checked)
+    self.assertTrue(demo_if.symbols['CheckedByExp'].is_checked)
 
-    self.assertEqual([d.name for d in demo_if.received_structs], ['s_in'])
-    self.assertEqual([d.name for d in demo_if.taken_callbacks], ['remote_cb'])
-    # `s_cb` is passed to guest via `remote_cb`, which `demo::call` takes.
-    self.assertEqual([d.name for d in demo_if.passed_structs], ['s_cb'])
+    self.assertEqual([d.name for d in demo_if.received_structs], ['StructIn'])
+    self.assertEqual([d.name for d in demo_if.taken_callbacks], ['RemoteCb'])
+    # `StructCb` is passed to guest via `RemoteCb`, which `demo::call` takes.
+    self.assertEqual([d.name for d in demo_if.passed_structs], ['StructCb'])
 
 
 class NameResolutionAndRulesTest(unittest.TestCase):
@@ -596,31 +595,31 @@ class NameResolutionAndRulesTest(unittest.TestCase):
           'const uint32_t ABI_VERSION_MINOR = 0;\n'
           'const uint32_t MAX_CALLBACK_PARAMS = 5;\n'
           'const uint32_t SHARED = 100;\n'
-          'enum rt_kind { BASE = 7 };\n'
+          'enum RtKind { BASE = 7 };\n'
           'MODULE_IMPORT bool take(uint32_t dst, uint32_t size);\n'
           '}\n')
     other = ('#include "runtime.widl"\n'
              'interface other {\n'
              'const uint32_t VAL = 5;\n'
-             'enum color { RED = 3 };\n'
+             'enum Color { RED = 3 };\n'
              '}\n')
     demo = ('#include "other.widl"\n'
             'interface demo {\n'
             'const uint32_t ALPHA = 10;\n'
             'const uint32_t LATER = 50;\n'
-            'enum test_enum {\n'
+            'enum TestEnum {\n'
             '  USES_CONST_BEFORE_ENUMERATOR = LATER,\n'
             '  ALPHA = 2,\n'
             '  USES_EARLIER_ENUMERATOR = ALPHA + 1,\n'
             '  LATER = 99,\n'
-            '  USES_RT = SHARED + rt_kind::BASE,\n'
-            '  USES_OTHER = other::VAL + other::color::RED,\n'
+            '  USES_RT = SHARED + RtKind::BASE,\n'
+            '  USES_OTHER = other::VAL + other::Color::RED,\n'
             '};\n'
             '}\n')
     mod, rep = testing_util.analyze_idl(
         demo, runtime_idl=rt, extra_files={'other.widl': other})
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
-    en = mod.interface('demo').symbols['test_enum']
+    en = mod.interface('demo').symbols['TestEnum']
     by_name = {e.name: e.value for e in en.enumerators}
     self.assertEqual(by_name['USES_CONST_BEFORE_ENUMERATOR'], 50)
     self.assertEqual(by_name['ALPHA'], 2)
@@ -630,16 +629,33 @@ class NameResolutionAndRulesTest(unittest.TestCase):
     self.assertEqual(by_name['USES_OTHER'], 8)
 
   def test_generated_names_5_5(self):
+    # The words of a type's name. The form is that of a type, and is not
+    # read from the letters: `H264V2` is also an upper-case name of one word.
+    self.assertEqual(m.camel_words('KeyId'), ['Key', 'Id'])
+    self.assertEqual(m.camel_words('H264Config'), ['H264', 'Config'])
+    self.assertEqual(m.camel_words('VideoCodec'), ['Video', 'Codec'])
+    self.assertEqual(m.camel_words('Size2d'), ['Size2d'])
+    self.assertEqual(m.camel_words('A1'), ['A1'])
+    self.assertEqual(m.camel_words('H264V2'), ['H264', 'V2'])
+    self.assertEqual(m.camel_words('A1B2'), ['A1', 'B2'])
+    # A name that is not a CamelCase name is given back as it is.
+    self.assertEqual(m.camel_words('key_id'), ['key_id'])
+
+    # A lower-case or an upper-case name in CamelCase.
     self.assertEqual(m.camel('key_id'), 'KeyId')
     self.assertEqual(m.camel('KEY_ID'), 'KeyId')
     self.assertEqual(m.camel('h264_4k'), 'H2644k')
     self.assertEqual(m.camel('H264_4K'), 'H2644k')
+    self.assertEqual(m.camel('A1B2'), 'A1b2')
     self.assertEqual(m.camel('player'), 'Player')
 
-    idl = ('interface video_player {\n'
+    idl = ('#include "runtime.widl"\n'
+           'interface video_player {\n'
            'const uint32_t KEY_ID_SIZE = 16;\n'
-           'enum stream_state { H264_4K = 1 };\n'
-           'struct frame_info { uint32_t key_id; };\n'
+           'enum StreamState { H264_4K = 1 };\n'
+           'enum H264Config { MAIN_PROFILE = 0 };\n'
+           'struct FrameInfo { uint32_t key_id; };\n'
+           'typedef void ErrorCallback(uint32_t code);\n'
            'MODULE_IMPORT void get_info();\n'
            'MODULE_EXPORT void on_ready();\n'
            '}\n')
@@ -652,17 +668,28 @@ class NameResolutionAndRulesTest(unittest.TestCase):
     self.assertEqual(
         m.const_name(iface.symbols['KEY_ID_SIZE']),
         'COBALT_VIDEO_PLAYER_KEY_ID_SIZE')
-    enum_decl = iface.symbols['stream_state']
+    enum_decl = iface.symbols['StreamState']
     self.assertEqual(m.type_name(enum_decl), 'CobaltVideoPlayerStreamState')
     self.assertEqual(
         m.enumerator_name(enum_decl, enum_decl.enumerators[0]),
         'COBALT_VIDEO_PLAYER_STREAM_STATE_H264_4K')
     self.assertEqual(m.variant_name(enum_decl.enumerators[0]), 'H2644k')
+    h264_enum = iface.symbols['H264Config']
+    self.assertEqual(m.type_name(h264_enum), 'CobaltVideoPlayerH264Config')
     self.assertEqual(
-        m.type_name(iface.symbols['frame_info']), 'CobaltVideoPlayerFrameInfo')
+        m.enumerator_name(h264_enum, h264_enum.enumerators[0]),
+        'COBALT_VIDEO_PLAYER_H264_CONFIG_MAIN_PROFILE')
+    self.assertEqual(
+        m.type_name(iface.symbols['FrameInfo']), 'CobaltVideoPlayerFrameInfo')
+    self.assertEqual(
+        m.function_name(iface.symbols['ErrorCallback']),
+        'cobalt_video_player_error_callback')
     self.assertEqual(
         m.function_name(iface.symbols['get_info']),
         'cobalt_video_player_get_info')
+    self.assertEqual(
+        m.function_name(iface.symbols['on_ready']),
+        'cobalt_video_player_on_ready')
     self.assertEqual(m.exports_trait_name(iface), 'CobaltVideoPlayerExports')
 
   def test_rust_module_name_collisions_r5_19(self):
@@ -694,8 +721,8 @@ class NameResolutionAndRulesTest(unittest.TestCase):
     bad_idl = (
         '#include "runtime.widl"\n'
         'interface demo {\n'
-        'struct bad_wire { ARRAY(string) wire; };\n'
-        'typedef void bad_cb(ARRAY(string) id);\n'
+        'struct BadWire { ARRAY(string) wire; };\n'
+        'typedef void BadCb(ARRAY(string) id);\n'
         'MODULE_IMPORT void imp_scope(string import_scope);\n'
         'MODULE_IMPORT void imp_wire(ARRAY(string) p, uint32_t* p_wire);\n'
         'MODULE_EXPORT void exp_payload(ARRAY(string) payload);\n'
@@ -709,18 +736,18 @@ class NameResolutionAndRulesTest(unittest.TestCase):
     other = ('#include "runtime.widl"\n'
              'interface other {\n'
              'const uint32_t BAD_C = -1;\n'
-             'enum bad_e { DUP = 0, DUP2 = 0 };\n'
-             'struct bad_s { void x; };\n'
+             'enum BadEnum { DUP = 0, DUP2 = 0 };\n'
+             'struct BadStruct { void x; };\n'
              '}\n')
     demo = ('#include "other.widl"\n'
             'interface demo {\n'
             'const uint32_t USES_BAD_C = other::BAD_C + 1;\n'
-            'const uint32_t USES_BAD_E = other::bad_e::DUP;\n'
-            'typedef ARRAY(uint32_t, USES_BAD_C) dep_arr;\n'
-            'struct dep_s { other::bad_s inner; };\n'
-            'typedef void dep_cb(dep_s s);\n'
-            'MODULE_IMPORT void dep_imp(dep_arr a, dep_cb cb);\n'
-            'MODULE_EXPORT void dep_exp(other::bad_e e);\n'
+            'const uint32_t USES_BAD_E = other::BadEnum::DUP;\n'
+            'typedef ARRAY(uint32_t, USES_BAD_C) DepArr;\n'
+            'struct DepStruct { other::BadStruct inner; };\n'
+            'typedef void DepCb(DepStruct s);\n'
+            'MODULE_IMPORT void dep_imp(DepArr a, DepCb cb);\n'
+            'MODULE_EXPORT void dep_exp(other::BadEnum e);\n'
             'const uint32_t INDEPENDENT_OK = 7;\n'
             'const uint32_t INDEPENDENT_BAD = -5;\n'
             '}\n')
@@ -741,19 +768,19 @@ class NameResolutionAndRulesTest(unittest.TestCase):
     lines = [
         '#include "runtime.widl"',
         'interface demo {',
-        'struct s0 { string x; };',
-        'struct d0 { string x; };',
-        'typedef uint32_t t0;',
-        'typedef ARRAY(uint8_t) v0;',
+        'struct S0 { string x; };',
+        'struct D0 { string x; };',
+        'typedef uint32_t T0;',
+        'typedef ARRAY(uint8_t) V0;',
     ]
     for i in range(1, 1050):
-      lines.append(f'struct s{i} {{ s{i - 1} a; }};')
-      lines.append(f'typedef t{i - 1} t{i};')
-      lines.append(f'typedef v{i - 1} v{i};')
+      lines.append(f'struct S{i} {{ S{i - 1} a; }};')
+      lines.append(f'typedef T{i - 1} T{i};')
+      lines.append(f'typedef V{i - 1} V{i};')
     for i in range(1, 29):
-      lines.append(f'struct d{i} {{ d{i - 1} a; d{i - 1} b; }};')
-    lines.append('MODULE_IMPORT t1049 f(s1049 p, d28 q, v1049 r, v1049* out);')
-    lines.append('MODULE_EXPORT void g(d28 q, v1049 r);')
+      lines.append(f'struct D{i} {{ D{i - 1} a; D{i - 1} b; }};')
+    lines.append('MODULE_IMPORT T1049 f(S1049 p, D28 q, V1049 r, V1049* out);')
+    lines.append('MODULE_EXPORT void g(D28 q, V1049 r);')
     lines.append('}')
     mod, rep = testing_util.analyze_idl('\n'.join(lines) + '\n')
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
@@ -778,13 +805,13 @@ class ModelCommentsAndEncodingTests(unittest.TestCase):
            '// Constant doc.\n'
            'const uint32_t LIMIT = 8; // max items\n'
            '// Enum doc.\n'
-           'enum mode {\n'
+           'enum Mode {\n'
            '  // Enumerator doc.\n'
            '  IDLE = 0, // at rest\n'
            '  BUSY = 1  // running\n'
            '};\n'
            '// Struct doc.\n'
-           'struct packet {\n'
+           'struct Packet {\n'
            '  // Field doc.\n'
            '  uint32_t seq; // sequence number\n'
            '};\n'
@@ -795,12 +822,12 @@ class ModelCommentsAndEncodingTests(unittest.TestCase):
     self.assertEqual(demo.doc, ['Interface line 1.', 'Interface line 2.'])
     self.assertEqual(demo.symbols['LIMIT'].doc, ['Constant doc.'])
     self.assertEqual(demo.symbols['LIMIT'].trailing, 'max items')
-    mode = demo.symbols['mode']
+    mode = demo.symbols['Mode']
     self.assertEqual(mode.doc, ['Enum doc.'])
     self.assertEqual(mode.enumerators[0].doc, ['Enumerator doc.'])
     self.assertEqual(mode.enumerators[0].trailing, 'at rest')
     self.assertEqual(mode.enumerators[1].trailing, 'running')
-    pkt = demo.symbols['packet']
+    pkt = demo.symbols['Packet']
     self.assertEqual(pkt.doc, ['Struct doc.'])
     self.assertEqual(pkt.fields[0].doc, ['Field doc.'])
     self.assertEqual(pkt.fields[0].trailing, 'sequence number')

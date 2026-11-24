@@ -1,4 +1,4 @@
 // expect: 3: error: [R5.6]
 interface r5_6_decl_named_like_interface {
-typedef uint32_t runtime;
+MODULE_IMPORT void runtime();
 }

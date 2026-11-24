@@ -24,6 +24,9 @@ from widl.diagnostics import SyntaxFailure
 
 _LOWER_NAME = re.compile(r'[a-z][a-z0-9]*(_[a-z0-9]+)*\Z')
 _UPPER_NAME = re.compile(r'[A-Z][A-Z0-9]*(_[A-Z0-9]+)*\Z')
+# One or more words with nothing between them, each an upper-case letter and
+# then lower-case letters and digits: `VideoCodec`, not `HTTPServer` (R5.2).
+_CAMEL_NAME = re.compile(r'([A-Z][a-z0-9]+)+\Z')
 
 # The built-in names (4.6 of the specification).
 NUMBER_TYPES = ('int32_t', 'uint32_t', 'int64_t', 'uint64_t', 'float', 'double')
@@ -38,9 +41,20 @@ MAX_DEPTH = 64
 
 def name_error(name, form, what):
   """Why `name` can't be the declared name of `what`, or None. `form` is
-    'lower' or 'upper' (5.1 and 5.2 of the specification)."""
+    'lower', 'upper' or 'camel' (5.1 of the specification)."""
   if name in BUILTIN_NAMES:
     return "'%s' is a built-in name: it can't be the name of %s" % (name, what)
+  if form == 'camel':
+    if _CAMEL_NAME.match(name):
+      return None
+    message = ("'%s' is not a CamelCase name: the name of %s consists of "
+               'words with nothing between them, each an upper-case letter '
+               'followed by lower-case letters and digits' % (name, what))
+    if _LOWER_NAME.match(name):
+      suggestion = ''.join(word.capitalize() for word in name.split('_'))
+      if _CAMEL_NAME.match(suggestion):
+        message += ", such as '%s'" % suggestion
+    return message
   pattern = _LOWER_NAME if form == 'lower' else _UPPER_NAME
   if not pattern.match(name):
     return ("'%s' is not %s-case name: the name of %s consists of "

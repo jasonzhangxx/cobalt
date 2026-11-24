@@ -18,21 +18,7 @@
 //! To change this file, change the IDL file and run
 //! cobalt/wasm/tools/regen.py.
 
-use core::mem::offset_of;
-
-use crate::runtime::CobaltRuntimeSize;
 use crate::runtime_glue;
-use crate::wire::assert_slice_layout;
-
-// Layouts of the structs: the size, the alignment, where each field is, and
-// that an array of the struct is passed as an address and a count
-// (`wire.rs`).
-const _: () = {
-    assert!(size_of::<CobaltRuntimeSize>() == 8 && align_of::<CobaltRuntimeSize>() == 4);
-    assert!(offset_of!(CobaltRuntimeSize, width) == 0);
-    assert!(offset_of!(CobaltRuntimeSize, height) == 4);
-    assert_slice_layout::<CobaltRuntimeSize>(&[]);
-};
 
 // Imports: the Wasm imports of the guest module.
 #[link(wasm_import_module = "cobalt_runtime")]

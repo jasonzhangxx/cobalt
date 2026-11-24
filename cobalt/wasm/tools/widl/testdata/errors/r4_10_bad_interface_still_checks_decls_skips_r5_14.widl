@@ -3,8 +3,8 @@
 // expect: 5: error: [R5.3]
 interface Bad_Iface {
 const uint32_t bad_const = 1;
-struct item { uint32_t x; };
+struct Item { uint32_t x; };
 }
 interface bad_iface {
-struct item { uint32_t x; };
+struct Item { uint32_t x; };
 }

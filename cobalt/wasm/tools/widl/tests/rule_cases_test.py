@@ -225,11 +225,11 @@ def _method_suffix(entry_name):
 
 
 class ErrorRuleCasesTest(unittest.TestCase):
-  """All 251 error/warning rule cases (249 stored + 2 runtime-synthesized)."""
+  """All error/warning rule cases (stored + 2 runtime-synthesized)."""
 
 
 class OkRuleCasesTest(unittest.TestCase):
-  """All 19 valid boundary rule cases."""
+  """All valid boundary rule cases."""
 
 
 def _register_cases():
@@ -279,8 +279,8 @@ class RuleCasesAreThereTest(unittest.TestCase):
     def count(cls, prefix):
       return len([name for name in dir(cls) if name.startswith(prefix)])
 
-    self.assertGreaterEqual(count(ErrorRuleCasesTest, 'test_error_'), 251)
-    self.assertGreaterEqual(count(OkRuleCasesTest, 'test_ok_'), 19)
+    self.assertGreaterEqual(count(ErrorRuleCasesTest, 'test_error_'), 279)
+    self.assertGreaterEqual(count(OkRuleCasesTest, 'test_ok_'), 23)
 
 
 if __name__ == '__main__':

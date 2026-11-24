@@ -26,10 +26,3 @@ pub const COBALT_RUNTIME_ABI_VERSION_MINOR: u32 = 0;
 
 // The most parameters that a callback passes as Wasm values.
 pub const COBALT_RUNTIME_MAX_CALLBACK_PARAMS: u32 = 5;
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct CobaltRuntimeSize {
-    pub width: u32,
-    pub height: u32,
-}

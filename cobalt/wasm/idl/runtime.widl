@@ -22,14 +22,6 @@ const uint32_t ABI_VERSION_MINOR = 0;
 // The most parameters that a callback passes as Wasm values.
 const uint32_t MAX_CALLBACK_PARAMS = 5;
 
-// Byte data.
-typedef ARRAY(uint8_t) bytes;
-
-struct size {
-  uint32_t width;
-  uint32_t height;
-};
-
 // Copies the payload of the call in progress into the guest's memory.
 MODULE_IMPORT bool take(uint32_t dst, uint32_t size);
 

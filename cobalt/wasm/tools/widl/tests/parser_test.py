@@ -75,33 +75,62 @@ class ParserDeclarationsTest(unittest.TestCase):
     self.assertIsNone(parser.name_error('KEY_ID_2', 'upper', 'a constant'))
 
     for builtin in parser.BUILTIN_NAMES:
-      msg = parser.name_error(builtin, 'lower', 'a struct')
+      msg = parser.name_error(builtin, 'lower', 'an import')
       self.assertIn('built-in name', msg)
 
     for bad_lower in ('_a', 'a_', 'a__b', '1a', 'Camel', 'UPPER'):
-      msg = parser.name_error(bad_lower, 'lower', 'a struct')
+      msg = parser.name_error(bad_lower, 'lower', 'an import')
       self.assertIn('not a lower-case name', msg)
 
     for bad_upper in ('_A', 'A_', 'A__B', '1A', 'Camel', 'lower'):
       msg = parser.name_error(bad_upper, 'upper', 'a constant')
       self.assertIn('not an upper-case name', msg)
 
+  def test_name_error_camel_form(self):
+    for good in ('Info', 'VideoCodec', 'H264Config', 'Size2d', 'A1'):
+      with self.subTest(good=good):
+        self.assertIsNone(parser.name_error(good, 'camel', 'a struct'))
+
+    for bad in ('info', 'video_codec', 'HTTPServer', 'XRay', 'Size2D', 'S',
+                'videoCodec', 'Video_Codec'):
+      with self.subTest(bad=bad):
+        msg = parser.name_error(bad, 'camel', 'a struct')
+        self.assertIsNotNone(msg)
+        self.assertIn('not a CamelCase name', msg)
+
+    msg_info = parser.name_error('info', 'camel', 'a struct')
+    self.assertTrue(msg_info.endswith(", such as 'Info'"), msg_info)
+    msg_codec = parser.name_error('video_codec', 'camel', 'an enum')
+    self.assertTrue(msg_codec.endswith(", such as 'VideoCodec'"), msg_codec)
+    # Lower-case names whose capitalized form is not valid CamelCase get no
+    # suggestion, and non-lower-case invalid names get none either.
+    for no_suggestion in ('s', 'a_b', 'HTTPServer', 'Video_Codec'):
+      with self.subTest(no_suggestion=no_suggestion):
+        msg = parser.name_error(no_suggestion, 'camel', 'a struct')
+        self.assertNotIn('such as', msg)
+
+    for builtin in parser.BUILTIN_NAMES:
+      with self.subTest(builtin=builtin):
+        msg = parser.name_error(builtin, 'camel', 'a struct')
+        self.assertIn('built-in name', msg)
+        self.assertNotIn('not a CamelCase name', msg)
+
   def test_each_declaration_kind_produces_expected_ast_node(self):
     idl = (
         'interface demo {\n'
         '  const uint32_t LIMIT = 16;\n'
         '  const string LABEL = "cobalt";\n'
-        '  enum state {\n'
+        '  enum State {\n'
         '    IDLE = 0,\n'
         '    RUNNING = 1\n'
         '  };\n'
-        '  struct item {\n'
+        '  struct Item {\n'
         '    uint32_t id;\n'
-        '    other::tag kind;\n'
+        '    other::Tag kind;\n'
         '  };\n'
-        '  typedef ARRAY(uint8_t, LIMIT) digest;\n'
-        '  typedef bool ready_cb(other::tag t, string msg);\n'
-        '  MODULE_IMPORT uint32_t load(ARRAY(other::item)* buf, ready_cb cb);\n'
+        '  typedef ARRAY(uint8_t, LIMIT) Digest;\n'
+        '  typedef bool ReadyCb(other::Tag t, string msg);\n'
+        '  MODULE_IMPORT uint32_t load(ARRAY(other::Item)* buf, ReadyCb cb);\n'
         '  MODULE_EXPORT void reset();\n'
         '}\n')
     tree, rep = testing_util.parse_text(idl)
@@ -120,41 +149,41 @@ class ParserDeclarationsTest(unittest.TestCase):
     self.assertEqual(_expr_tuple(c_str.expr), ('str', 'cobalt'))
 
     self.assertIsInstance(enum_d, parser.Enum)
-    self.assertEqual(enum_d.name, 'state')
+    self.assertEqual(enum_d.name, 'State')
     self.assertEqual(
         [(e.name, _expr_tuple(e.expr)) for e in enum_d.enumerators],
         [('IDLE', ('num', '0')), ('RUNNING', ('num', '1'))])
 
     self.assertIsInstance(struct_d, parser.Struct)
-    self.assertEqual(struct_d.name, 'item')
+    self.assertEqual(struct_d.name, 'Item')
     self.assertEqual([f.name for f in struct_d.fields], ['id', 'kind'])
     self.assertTrue(struct_d.fields[0].type.is_builtin('uint32_t'))
-    self.assertFalse(struct_d.fields[1].type.is_builtin('tag'))
-    self.assertEqual(struct_d.fields[1].type.parts, ['other', 'tag'])
+    self.assertFalse(struct_d.fields[1].type.is_builtin('Tag'))
+    self.assertEqual(struct_d.fields[1].type.parts, ['other', 'Tag'])
 
     self.assertIsInstance(td_d, parser.Typedef)
-    self.assertEqual((td_d.name, td_d.stars), ('digest', 0))
+    self.assertEqual((td_d.name, td_d.stars), ('Digest', 0))
     self.assertTrue(td_d.type.is_array)
     self.assertEqual(td_d.type.element.parts, ['uint8_t'])
     self.assertEqual(_expr_tuple(td_d.type.size), ('name', ('LIMIT',)))
 
     self.assertIsInstance(cb_d, parser.CallbackType)
     self.assertEqual((cb_d.name, cb_d.result.parts, cb_d.result_stars),
-                     ('ready_cb', ['bool'], 0))
+                     ('ReadyCb', ['bool'], 0))
     self.assertEqual([(p.name, p.type.parts, p.stars) for p in cb_d.params],
-                     [('t', ['other', 'tag'], 0), ('msg', ['string'], 0)])
+                     [('t', ['other', 'Tag'], 0), ('msg', ['string'], 0)])
     self.assertEqual(cb_d.text,
-                     'typedef bool ready_cb(other::tag t, string msg);')
+                     'typedef bool ReadyCb(other::Tag t, string msg);')
 
     self.assertIsInstance(imp_d, parser.Function)
     self.assertTrue(imp_d.is_import)
     self.assertEqual(imp_d.name, 'load')
     self.assertEqual(imp_d.params[0].stars, 1)
     self.assertTrue(imp_d.params[0].type.is_array)
-    self.assertEqual(imp_d.params[0].type.element.parts, ['other', 'item'])
+    self.assertEqual(imp_d.params[0].type.element.parts, ['other', 'Item'])
     self.assertEqual(
         imp_d.text,
-        'MODULE_IMPORT uint32_t load(ARRAY(other::item)* buf, ready_cb cb);')
+        'MODULE_IMPORT uint32_t load(ARRAY(other::Item)* buf, ReadyCb cb);')
 
     self.assertIsInstance(exp_d, parser.Function)
     self.assertFalse(exp_d.is_import)
@@ -163,8 +192,8 @@ class ParserDeclarationsTest(unittest.TestCase):
 
   def test_empty_enum_and_empty_struct_report_via_reporter_and_continue(self):
     idl = ('interface demo {\n'
-           '  enum empty_e {};\n'
-           '  struct empty_s {};\n'
+           '  enum EmptyEnum {};\n'
+           '  struct EmptyStruct {};\n'
            '  const uint32_t AFTER = 1;\n'
            '}\n')
     tree, rep = testing_util.parse_text(idl)
@@ -176,14 +205,14 @@ class ParserDeclarationsTest(unittest.TestCase):
     length is not computed across lines."""
     tree, rep = testing_util.parse_text('interface demo {\n'
                                         'const other\n'
-                                        '    ::handle A = other\n'
+                                        '    ::Handle A = other\n'
                                         '  ::B;\n'
                                         'typedef other\n'
-                                        '        ::handle h2;\n'
+                                        '        ::Handle H2;\n'
                                         '}\n')
     self.assertEqual(rep.diagnostics, [])
     const, typedef = tree.interfaces[0].decls
-    self.assertEqual(const.type_parts, ['other', 'handle'])
+    self.assertEqual(const.type_parts, ['other', 'Handle'])
     self.assertEqual((const.type_pos.line, const.type_pos.length), (2, 5))
     self.assertEqual((const.expr.pos.line, const.expr.pos.length), (3, 5))
     self.assertEqual((typedef.type.pos.line, typedef.type.pos.length), (5, 5))
@@ -191,9 +220,9 @@ class ParserDeclarationsTest(unittest.TestCase):
   def test_const_type_parts_unqualified_and_qualified_pos_and_length(self):
     idl = ('interface demo {\n'
            '  const uint32_t BUILTIN = 1;\n'
-           '  const handle LOCAL_TD = 2;\n'
-           '  const other::handle QUALIFIED_TD = 3;\n'
-           '  const other :: handle SPACED_TD = 4;\n'
+           '  const Handle LOCAL_TD = 2;\n'
+           '  const other::Handle QUALIFIED_TD = 3;\n'
+           '  const other :: Handle SPACED_TD = 4;\n'
            '}\n')
     tree, rep = testing_util.parse_text(idl)
     self.assertEqual(rep.diagnostics, [])
@@ -202,9 +231,9 @@ class ParserDeclarationsTest(unittest.TestCase):
 
     expected = [
         ('BUILTIN', ['uint32_t'], 2, 9, len('uint32_t')),
-        ('LOCAL_TD', ['handle'], 3, 9, len('handle')),
-        ('QUALIFIED_TD', ['other', 'handle'], 4, 9, len('other::handle')),
-        ('SPACED_TD', ['other', 'handle'], 5, 9, len('other :: handle')),
+        ('LOCAL_TD', ['Handle'], 3, 9, len('Handle')),
+        ('QUALIFIED_TD', ['other', 'Handle'], 4, 9, len('other::Handle')),
+        ('SPACED_TD', ['other', 'Handle'], 5, 9, len('other :: Handle')),
     ]
     for decl, (name, parts, line, col, length) in zip(decls, expected):
       self.assertIsInstance(decl, parser.Const)
@@ -248,7 +277,7 @@ class ParserExpressionsAndArrayNestingTest(unittest.TestCase):
 
   def test_nested_array_types(self):
     idl = ('interface demo {\n'
-           '  typedef ARRAY(ARRAY(ARRAY(other::box, 2), N | 1)) nested;\n'
+           '  typedef ARRAY(ARRAY(ARRAY(other::Box, 2), N | 1)) Nested;\n'
            '}\n')
     tree, _ = testing_util.parse_text(idl)
     outer = tree.interfaces[0].decls[0].type
@@ -263,7 +292,7 @@ class ParserExpressionsAndArrayNestingTest(unittest.TestCase):
     inner = mid.element
     self.assertTrue(inner.is_array)
     self.assertEqual(_expr_tuple(inner.size), ('num', '2'))
-    self.assertEqual(inner.element.parts, ['other', 'box'])
+    self.assertEqual(inner.element.parts, ['other', 'Box'])
 
   def test_depth_cap_g5_7_counts_parens_and_arrays_together(self):
     # G5.7 gives the number.
@@ -289,16 +318,16 @@ class ParserExpressionsAndArrayNestingTest(unittest.TestCase):
 
     for ok_idl in (
         f'interface a {{ const uint32_t X = {ok_parens}; }}\n',
-        f'interface a {{ typedef {ok_arrays} t; }}\n',
-        f'interface a {{ typedef {ok_mixed} t; }}\n',
+        f'interface a {{ typedef {ok_arrays} Tt; }}\n',
+        f'interface a {{ typedef {ok_mixed} Tt; }}\n',
     ):
       tree, _ = testing_util.parse_text(ok_idl)
       self.assertEqual(len(tree.interfaces), 1)
 
     for bad_idl in (
         f'interface a {{ const uint32_t X = {bad_parens}; }}\n',
-        f'interface a {{ typedef {bad_arrays} t; }}\n',
-        f'interface a {{ typedef {bad_mixed} t; }}\n',
+        f'interface a {{ typedef {bad_arrays} Tt; }}\n',
+        f'interface a {{ typedef {bad_mixed} Tt; }}\n',
     ):
       with self.assertRaises(SyntaxFailure) as ctx:
         testing_util.parse_text(bad_idl)
@@ -322,24 +351,24 @@ class ParserSyntaxErrorsAndCommentsTest(unittest.TestCase):
         ('#include "foo.h"\ninterface a {}\n', 'R4.15'),
         ('#include "a.widl" extra\ninterface a {}\n', 'R4.15'),
         ('interface a { void f(); }\n', 'R4.4'),
-        ('interface a { enum e { A }; }\n', 'R6.7'),
-        ('interface a { enum e { A = 0 B = 1 }; }\n', 'R6.5'),
-        ('interface a { enum e { A, }; }\n', 'R6.7'),
-        ('interface a { struct s { struct inner { uint32_t x; }; }; }\n',
+        ('interface a { enum Ee { A }; }\n', 'R6.7'),
+        ('interface a { enum Ee { A = 0 B = 1 }; }\n', 'R6.5'),
+        ('interface a { enum Ee { A, }; }\n', 'R6.7'),
+        ('interface a { struct Ss { struct Inner { uint32_t x; }; }; }\n',
          'R6.32'),
-        ('interface a { struct s { uint32_t x : 1; }; }\n', 'R8.1'),
-        ('interface a { typedef void (*cb)(); }\n', 'R8.1'),
-        ('interface a { typedef void cb(void); }\n', 'R6.45'),
+        ('interface a { struct Ss { uint32_t x : 1; }; }\n', 'R8.1'),
+        ('interface a { typedef void (*Cb)(); }\n', 'R8.1'),
+        ('interface a { typedef void Cb(void); }\n', 'R6.45'),
         ('interface a { MODULE_IMPORT void f(void); }\n', 'R7.3'),
         ('interface a { MODULE_EXPORT void f(void); }\n', 'R7.9'),
         ('interface a { MODULE_IMPORT void f(uint32_t x = 1); }\n', 'R7.6'),
         ('interface a { MODULE_IMPORT void f() {} }\n', 'R8.1'),
         ('interface a { MODULE_IMPORT void f(const uint32_t x); }\n', 'R7.6'),
-        ('interface a { MODULE_IMPORT void f(struct s x); }\n', 'R6.29'),
-        ('interface a { MODULE_IMPORT void f(enum e x); }\n', 'R6.5'),
+        ('interface a { MODULE_IMPORT void f(struct Ss x); }\n', 'R6.29'),
+        ('interface a { MODULE_IMPORT void f(enum Ee x); }\n', 'R6.5'),
         ('interface a { MODULE_IMPORT void f(unsigned x); }\n', 'R6.2'),
-        ('interface a { MODULE_IMPORT void f(union u x); }\n', 'R8.1'),
-        ('interface a { typedef ARRAY(uint32_t*) bad; }\n', 'R6.36'),
+        ('interface a { MODULE_IMPORT void f(union Uu x); }\n', 'R8.1'),
+        ('interface a { typedef ARRAY(uint32_t*) Bad; }\n', 'R6.36'),
         ('interface a { const uint32_t X = a::b::c::D; }\n', 'R5.12'),
         ('interface a { const uint32_t X = --1; }\n', 'R6.13'),
         ('interface a { const uint32_t X = ("hi"); }\n', 'R6.13'),
@@ -381,20 +410,20 @@ class ParserSyntaxErrorsAndCommentsTest(unittest.TestCase):
            '// Const doc.\n'
            'const uint32_t LIMIT = 8; // max items\n'
            '// Typedef doc.\n'
-           'typedef uint32_t handle; // opaque\n'
+           'typedef uint32_t Handle; // opaque\n'
            '// Enum doc.\n'
-           'enum mode {\n'
+           'enum Mode {\n'
            '  // Idle doc.\n'
            '  IDLE = 0, // resting\n'
            '  BUSY = 1 // active\n'
            '};\n'
            '// Struct doc.\n'
-           'struct pair {\n'
+           'struct Pair {\n'
            '  // First doc.\n'
            '  uint32_t a; uint32_t b; // only on b\n'
            '};\n'
            '// Callback doc.\n'
-           'typedef void cb();\n'
+           'typedef void Cb();\n'
            '// Import doc.\n'
            'MODULE_IMPORT void imp();\n'
            '// Export doc.\n'

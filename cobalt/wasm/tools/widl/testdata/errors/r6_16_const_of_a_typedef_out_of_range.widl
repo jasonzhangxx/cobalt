@@ -4,10 +4,10 @@
 // expect: 12: error: [R6.16]
 #include "runtime.widl"
 interface r6_16_const_of_a_typedef_out_of_range {
-typedef uint32_t handle;
-typedef handle player_handle;
-typedef int32_t delta;
-const handle A = -1;
-const player_handle B = 4294967296;
-const delta C = 2147483648;
+typedef uint32_t Handle;
+typedef Handle PlayerHandle;
+typedef int32_t Delta;
+const Handle A = -1;
+const PlayerHandle B = 4294967296;
+const Delta C = 2147483648;
 }

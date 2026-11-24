@@ -51,11 +51,11 @@ class EmitDescriptionTest(unittest.TestCase):
         'types_only.widl': ('#include "runtime.widl"\n'
                             'interface types_only {\n'
                             'const uint32_t K = 4;\n'
-                            'struct point { int32_t x; int32_t y; };\n'
+                            'struct Point { int32_t x; int32_t y; };\n'
                             '}\n'),
         'exports_only.widl': ('#include "types_only.widl"\n'
                               'interface exports_only {\n'
-                              'MODULE_EXPORT void tick(types_only::point p);\n'
+                              'MODULE_EXPORT void tick(types_only::Point p);\n'
                               '}\n'),
         'both.widl': ('#include "runtime.widl"\n'
                       'interface both {\n'

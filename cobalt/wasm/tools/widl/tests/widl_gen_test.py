@@ -638,20 +638,20 @@ class DeterminismTests(unittest.TestCase):
             rt_text,
         'a.widl': ('#include "runtime.widl"\n'
                    'interface a {\n'
-                   'struct s1 { string x; };\n'
-                   'typedef bool cb1();\n'
+                   'struct S1 { string x; };\n'
+                   'typedef bool Cb1();\n'
                    '}\n'),
         'b.widl': ('#include "runtime.widl"\n'
                    'interface b {\n'
-                   'struct s2 { string y; };\n'
-                   'typedef bool cb2();\n'
+                   'struct S2 { string y; };\n'
+                   'typedef bool Cb2();\n'
                    '}\n'),
         'z.widl':
             ('#include "a.widl"\n'
              '#include "b.widl"\n'
              'interface z {\n'
-             'MODULE_IMPORT void f(a::s1 x, b::s2 y, a::cb1 c1, b::cb2 c2);\n'
-             'MODULE_EXPORT void g(a::s1 x, b::s2 y);\n'
+             'MODULE_IMPORT void f(a::S1 x, b::S2 y, a::Cb1 c1, b::Cb2 c2);\n'
+             'MODULE_EXPORT void g(a::S1 x, b::S2 y);\n'
              '}\n'),
     }
     with tempfile.TemporaryDirectory() as src_dir:

@@ -1,5 +1,5 @@
 // expect: 3: error: [R4.13]
 interface r4_13_use_before_decl {
-struct first { second s; };
-struct second { uint32_t x; };
+struct First { Second s; };
+struct Second { uint32_t x; };
 }
