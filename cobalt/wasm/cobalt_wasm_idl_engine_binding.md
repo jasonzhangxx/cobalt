@@ -7,7 +7,7 @@ This document defines how the generated host code (Part IV of the Cobalt Wasm ID
 | I. The engine binding | the rules, which hold for every engine |
 | II. The V8 binding *(informative)* | how the binding for V8 follows the rules, with examples |
 | III. Instantiation in Cobalt *(informative)* | how a page instantiates a guest module, and how long the instance lives |
-| Appendices *(informative)* | example files, the engine layer for V8, a patch for V8, the engine layer in Blink, and the files and folders |
+| Appendices *(informative)* | example files, the engine layer in Blink, and the files and folders |
 
 *The specification* is the Cobalt Wasm IDL specification. This document uses its terms and its conventions (chapter 2 of the specification). A rule of this document has a name that starts with `E`, such as E5.2. A name that starts with `R`, such as R16.27, is a rule of the specification. A chapter, a section or an appendix that is cited with no document is one of this document.
 
@@ -112,7 +112,7 @@ This document uses the terms of the specification (2.2 of the specification), am
 
 ## 4. The env of an instance
 - **E4.1** The engine layer defines one class that is derived from `WasmEnv` (16.2 of the specification): the *env class* of the engine. There is one object of it for each instance. Where a raw function gets a `WasmEnv&`, it is an object of that class: the engine layer and the engine binding MAY cast it.
-- **E4.2** The env class defines `GetMemory(address, size)`, which `WasmEnv` declares: it returns the guest's bytes from `address` to `address + size`, as the memory is when it is called. If they are not all inside the memory, it returns a span of another size. The support code defines every other member of `WasmEnv` (Appendix B of the specification).
+- **E4.2** The env class defines `GetMemory(address, size)`, which `WasmEnv` declares: it returns the guest's bytes from `address` to `address + size`, as the memory is when it is called. If they are not all inside the memory, it returns a span of another size. The support code defines every other member of `WasmEnv` (`cobalt/wasm/host/core/wasm_env.h`).
 - **E4.3** The engine layer creates the env on the instance's thread, and gives the constructor of `WasmEnv` the task runner of that thread. The engine runs the instance on it. Everything that this document describes happens on that thread (R7.14).
 - **E4.4** A span that `GetMemory` returns is valid until the import that is running returns: the memory can grow, and move, whenever guest code runs (R14.1). An engine layer MAY keep the place and the size of the memory from one call of `GetMemory` to the next. It MUST then look them up again when an import starts, and after a call from host to guest, unless the memory can't grow.
 - **E4.5** The engine layer and the engine binding report a fault with `Fault()` of `WasmEnv`. The instance is dead from then on (chapter 15 of the specification): every `WasmEnvPtr` to it is null (R16.6), and the payload of a call in progress is dropped. `Fault()` can be called inside an import, and inside a call from host to guest. The env class MAY keep what it holds of the instance in the engine until it is destroyed.
@@ -165,14 +165,14 @@ This part shows the binding for V8: what V8 offers, the files, what the engine g
 
 | File | Written by | Lines | Content |
 |---|---|---|---|
-| `cobalt/wasm/v8/v8_wasm_env.h`, `.cc` | hand | Appendix B.1, B.2 | `V8WasmEnv`, the env class, with the steps of an instantiation (`Create`, `AddImports`, `Attach`), and with `FromOptions` and `FromV8Info` for the import binding; `V8WasmEnv::ExportCall`, for the export binding |
-| `cobalt/wasm/v8/v8_wasm_values.h` | hand | Appendix B.3 | how each Wasm type crosses: four overloaded functions for each direction |
-| `v8/include/v8-wasm.h`, `v8/src/api/api.cc` | hand: a patch for V8 | Appendix C | `WasmMemoryObject::IsAtMaximum()`, which tells whether a memory can grow |
+| `cobalt/wasm/v8/v8_wasm_env.h`, `.cc` | hand | 197 and 348 | `V8WasmEnv`, the env class, with the steps of an instantiation (`Create`, `AddImports`, `Attach`), and with `FromOptions` and `FromV8Info` for the import binding; `V8WasmEnv::ExportCall`, for the export binding |
+| `cobalt/wasm/v8/v8_wasm_values.h` | hand | 146 | how each Wasm type crosses: four overloaded functions for each direction |
+| `v8/include/v8-wasm.h`, `v8/src/api/api.cc` | hand: a patch for V8 | 21 added | `WasmMemoryObject::IsAtMaximum()`, which tells whether a memory can grow |
 | `cobalt/wasm/v8/gen/v8_binding_table.h` | the engine generator for V8 | Appendix A.2 | the binding table: the imports and the exports, as the engine layer needs them (below) |
 | `cobalt/wasm/v8/gen/v8_import_binding.cc` | the engine generator for V8 | 443 for the 12 imports of the examples | the fast and the slow function of each import, and the definition of `GetV8Imports()` |
 | `cobalt/wasm/v8/gen/v8_export_binding.cc` | the engine generator for V8 | 96 for the 8 exports of the examples | the definition of each raw export function |
 
-This engine layer has what every embedder of V8 needs. What Blink adds to it, so that a page can instantiate a guest module, is in Part III and in Appendix D.
+This engine layer has what every embedder of V8 needs. What Blink adds to it, so that a page can instantiate a guest module, is in Part III and in Appendix B.
 
 *The binding table* is the one generated file that the engine layer includes. It has the tables of E5.1 and E6.1, in the form that V8 needs (Appendix A.2):
 
@@ -232,7 +232,7 @@ void cobalt_player_create(const v8::FunctionCallbackInfo<v8::Value>& info_) {
 }
 ```
 
-`V8WasmEnv::FromOptions` and `V8WasmEnv::FromV8Info` are hand-written (Appendix B.2): the first is for the fast function, the second for the slow one. Each does steps 1 to 3 of E5.2: it takes the env of the thread, and returns null if there is none, if the instance is dead, or if it is not ready (chapter 12).
+`V8WasmEnv::FromOptions` and `V8WasmEnv::FromV8Info` are hand-written (`v8_wasm_env.cc`): the first is for the fast function, the second for the slow one. Each does steps 1 to 3 of E5.2: it takes the env of the thread, and returns null if there is none, if the instance is dead, or if it is not ready (chapter 12).
 
 - **The parameters have the names of the raw function's parameters** (R16.28), which the binding description carries. Every name that the binding adds ends in an underscore: `receiver_`, `options_`, `info_`, `context_`, `env_` (E3.3). No IDL name ends in one, so the two can't clash. Without the underscores, the import `get_info(handle player, info* info)` of `player` would not compile: its parameter `info` would clash with the `info` of the slow function.
 - **The slow function finds the env after it has converted the arguments.** A conversion of a value that does not come from Wasm can run a script, which can shut the instance down.
@@ -367,7 +367,7 @@ This is what V8 does in the Chrobalt tree: `CanOptimizeFastSignature` in `v8/src
 
 ## 11. The export binding
 
-For each export the engine generator defines the raw function. It does the steps of E6.2 with `V8WasmEnv::ExportCall`, which is hand-written (Appendix B.2). The start of `v8_export_binding.cc`, with the two run functions of the examples:
+For each export the engine generator defines the raw function. It does the steps of E6.2 with `V8WasmEnv::ExportCall`, which is hand-written (`v8_wasm_env.cc`). The start of `v8_export_binding.cc`, with the two run functions of the examples:
 
 ```cpp
 namespace cobalt::wasm::raw {
@@ -446,7 +446,7 @@ In the fast function of an import no value is converted: V8 passes the C++ types
 
 ## 12. Instantiation, and the env
 
-`V8WasmEnv` has the steps of E7.1 as three functions (Appendix B.2). They are for an embedder that has V8 instantiate the module itself, as Blink does (Part III):
+`V8WasmEnv` has the steps of E7.1 as three functions (`v8_wasm_env.h`). They are for an embedder that has V8 instantiate the module itself, as Blink does (Part III):
 
 | Function | Step of E7.1 | What it does |
 |---|---|---|
@@ -458,7 +458,7 @@ In the fast function of an import no value is converted: V8 passes the C++ types
 
 *One instance for each thread.* In this first version, a thread has one instance in its life. `V8WasmEnv::Create` gives no env if the thread has an env, or has had one. For a new instance the thread is made again: a page that runs its guest in a dedicated worker ends the worker and starts another. This keeps the engine layer simple. A thread-local pointer names the env of the thread, and `FromOptions` and `FromV8Info` take it. An env is never replaced. So nothing frees the place of a thread when an instance is collected or dead, and the function of an import, which can outlive its env, can only ever meet its own env. `FromOptions` and `FromV8Info` get what V8 passes to the function of an import, and do not use it in this version. They stay two functions for a later one: if a thread can get a second env, the function of an import carries the id of its env as its data, and these two read it.
 
-*The memory.* The env keeps a handle to the `WebAssembly.Memory` object. When it attaches the memory, it asks V8 whether the memory is at its maximum: `WasmMemoryObject::IsAtMaximum()`, which a patch adds to V8 (Appendix C). Such a memory can't grow, and never moves. The env keeps where it is, and how large, for its whole life, and `GetMemory` is one comparison. For any other memory, `GetMemory` asks V8 at each call where the memory is (E4.4). So a guest that is linked with a maximum memory size equal to the initial one is faster. The specification does not ask for that.
+*The memory.* The env keeps a handle to the `WebAssembly.Memory` object. When it attaches the memory, it asks V8 whether the memory is at its maximum: `WasmMemoryObject::IsAtMaximum()`, which a patch adds to V8 (`v8/include/v8-wasm.h`): the public interface of V8 had no function for it, and V8 knows the answer already. Such a memory can't grow, and never moves. The env keeps where it is, and how large, for its whole life, and `GetMemory` is one comparison. For any other memory, `GetMemory` asks V8 at each call where the memory is (E4.4). So a guest that is linked with a maximum memory size equal to the initial one is faster. The specification does not ask for that.
 
 *The env class.* `V8WasmEnv` defines `GetMemory()`, and no other member of `WasmEnv`. It gives the task runner of the instance's thread to the constructor of `WasmEnv`. To know whether the instance is dead, the engine layer asks `GetWeakPtr()`, which is null then. The env keeps its handles until it is destroyed. On a dead instance nothing uses them: no import of the instance runs any more (E5.2), and the glue calls no raw export function of a dead instance.
 
@@ -482,7 +482,7 @@ The host and the guest are built from the same IDL files (R9.1), so a guest modu
 
 # Part III. Instantiation in Cobalt *(informative)*
 
-This part describes how a guest module is instantiated in Cobalt, where the engine is V8 inside Blink: the function that a page calls, what that function does, and how long the instance lives. Appendix D has the code: `CobaltWebAssembly`, and `CobaltWasmContext`, which owns the env of a context. Both are built on `V8WasmEnv` (chapter 12).
+This part describes how a guest module is instantiated in Cobalt, where the engine is V8 inside Blink: the function that a page calls, what that function does, and how long the instance lives. Appendix B has the code: `CobaltWebAssembly`, and `CobaltWasmContext`, which owns the env of a context. Both are built on `V8WasmEnv` (chapter 12).
 
 ## 14. The `CobaltWebAssembly` API
 
@@ -734,728 +734,11 @@ inline constexpr auto kV8ExportNames = std::to_array<const char*>({
 #endif  // COBALT_WASM_V8_GEN_V8_BINDING_TABLE_H_
 ```
 
-# Appendix B. The engine layer for V8 *(informative)*
+# Appendix B. The engine layer in Blink *(informative)*
 
-Hand-written (chapters 9 to 12). The embedder owns the env, and whoever holds the instance decides how long the instance lives.
+Hand-written. `CobaltWebAssembly` has the function that a page calls (chapters 14 and 15). `CobaltWasmContext` owns the env of a context (chapter 17). Both are built on `V8WasmEnv` (chapter 12). The IDL file `cobalt_web_assembly.idl` is in chapter 14.
 
-## B.1 `cobalt/wasm/v8/v8_wasm_env.h`
-
-```cpp
-#ifndef COBALT_WASM_V8_V8_WASM_ENV_H_
-#define COBALT_WASM_V8_V8_WASM_ENV_H_
-
-#include <stdint.h>
-
-#include <array>
-#include <memory>
-#include <string>
-
-#include "base/containers/span.h"
-#include "base/memory/scoped_refptr.h"
-#include "base/task/single_thread_task_runner.h"
-#include "cobalt/wasm/host/core/wasm_env.h"
-#include "cobalt/wasm/v8/gen/v8_binding_table.h"
-#include "v8/include/v8-array-buffer.h"
-#include "v8/include/v8-context.h"
-#include "v8/include/v8-fast-api-calls.h"
-#include "v8/include/v8-function-callback.h"
-#include "v8/include/v8-function.h"
-#include "v8/include/v8-isolate.h"
-#include "v8/include/v8-local-handle.h"
-#include "v8/include/v8-persistent-handle.h"
-#include "v8/include/v8-wasm.h"
-#include "v8/include/v8-weak-callback-info.h"
-
-// The engine layer for V8. It is written by hand. The generated binding for
-// V8 (v8_import_binding.cc, v8_export_binding.cc) is built on it. The one
-// generated file that it includes is the binding table, v8_binding_table.h:
-// the imports and the exports of the IDL files.
-
-namespace cobalt::wasm {
-
-// The env of an instance in V8. A thread has one instance in its life.
-//
-// The env does not keep the instance alive. Whoever holds the
-// WebAssembly.Instance object, or a thing that belongs to it, such as one of
-// its exported functions, does: in a page, that is script. When V8 has
-// collected the instance, the instance is dead, as after a fault.
-class V8WasmEnv final : public WasmEnv {
- public:
-  // The steps of an instantiation, for an embedder that has V8 instantiate
-  // the module itself, as Blink does. They run on the thread of the
-  // instance, with `context` entered.
-  //
-  // 1. Creates the env of the instance that is about to be made in
-  // `context`, on the current thread, which becomes the thread of the
-  // instance. `task_runner` runs tasks on that thread. Returns null if the
-  // thread has an env, or has had one.
-  static std::unique_ptr<V8WasmEnv> Create(
-      v8::Local<v8::Context> context,
-      scoped_refptr<base::SingleThreadTaskRunner> task_runner);
-
-  // 2. Adds the import binding to `import_object`: one object for each
-  // `cobalt_` namespace, with a function for each import. The embedder then
-  // has V8 instantiate the module with `import_object`. Returns false if V8
-  // has thrown.
-  [[nodiscard]] bool AddImports(v8::Local<v8::Object> import_object);
-
-  // 3. Takes the memory and the function of every export from `instance`,
-  // the WebAssembly.Instance that V8 has made, starts to watch it, and marks
-  // the instance ready. Returns false, with the reason in `*error`, if the
-  // guest module has called an import while it was instantiated, or if it
-  // does not export its memory and every export of the IDL files (R14.6).
-  // The embedder then destroys the env.
-  [[nodiscard]] bool Attach(v8::Local<v8::Object> instance, std::string* error);
-
-  ~V8WasmEnv() override;
-
-  // WasmEnv:
-  base::span<uint8_t> GetMemory(uint32_t address, uint32_t size) override;
-
-  // For the import binding: the env of the instance whose import is called,
-  // or null if the import must not run (R15.5): the instance is dead or gone.
-  // An import that the guest calls before the instance is instantiated in
-  // full is a fault, and does not run either. FromOptions() is for the fast
-  // function of an import, and FromV8Info() for the slow one.
-  //
-  // Both give the env of the thread. In this version they do not use what V8
-  // passes to the function: an import's function can outlive its env, but
-  // the thread never gets another one, so the function can only meet its
-  // own. If a thread can get a second env one day, the function has to carry
-  // the id of its env as its data, and these two read it.
-  static V8WasmEnv* FromOptions(const v8::FastApiCallbackOptions& options);
-  static V8WasmEnv* FromV8Info(const v8::FunctionCallbackInfo<v8::Value>& info);
-
-  // For the export binding: one call of one export. A raw export function
-  // makes one, converts its arguments, and calls one of the Run functions.
-  class ExportCall {
-   public:
-    // `env` is a V8WasmEnv, and is not dead (R16.27).
-    ExportCall(WasmEnv& env, V8Export index);
-    ExportCall(const ExportCall&) = delete;
-    ExportCall& operator=(const ExportCall&) = delete;
-    ~ExportCall();
-
-    v8::Isolate* isolate() const { return isolate_; }
-
-    // Calls the export with `args`. Run() is for an export with no result,
-    // and the others give the result of the Wasm type in their name. They
-    // give the zero value (R15.3) if the instance is dead or gone after the
-    // call:
-    //   - the guest has trapped, which is reported as a fault here;
-    //   - a call that the guest made was a fault;
-    //   - the env was destroyed during the call;
-    //   - the result is not of the Wasm type that the IDL files give the
-    //     export, which is reported as a fault here too.
-    void Run(base::span<v8::Local<v8::Value>> args);
-    uint32_t RunI32(base::span<v8::Local<v8::Value>> args);
-    uint64_t RunI64(base::span<v8::Local<v8::Value>> args);
-    float RunF32(base::span<v8::Local<v8::Value>> args);
-    double RunF64(base::span<v8::Local<v8::Value>> args);
-
-   private:
-    // Makes the call. Returns nothing if the instance is dead or gone after
-    // it.
-    v8::MaybeLocal<v8::Value> Call(base::span<v8::Local<v8::Value>> args);
-
-    // The export has returned a value of another type than the IDL files
-    // give it: a fault.
-    void WrongResult();
-
-    // The env of the call. Null once the instance is dead or gone: after
-    // the guest has run, the env is used only if this is not null.
-    const WasmEnvPtr env_;
-    v8::Isolate* const isolate_;
-    v8::HandleScope handle_scope_;
-    v8::Local<v8::Context> context_;
-    v8::Context::Scope context_scope_;
-    // The function of the export. From the start of the call to its end it
-    // keeps the function alive, and with it the instance.
-    v8::Local<v8::Function> function_;
-  };
-
-  // What ended the instance, if a trap or a result of the wrong type did.
-  // It is empty after another fault, and when V8 has collected the instance.
-  const std::string& trap_message() const { return trap_message_; }
-
- private:
- private:
-  V8WasmEnv(v8::Local<v8::Context> context,
-            scoped_refptr<base::SingleThreadTaskRunner> task_runner);
-
-  // What FromOptions() and FromV8Info() share.
-  static V8WasmEnv* ForImport();
-
-  // Takes the memory and the functions of the exports from `exports`, the
-  // exports object of the instance.
-  bool AttachExports(v8::Local<v8::Object> exports, std::string* error);
-
-  // V8 has collected the instance.
-  static void OnInstanceCollected(const v8::WeakCallbackInfo<V8WasmEnv>& info);
-
-  v8::Isolate* const isolate_;
-  v8::Global<v8::Context> context_;
-  // Whether the instance is instantiated in full. Until then its imports do
-  // not run.
-  bool is_ready_ = false;
-
-  // The WebAssembly.Instance, once it is attached. The handle is weak: it
-  // does not keep the instance alive, and V8 calls OnInstanceCollected()
-  // when it has collected the instance.
-  v8::Global<v8::Object> instance_;
-
-  // The guest's memory. Empty until the exports are attached. A memory does
-  // not keep its instance alive.
-  v8::Global<v8::WasmMemoryObject> memory_object_;
-  // For a memory that can't grow: where it is. Such a memory never moves,
-  // and `memory_store_` keeps its bytes alive. Both are empty for a memory
-  // that can grow: GetMemory() then asks V8 each time.
-  std::shared_ptr<v8::BackingStore> memory_store_;
-  base::span<uint8_t> memory_;
-
-  // The function of each export, by index. The handles are weak: a function
-  // keeps its instance alive. V8 collects the functions with the instance,
-  // and not before.
-  std::array<v8::Global<v8::Function>, kV8ExportNames.size()> exports_;
-
-  std::string trap_message_;
-};
-
-}  // namespace cobalt::wasm
-
-#endif  // COBALT_WASM_V8_V8_WASM_ENV_H_
-```
-
-## B.2 `cobalt/wasm/v8/v8_wasm_env.cc`
-
-```cpp
-#include "cobalt/wasm/v8/v8_wasm_env.h"
-
-#include <string_view>
-#include <tuple>
-#include <utility>
-
-#include "base/check.h"
-#include "base/compiler_specific.h"
-#include "cobalt/wasm/v8/v8_wasm_values.h"
-#include "v8/include/v8-array-buffer.h"
-#include "v8/include/v8-exception.h"
-#include "v8/include/v8-microtask-queue.h"
-#include "v8/include/v8-object.h"
-#include "v8/include/v8-primitive.h"
-#include "v8/include/v8-template.h"
-#include "v8/include/v8-value.h"
-#include "v8/include/v8-wasm.h"
-#include "v8/include/v8-weak-callback-info.h"
-
-namespace cobalt::wasm {
-
-namespace {
-
-// The env of this thread, while it exists. The env sets the pointer when it
-// is created, and clears it when it is destroyed.
-constinit thread_local V8WasmEnv* current_env = nullptr;
-// Whether this thread has had an env. A thread has one instance in its life.
-// So an import's function, which can outlive its env, never meets the env
-// of another instance. If a thread may get a second env one day, the
-// function has to carry the id of its env (FromOptions, FromV8Info).
-constinit thread_local bool thread_had_env = false;
-
-v8::Local<v8::String> ToV8String(v8::Isolate* isolate, const char* text) {
-  return v8::String::NewFromUtf8(isolate, text).ToLocalChecked();
-}
-
-// The text of the exception that `try_catch` has caught. It is the text of
-// the message that V8 made when the exception was thrown: reading it runs no
-// script. Turning the exception itself into text would.
-std::string ExceptionText(v8::Isolate* isolate, const v8::TryCatch& try_catch) {
-  v8::Local<v8::Message> message = try_catch.Message();
-  if (message.IsEmpty()) {
-    return "unknown error";
-  }
-  v8::String::Utf8Value text(isolate, message->Get());
-  return *text ? std::string(*text, text.length()) : "unknown error";
-}
-
-}  // namespace
-
-// static
-std::unique_ptr<V8WasmEnv> V8WasmEnv::Create(
-    v8::Local<v8::Context> context,
-    scoped_refptr<base::SingleThreadTaskRunner> task_runner) {
-  if (thread_had_env) {
-    return nullptr;
-  }
-  return std::unique_ptr<V8WasmEnv>(
-      new V8WasmEnv(context, std::move(task_runner)));
-}
-
-bool V8WasmEnv::AddImports(v8::Local<v8::Object> import_object) {
-  v8::Local<v8::Context> context = context_.Get(isolate_);
-  std::string_view current_namespace;
-  v8::Local<v8::Object> namespace_object;
-  for (const V8Import& import : GetV8Imports()) {
-    if (namespace_object.IsEmpty() ||
-        current_namespace != import.wasm_namespace) {
-      // A new object for the namespace: the imports of one namespace are in
-      // a row in the table. It has no prototype: a lookup finds only what
-      // is put here.
-      current_namespace = import.wasm_namespace;
-      namespace_object =
-          v8::Object::New(isolate_, v8::Null(isolate_), nullptr, nullptr, 0);
-      if (import_object
-              ->CreateDataProperty(
-                  context, ToV8String(isolate_, import.wasm_namespace),
-                  namespace_object)
-              .IsNothing()) {
-        return false;
-      }
-    }
-    // The function has no signature and accepts any receiver: only then
-    // does V8 call `fast` straight from the guest's code. It has no data: it
-    // finds its env through the thread.
-    v8::Local<v8::FunctionTemplate> function_template =
-        v8::FunctionTemplate::New(
-            isolate_, import.slow, v8::Local<v8::Value>(),
-            v8::Local<v8::Signature>(),
-            static_cast<int>(import.fast.ArgumentCount()) - 1,
-            v8::ConstructorBehavior::kThrow,
-            v8::SideEffectType::kHasSideEffect, &import.fast);
-    function_template->SetAcceptAnyReceiver(true);
-    v8::Local<v8::Function> function;
-    if (!function_template->GetFunction(context).ToLocal(&function) ||
-        namespace_object
-            ->CreateDataProperty(context, ToV8String(isolate_, import.name),
-                                 function)
-            .IsNothing()) {
-      return false;
-    }
-  }
-  return true;
-}
-
-bool V8WasmEnv::Attach(v8::Local<v8::Object> instance, std::string* error) {
-  if (!GetWeakPtr()) {
-    // An import that ran too early has reported a fault (ForImport).
-    *error = "the guest module called an import while it was instantiated";
-    return false;
-  }
-  v8::TryCatch try_catch(isolate_);
-  v8::Local<v8::Value> exports;
-  if (!instance->Get(context_.Get(isolate_), ToV8String(isolate_, "exports"))
-           .ToLocal(&exports) ||
-      !exports->IsObject()) {
-    *error = "the instance has no exports";
-    return false;
-  }
-  if (!AttachExports(exports.As<v8::Object>(), error)) {
-    return false;
-  }
-  instance_.Reset(isolate_, instance);
-  instance_.SetWeak(this, &V8WasmEnv::OnInstanceCollected,
-                    v8::WeakCallbackType::kParameter);
-  // From now on the imports run, and the host can call the exports.
-  is_ready_ = true;
-  return true;
-}
-
-// static
-void V8WasmEnv::OnInstanceCollected(
-    const v8::WeakCallbackInfo<V8WasmEnv>& info) {
-  // This runs inside a garbage collection of V8, so it must not call into
-  // V8, except to reset the handle. Fault() is support code, and does not.
-  V8WasmEnv* env = info.GetParameter();
-  env->instance_.Reset();
-  // No guest code can run any more. The instance is dead, as after a fault:
-  // the support code has this one way to say so. The handles to the export
-  // functions are empty now, and nothing uses them on a dead instance.
-  env->Fault();
-}
-
-V8WasmEnv::V8WasmEnv(v8::Local<v8::Context> context,
-                     scoped_refptr<base::SingleThreadTaskRunner> task_runner)
-    : WasmEnv(std::move(task_runner)),
-      isolate_(v8::Isolate::GetCurrent()),
-      context_(isolate_, context) {
-  DCHECK(!thread_had_env);
-  thread_had_env = true;
-  current_env = this;
-}
-
-V8WasmEnv::~V8WasmEnv() {
-  // From now on, an import's function of this instance finds no env.
-  DCHECK(current_env == this);
-  current_env = nullptr;
-}
-
-bool V8WasmEnv::AttachExports(v8::Local<v8::Object> exports,
-                              std::string* error) {
-  v8::Local<v8::Context> context = context_.Get(isolate_);
-  // Instantiation fails if the memory or an export of the IDL files is
-  // missing (R14.6). The Wasm types of the exports are not checked here.
-  v8::Local<v8::Value> memory;
-  if (!exports->Get(context, ToV8String(isolate_, "memory")).ToLocal(&memory) ||
-      !memory->IsWasmMemoryObject()) {
-    *error = "the instance does not export its memory";
-    return false;
-  }
-  v8::Local<v8::WasmMemoryObject> memory_object =
-      memory.As<v8::WasmMemoryObject>();
-  memory_object_.Reset(isolate_, memory_object);
-  if (memory_object->IsAtMaximum()) {
-    // The memory can't grow, so it never moves: its place is good for the
-    // life of the env. `memory_store_` keeps the bytes alive.
-    memory_store_ = memory_object->Buffer()->GetBackingStore();
-    // SAFETY: the backing store holds ByteLength() bytes at Data().
-    memory_ = UNSAFE_BUFFERS(base::span<uint8_t>(
-        static_cast<uint8_t*>(memory_store_->Data()),
-        memory_store_->ByteLength()));
-  }
-  for (size_t i = 0; i < kV8ExportNames.size(); ++i) {
-    v8::Local<v8::Value> function;
-    if (!exports->Get(context, ToV8String(isolate_, kV8ExportNames[i]))
-             .ToLocal(&function) ||
-        !function->IsFunction()) {
-      *error =
-          std::string("the instance does not export ") + kV8ExportNames[i];
-      return false;
-    }
-    exports_[i].Reset(isolate_, function.As<v8::Function>());
-    // Weak: a function keeps its instance alive, and the env must not.
-    exports_[i].SetWeak();
-  }
-  return true;
-}
-
-base::span<uint8_t> V8WasmEnv::GetMemory(uint32_t address, uint32_t size) {
-  // A memory that can't grow: where it is was kept.
-  base::span<uint8_t> memory = memory_;
-  if (!memory_store_) {
-    if (memory_object_.IsEmpty()) {
-      return {};
-    }
-    // The memory can grow, and move, whenever guest code runs: V8 tells
-    // where it is now. This creates handles. It allocates nothing in V8's
-    // heap and runs no script, so a fast function may do it.
-    v8::HandleScope handle_scope(isolate_);
-    v8::Local<v8::ArrayBuffer> buffer = memory_object_.Get(isolate_)->Buffer();
-    // SAFETY: the buffer holds ByteLength() bytes at Data(). They stay there
-    // until guest code runs again.
-    memory = UNSAFE_BUFFERS(base::span<uint8_t>(
-        static_cast<uint8_t*>(buffer->Data()), buffer->ByteLength()));
-  }
-  if (uint64_t{address} + size > memory.size()) {
-    return {};
-  }
-  return memory.subspan(address, size);
-}
-
-// static
-V8WasmEnv* V8WasmEnv::FromOptions(const v8::FastApiCallbackOptions&) {
-  return ForImport();
-}
-
-// static
-V8WasmEnv* V8WasmEnv::FromV8Info(const v8::FunctionCallbackInfo<v8::Value>&) {
-  return ForImport();
-}
-
-// static
-V8WasmEnv* V8WasmEnv::ForImport() {
-  V8WasmEnv* env = current_env;
-  if (!env || !env->GetWeakPtr()) {
-    return nullptr;  // The env is gone, or the instance is dead.
-  }
-  if (!env->is_ready_) {
-    // The start function of the module calls an import.
-    env->Fault();
-    return nullptr;
-  }
-  return env;
-}
-
-V8WasmEnv::ExportCall::ExportCall(WasmEnv& env, V8Export index)
-    : env_(env.GetWeakPtr()),
-      isolate_(static_cast<V8WasmEnv&>(env).isolate_),
-      handle_scope_(isolate_),
-      context_(static_cast<V8WasmEnv&>(env).context_.Get(isolate_)),
-      context_scope_(context_),
-      function_(static_cast<V8WasmEnv&>(env)
-                    .exports_[static_cast<size_t>(index)]
-                    .Get(isolate_)) {
-  DCHECK(env_);
-  // The function is there as long as the instance is not dead.
-  DCHECK(!function_.IsEmpty());
-}
-
-V8WasmEnv::ExportCall::~ExportCall() = default;
-
-v8::MaybeLocal<v8::Value> V8WasmEnv::ExportCall::Call(
-    base::span<v8::Local<v8::Value>> args) {
-  // The binding runs no script in this function, and lets no microtask of a
-  // script run: only the guest's code runs, and the imports that it calls.
-  v8::MicrotasksScope no_microtasks(context_,
-                                    v8::MicrotasksScope::kDoNotRunMicrotasks);
-  v8::TryCatch try_catch(isolate_);
-  v8::MaybeLocal<v8::Value> result =
-      function_->Call(context_, v8::Undefined(isolate_),
-                      static_cast<int>(args.size()), args.data());
-  if (!env_) {
-    // The instance is dead or gone: a call that the guest made was a fault,
-    // or the env was destroyed.
-    return {};
-  }
-  if (try_catch.HasCaught()) {
-    // The guest trapped, or V8 could not convert an argument to the type
-    // that the guest module has for it. Either is a fault.
-    V8WasmEnv& env = static_cast<V8WasmEnv&>(*env_);
-    env.trap_message_ = ExceptionText(isolate_, try_catch);
-    env.Fault();
-    return {};
-  }
-  return result;
-}
-
-void V8WasmEnv::ExportCall::WrongResult() {
-  V8WasmEnv& env = static_cast<V8WasmEnv&>(*env_);
-  env.trap_message_ =
-      "an export returned a value of another type than the IDL files give it";
-  env.Fault();
-}
-
-void V8WasmEnv::ExportCall::Run(base::span<v8::Local<v8::Value>> args) {
-  std::ignore = Call(args);
-}
-
-uint32_t V8WasmEnv::ExportCall::RunI32(base::span<v8::Local<v8::Value>> args) {
-  v8::Local<v8::Value> value;
-  uint32_t result = 0;
-  if (Call(args).ToLocal(&value) && !ResultFromV8(value, &result)) {
-    WrongResult();
-  }
-  return result;
-}
-
-uint64_t V8WasmEnv::ExportCall::RunI64(base::span<v8::Local<v8::Value>> args) {
-  v8::Local<v8::Value> value;
-  uint64_t result = 0;
-  if (Call(args).ToLocal(&value) && !ResultFromV8(value, &result)) {
-    WrongResult();
-  }
-  return result;
-}
-
-float V8WasmEnv::ExportCall::RunF32(base::span<v8::Local<v8::Value>> args) {
-  v8::Local<v8::Value> value;
-  float result = 0;
-  if (Call(args).ToLocal(&value) && !ResultFromV8(value, &result)) {
-    WrongResult();
-  }
-  return result;
-}
-
-double V8WasmEnv::ExportCall::RunF64(base::span<v8::Local<v8::Value>> args) {
-  v8::Local<v8::Value> value;
-  double result = 0;
-  if (Call(args).ToLocal(&value) && !ResultFromV8(value, &result)) {
-    WrongResult();
-  }
-  return result;
-}
-
-}  // namespace cobalt::wasm
-```
-
-## B.3 `cobalt/wasm/v8/v8_wasm_values.h`
-
-```cpp
-#ifndef COBALT_WASM_V8_V8_WASM_VALUES_H_
-#define COBALT_WASM_V8_V8_WASM_VALUES_H_
-
-#include <stdint.h>
-
-#include "v8/include/v8-context.h"
-#include "v8/include/v8-function-callback.h"
-#include "v8/include/v8-isolate.h"
-#include "v8/include/v8-local-handle.h"
-#include "v8/include/v8-primitive.h"
-#include "v8/include/v8-value.h"
-
-// How a Wasm value crosses between a raw function (R16.27) and V8, where V8
-// handles it as a JavaScript value: an i32 as a Number, an i64 as a BigInt,
-// an f32 and an f64 as a Number. Hand-written, for the generated binding.
-
-namespace cobalt::wasm {
-
-// An argument of an import, in the slow function. Returns false if the
-// conversion throws: only for a value that does not come from Wasm.
-inline bool ArgFromV8(v8::Local<v8::Context> context,
-                      v8::Local<v8::Value> value,
-                      uint32_t* out) {
-  return value->Uint32Value(context).To(out);
-}
-
-inline bool ArgFromV8(v8::Local<v8::Context> context,
-                      v8::Local<v8::Value> value,
-                      uint64_t* out) {
-  v8::Local<v8::BigInt> big_int;
-  if (!value->ToBigInt(context).ToLocal(&big_int)) {
-    return false;
-  }
-  *out = big_int->Uint64Value();
-  return true;
-}
-
-inline bool ArgFromV8(v8::Local<v8::Context> context,
-                      v8::Local<v8::Value> value,
-                      float* out) {
-  double number;
-  if (!value->NumberValue(context).To(&number)) {
-    return false;
-  }
-  *out = static_cast<float>(number);
-  return true;
-}
-
-inline bool ArgFromV8(v8::Local<v8::Context> context,
-                      v8::Local<v8::Value> value,
-                      double* out) {
-  return value->NumberValue(context).To(out);
-}
-
-// An argument of an export.
-inline v8::Local<v8::Value> ArgToV8(v8::Isolate* isolate, uint32_t value) {
-  return v8::Integer::NewFromUnsigned(isolate, value);
-}
-
-inline v8::Local<v8::Value> ArgToV8(v8::Isolate* isolate, uint64_t value) {
-  return v8::BigInt::NewFromUnsigned(isolate, value);
-}
-
-inline v8::Local<v8::Value> ArgToV8(v8::Isolate* isolate, float value) {
-  return v8::Number::New(isolate, value);
-}
-
-inline v8::Local<v8::Value> ArgToV8(v8::Isolate* isolate, double value) {
-  return v8::Number::New(isolate, value);
-}
-
-// The result of an import, in the slow function.
-inline void SetResult(const v8::FunctionCallbackInfo<v8::Value>& info,
-                      uint32_t value) {
-  info.GetReturnValue().Set(value);
-}
-
-inline void SetResult(const v8::FunctionCallbackInfo<v8::Value>& info,
-                      uint64_t value) {
-  info.GetReturnValue().Set(
-      v8::BigInt::NewFromUnsigned(info.GetIsolate(), value));
-}
-
-inline void SetResult(const v8::FunctionCallbackInfo<v8::Value>& info,
-                      float value) {
-  info.GetReturnValue().Set(static_cast<double>(value));
-}
-
-inline void SetResult(const v8::FunctionCallbackInfo<v8::Value>& info,
-                      double value) {
-  info.GetReturnValue().Set(value);
-}
-
-// The result of an export. Returns false, and leaves `*out` as it is, if the
-// value is not of the kind that the Wasm type has in JavaScript: the guest
-// module then has another type for the export than the IDL files give it
-// (R14.4), which nothing has checked before (R14.6).
-inline bool ResultFromV8(v8::Local<v8::Value> value, uint32_t* out) {
-  if (!value->IsInt32()) {
-    return false;
-  }
-  *out = static_cast<uint32_t>(value.As<v8::Int32>()->Value());
-  return true;
-}
-
-inline bool ResultFromV8(v8::Local<v8::Value> value, uint64_t* out) {
-  if (!value->IsBigInt()) {
-    return false;
-  }
-  *out = value.As<v8::BigInt>()->Uint64Value();
-  return true;
-}
-
-inline bool ResultFromV8(v8::Local<v8::Value> value, float* out) {
-  if (!value->IsNumber()) {
-    return false;
-  }
-  *out = static_cast<float>(value.As<v8::Number>()->Value());
-  return true;
-}
-
-inline bool ResultFromV8(v8::Local<v8::Value> value, double* out) {
-  if (!value->IsNumber()) {
-    return false;
-  }
-  *out = value.As<v8::Number>()->Value();
-  return true;
-}
-
-}  // namespace cobalt::wasm
-
-#endif  // COBALT_WASM_V8_V8_WASM_VALUES_H_
-```
-
-# Appendix C. A patch for V8 *(informative)*
-
-The engine layer for V8 asks V8 whether a memory is at its maximum, and so can't grow (chapter 12). The public interface of V8 has no function for that, so this patch adds one, `v8::WasmMemoryObject::IsAtMaximum()`. V8 knows the answer already: the patch only gives it out.
-
-```diff
-diff --git a/v8/include/v8-wasm.h b/v8/include/v8-wasm.h
-index 3afaab9aa00..2b069dc1c22 100644
---- a/v8/include/v8-wasm.h
-+++ b/v8/include/v8-wasm.h
-@@ -76,6 +76,12 @@ class V8_EXPORT WasmMemoryObject : public Object {
-    */
-   Local<ArrayBuffer> Buffer();
- 
-+  /**
-+   * Returns true if the memory can never grow: it has a declared maximum,
-+   * and its size is that maximum. The memory then never moves either.
-+   */
-+  bool IsAtMaximum();
-+
-   V8_INLINE static WasmMemoryObject* Cast(Value* value) {
- #ifdef V8_ENABLE_CHECKS
-     CheckCast(value);
-diff --git a/v8/src/api/api.cc b/v8/src/api/api.cc
-index 1298ed3d34f..d61602ae104 100644
---- a/v8/src/api/api.cc
-+++ b/v8/src/api/api.cc
-@@ -8809,6 +8809,19 @@ Local<ArrayBuffer> v8::WasmMemoryObject::Buffer() {
- #endif  // V8_ENABLE_WEBASSEMBLY
- }
- 
-+bool v8::WasmMemoryObject::IsAtMaximum() {
-+#if V8_ENABLE_WEBASSEMBLY
-+  auto obj = Utils::OpenDirectHandle(this);
-+  if (!obj->has_maximum_pages()) {
-+    return false;
-+  }
-+  return obj->array_buffer()->byte_length() ==
-+         static_cast<size_t>(obj->maximum_pages()) * i::wasm::kWasmPageSize;
-+#else
-+  UNREACHABLE();
-+#endif  // V8_ENABLE_WEBASSEMBLY
-+}
-+
- CompiledWasmModule WasmModuleObject::GetCompiledModule() {
- #if V8_ENABLE_WEBASSEMBLY
-   auto obj = i::Cast<i::WasmModuleObject>(Utils::OpenDirectHandle(this));
-```
-
-# Appendix D. The engine layer in Blink *(informative)*
-
-Hand-written. `CobaltWebAssembly` has the function that a page calls (chapters 14 and 15). `CobaltWasmContext` owns the env of a context (chapter 17). Both are built on `V8WasmEnv` (Appendix B). The IDL file `cobalt_web_assembly.idl` is in chapter 14.
-
-## D.1 `third_party/blink/renderer/modules/cobalt/wasm/cobalt_web_assembly.h`
+## B.1 `third_party/blink/renderer/modules/cobalt/wasm/cobalt_web_assembly.h`
 
 ```cpp
 #ifndef THIRD_PARTY_BLINK_RENDERER_MODULES_COBALT_WASM_COBALT_WEB_ASSEMBLY_H_
@@ -1498,7 +781,7 @@ class MODULES_EXPORT CobaltWebAssembly final : public ScriptWrappable {
 #endif  // THIRD_PARTY_BLINK_RENDERER_MODULES_COBALT_WASM_COBALT_WEB_ASSEMBLY_H_
 ```
 
-## D.2 `third_party/blink/renderer/modules/cobalt/wasm/cobalt_web_assembly.cc`
+## B.2 `third_party/blink/renderer/modules/cobalt/wasm/cobalt_web_assembly.cc`
 
 ```cpp
 #include "third_party/blink/renderer/modules/cobalt/wasm/cobalt_web_assembly.h"
@@ -1806,7 +1089,7 @@ ScriptPromise<IDLAny> CobaltWebAssembly::instantiate(
 }  // namespace blink
 ```
 
-## D.3 `third_party/blink/renderer/modules/cobalt/wasm/cobalt_wasm_context.h`
+## B.3 `third_party/blink/renderer/modules/cobalt/wasm/cobalt_wasm_context.h`
 
 ```cpp
 #ifndef THIRD_PARTY_BLINK_RENDERER_MODULES_COBALT_WASM_COBALT_WASM_CONTEXT_H_
@@ -1876,7 +1159,7 @@ class MODULES_EXPORT CobaltWasmContext final
 #endif  // THIRD_PARTY_BLINK_RENDERER_MODULES_COBALT_WASM_COBALT_WASM_CONTEXT_H_
 ```
 
-## D.4 `third_party/blink/renderer/modules/cobalt/wasm/cobalt_wasm_context.cc`
+## B.4 `third_party/blink/renderer/modules/cobalt/wasm/cobalt_wasm_context.cc`
 
 ```cpp
 #include "third_party/blink/renderer/modules/cobalt/wasm/cobalt_wasm_context.h"
@@ -1957,7 +1240,7 @@ void CobaltWasmContext::Trace(Visitor* visitor) const {
 }  // namespace blink
 ```
 
-# Appendix E. Files and folders *(informative)*
+# Appendix C. Files and folders *(informative)*
 
 The files of the host side, and who writes each. The paths are those of the `#include` lines in this document and in the specification. The generated files are checked in, in the folders `gen/`.
 
@@ -1992,13 +1275,13 @@ v8/                                  a patch                               hand
 
 | Folder | Defined in |
 |---|---|
-| `cobalt/wasm/host/core/` | 16.2 and Appendix B of the specification |
+| `cobalt/wasm/host/core/` | 16.2 of the specification |
 | `cobalt/wasm/host/gen/`, the files of an interface | 16.1 of the specification |
 | `cobalt/wasm/host/gen/binding_description.json` | chapter 3 |
-| `cobalt/wasm/v8/` | chapter 12, Appendix B |
+| `cobalt/wasm/v8/` | chapters 9 to 12 |
 | `cobalt/wasm/v8/gen/` | chapters 9 to 11, Appendix A.2 |
-| `third_party/blink/renderer/modules/cobalt/wasm/` | Part III, Appendix D |
-| `v8/` | Appendix C |
+| `third_party/blink/renderer/modules/cobalt/wasm/` | Part III, Appendix B |
+| `v8/` | chapter 12 |
 
 The code depends in one direction: Blink on `cobalt/wasm/v8`, that on `cobalt/wasm/host/core`, and the generated files of each folder `gen/` on the hand-written code next to them; those of `v8/gen/` also on `cobalt/wasm/host`. Everything under `cobalt/wasm` is in the namespace `cobalt::wasm`.
 
