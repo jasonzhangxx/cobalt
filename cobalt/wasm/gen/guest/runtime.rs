@@ -21,8 +21,8 @@
 // What every interface shares, and the functions that carry callback
 // arguments between host and guest.
 
-pub const COBALT_RUNTIME_ABI_VERSION_MAJOR: u32 = 1;
-pub const COBALT_RUNTIME_ABI_VERSION_MINOR: u32 = 0;
+pub const COBALT_RUNTIME_ABI_VERSION_MAJOR: u32 = 0;
+pub const COBALT_RUNTIME_ABI_VERSION_MINOR: u32 = 1;
 
 // The most parameters that a callback passes as Wasm values.
 pub const COBALT_RUNTIME_MAX_CALLBACK_PARAMS: u32 = 5;

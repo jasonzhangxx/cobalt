@@ -30,6 +30,11 @@ unsafe extern "C" {
 // Exports: the Wasm exports of the guest module. These are the run functions
 // (R13.6).
 #[unsafe(no_mangle)]
+pub extern "C" fn cobalt_runtime_run_v(id: u32) {
+    runtime_glue::cobalt_runtime_run_v(id)
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn cobalt_runtime_run_vi(id: u32, a0: u32) {
     runtime_glue::cobalt_runtime_run_vi(id, a0)
 }

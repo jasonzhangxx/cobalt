@@ -51,11 +51,13 @@ base::span<const V8Import> GetV8Imports();
 // The engine layer keeps what it has looked up for an export at the index
 // of the export.
 enum class V8Export : size_t {
+  cobalt_runtime_run_v,
   cobalt_runtime_run_vi,
 };
 
 // The Wasm name of each export, at the index of the export.
 inline constexpr auto kV8ExportNames = std::to_array<const char*>({
+    "cobalt_runtime_run_v",
     "cobalt_runtime_run_vi",
 });
 

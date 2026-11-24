@@ -9,8 +9,21 @@
         {"name": "take", "raw_function": "cobalt_runtime_take", "params": ["i32", "i32"], "results": ["i32"], "raw_params": ["dst", "size"]}
       ],
       "exports": [
+        {"name": "cobalt_runtime_run_v", "raw_function": "cobalt_runtime_run_v", "params": ["i32"], "results": [], "raw_params": ["id"]},
         {"name": "cobalt_runtime_run_vi", "raw_function": "cobalt_runtime_run_vi", "params": ["i32", "i32"], "results": [], "raw_params": ["id", "a0"]}
       ]
+    },
+    {
+      "name": "system",
+      "namespace": "cobalt_system",
+      "raw_header": "cobalt/wasm/gen/host/system_raw.h",
+      "imports": [
+        {"name": "monotonic_time", "raw_function": "cobalt_system_monotonic_time", "params": ["i32"], "results": [], "raw_params": ["time"]},
+        {"name": "wall_time", "raw_function": "cobalt_system_wall_time", "params": ["i32"], "results": [], "raw_params": ["time"]},
+        {"name": "set_timer", "raw_function": "cobalt_system_set_timer", "params": ["i32", "i32", "i32"], "results": ["i32"], "raw_params": ["delay_ms", "repeat", "callback"]},
+        {"name": "cancel_timer", "raw_function": "cobalt_system_cancel_timer", "params": ["i32"], "results": [], "raw_params": ["timer"]}
+      ],
+      "exports": []
     }
   ]
 }

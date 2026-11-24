@@ -790,6 +790,6 @@ What a generator has to know of the paths:
 Not defined by this document or by the specification:
 
 - how the generated files are made again;
-- where the IDL files are (`cobalt/wasm/idl/`), and where the host's functions of the imports are defined (folders of `cobalt/wasm/host/`, by area);
+- where the IDL files are (`cobalt/wasm/idl/`), and where the host's functions of the imports are defined (folders of `cobalt/wasm/host/`, by area; `cobalt/wasm/host/stub/` has stubs of the imports whose host code is not written yet);
 - how a generator is called, and the build targets;
 - the files of the guest binding (`cobalt/wasm/guest/` and `cobalt/wasm/gen/guest/`; Part V of the specification).

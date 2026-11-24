@@ -26,6 +26,7 @@
 #include <stdint.h>
 
 #include "cobalt/wasm/gen/host/runtime_raw.h"
+#include "cobalt/wasm/gen/host/system_raw.h"
 #include "cobalt/wasm/gen/v8/v8_binding_table.h"
 #include "cobalt/wasm/v8/v8_wasm_env.h"
 #include "cobalt/wasm/v8/v8_wasm_values.h"
@@ -48,6 +49,52 @@ uint32_t cobalt_runtime_take(v8::Local<v8::Object> receiver_,
     return 0;
   }
   return raw::cobalt_runtime_take(*env_, dst, size);
+}
+
+// cobalt_system.monotonic_time: [i32] -> []
+void cobalt_system_monotonic_time(v8::Local<v8::Object> receiver_,
+                                  uint32_t time,
+                                  v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_system_monotonic_time(*env_, time);
+}
+
+// cobalt_system.wall_time: [i32] -> []
+void cobalt_system_wall_time(v8::Local<v8::Object> receiver_,
+                             uint32_t time,
+                             v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_system_wall_time(*env_, time);
+}
+
+// cobalt_system.set_timer: [i32 i32 i32] -> [i32]
+uint32_t cobalt_system_set_timer(v8::Local<v8::Object> receiver_,
+                                 uint32_t delay_ms,
+                                 uint32_t repeat,
+                                 uint32_t callback,
+                                 v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return 0;
+  }
+  return raw::cobalt_system_set_timer(*env_, delay_ms, repeat, callback);
+}
+
+// cobalt_system.cancel_timer: [i32] -> []
+void cobalt_system_cancel_timer(v8::Local<v8::Object> receiver_,
+                                uint32_t timer,
+                                v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_system_cancel_timer(*env_, timer);
 }
 
 }  // namespace fast
@@ -73,6 +120,78 @@ void cobalt_runtime_take(const v8::FunctionCallbackInfo<v8::Value>& info_) {
   SetResult(info_, raw::cobalt_runtime_take(*env_, dst, size));
 }
 
+// cobalt_system.monotonic_time: [i32] -> []
+void cobalt_system_monotonic_time(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t time;
+  if (!ArgFromV8(context_, info_[0], &time)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_system_monotonic_time(*env_, time);
+}
+
+// cobalt_system.wall_time: [i32] -> []
+void cobalt_system_wall_time(const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t time;
+  if (!ArgFromV8(context_, info_[0], &time)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_system_wall_time(*env_, time);
+}
+
+// cobalt_system.set_timer: [i32 i32 i32] -> [i32]
+void cobalt_system_set_timer(const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t delay_ms;
+  uint32_t repeat;
+  uint32_t callback;
+  if (!ArgFromV8(context_, info_[0], &delay_ms) ||
+      !ArgFromV8(context_, info_[1], &repeat) ||
+      !ArgFromV8(context_, info_[2], &callback)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    SetResult(info_, uint32_t{0});
+    return;
+  }
+  SetResult(info_,
+            raw::cobalt_system_set_timer(*env_, delay_ms, repeat, callback));
+}
+
+// cobalt_system.cancel_timer: [i32] -> []
+void cobalt_system_cancel_timer(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t timer;
+  if (!ArgFromV8(context_, info_[0], &timer)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_system_cancel_timer(*env_, timer);
+}
+
 }  // namespace slow
 
 }  // namespace
@@ -84,6 +203,14 @@ base::span<const V8Import> GetV8Imports() {
   static const V8Import kImports[] = {
       {"cobalt_runtime", "take", &slow::cobalt_runtime_take,
        v8::CFunction::Make(&fast::cobalt_runtime_take, kBigInt)},
+      {"cobalt_system", "monotonic_time", &slow::cobalt_system_monotonic_time,
+       v8::CFunction::Make(&fast::cobalt_system_monotonic_time, kBigInt)},
+      {"cobalt_system", "wall_time", &slow::cobalt_system_wall_time,
+       v8::CFunction::Make(&fast::cobalt_system_wall_time, kBigInt)},
+      {"cobalt_system", "set_timer", &slow::cobalt_system_set_timer,
+       v8::CFunction::Make(&fast::cobalt_system_set_timer, kBigInt)},
+      {"cobalt_system", "cancel_timer", &slow::cobalt_system_cancel_timer,
+       v8::CFunction::Make(&fast::cobalt_system_cancel_timer, kBigInt)},
   };
   return kImports;
 }

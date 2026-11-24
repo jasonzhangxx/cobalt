@@ -30,6 +30,9 @@ source_set("host") {
     "host/core/runtime_take.cc",
     "host/core/wasm_env.cc",
     "host/core/wasm_env.h",
+
+    # Stubs of the imports whose host code is not written yet.
+    "host/stub/system_stub.cc",
   ]
   sources += cobalt_wasm_gen_host_sources
 
