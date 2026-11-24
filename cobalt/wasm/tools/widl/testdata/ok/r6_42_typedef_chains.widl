@@ -1,0 +1,7 @@
+interface r6_42_typedef_chains {
+typedef uint32_t id;
+typedef id player_id;
+typedef ARRAY(player_id, 4) squad;
+typedef ARRAY(squad) squads;
+MODULE_IMPORT player_id pick(squad* first, squads all);
+}

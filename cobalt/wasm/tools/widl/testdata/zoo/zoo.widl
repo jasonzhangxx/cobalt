@@ -1,0 +1,112 @@
+// For the tests only: every construct of the IDL that the examples of the
+// specification do not have.
+#include "shapes.widl"
+
+interface zoo {
+
+// Constants of every type, and constant expressions.
+const int32_t LOWEST = -2147483647 - 1;
+const uint32_t HIGHEST = (1 << 32) - 1;
+const int64_t WIDE_LOWEST = -(1 << 63);
+const uint64_t WIDE_HIGHEST = (1 << 63) | ((1 << 63) - 1);
+const uint32_t AREA = shapes::SIDES * shapes::SIDES + 2;
+const uint32_t SQUARE_KIND = shapes::kind::SQUARE;
+const float HALF = 0.5;
+const float TENTH = 0.1;
+const double TENTH_WIDE = 0.1;
+const double SCALED = -(AREA * 0.25 + 1);
+const double BIG = 10000000000000000 * 10;
+const string GREETING = "hello, guest";
+
+enum mood {
+  CALM = 0,
+  LOUD = CALM + 1,
+  WILD = shapes::kind::H264_4K | 3,
+  LAST = 4294967295,
+};
+
+const uint32_t LOUD_MOOD = mood::LOUD;
+
+typedef shapes::time later;
+typedef ARRAY(float, shapes::SIDES) row;
+typedef ARRAY(row, 3) matrix;
+typedef ARRAY(string) names;
+typedef ARRAY(names) name_lists;
+typedef bool flag;
+
+// A plain struct with every plain type.
+struct cage {
+  flag locked;
+  mood mood;        // one of mood
+  shapes::kind kind;
+  int64_t since;
+  matrix transform;
+  shapes::point corner;
+  ARRAY(uint8_t, 3) tag;
+  ARRAY(shapes::point, 2) ends;
+};
+
+// An indirect struct with arrays in arrays.
+struct herd {
+  names members;
+  name_lists groups;
+  ARRAY(shapes::outline) tracks;
+  ARRAY(ARRAY(shapes::outline)) layers;
+  ARRAY(ARRAY(ARRAY(string))) cube;
+  cage home;
+  ARRAY(cage) cages;
+};
+
+typedef mood mood_callback(mood previous, bool f);
+typedef int32_t signed_callback(int32_t a, uint32_t b);
+typedef int64_t wide_callback();
+typedef float ratio_callback(float f);
+typedef double sum_callback(double a, double b);
+typedef void many_callback(int32_t a, int64_t b, float c, double d, bool e,
+                           mood f);
+typedef bool names_callback(names names, mood mood, cage cage);
+typedef void herd_callback(herd herd);
+
+// Every form of parameter of an import.
+MODULE_IMPORT int32_t add(int32_t a, int64_t b, float c, double d, flag e,
+                          mood f);
+MODULE_IMPORT int64_t widen(int32_t value);
+MODULE_IMPORT float halve(float value);
+MODULE_IMPORT double scale(double value, later when);
+MODULE_IMPORT mood next_mood(mood mood, shapes::kind kind);
+MODULE_IMPORT void fill(bool* done, mood* mood, int64_t* count, row* row,
+                        cage* cage, later* when);
+MODULE_IMPORT uint32_t read_points(ARRAY(shapes::point)* points,
+                                   ARRAY(double)* values,
+                                   ARRAY(mood)* moods);
+MODULE_IMPORT void set_matrix(matrix transform, row first, cage cage,
+                              ARRAY(uint8_t, 3) tag);
+MODULE_IMPORT void set_names(names names, name_lists groups,
+                             ARRAY(ARRAY(ARRAY(string))) cube);
+MODULE_IMPORT void set_chunks(ARRAY(bytes) chunks, ARRAY(row) rows,
+                              ARRAY(ARRAY(shapes::point)) paths);
+MODULE_IMPORT bool set_herd(herd herd, ARRAY(herd) herds,
+                            shapes::outline outline);
+MODULE_IMPORT void listen(shapes::seek_callback on_seek, mood_callback on_mood,
+                          signed_callback on_signed, wide_callback on_wide,
+                          ratio_callback on_ratio, sum_callback on_sum,
+                          many_callback on_many, names_callback on_names,
+                          herd_callback on_herd);
+
+// Every form of parameter of an export.
+MODULE_EXPORT int32_t on_add(int32_t a, int64_t b, float c, double d, flag e,
+                             mood f);
+MODULE_EXPORT int64_t on_widen(int32_t value);
+MODULE_EXPORT mood on_mood(mood mood, shapes::kind kind);
+MODULE_EXPORT float on_halve(float value);
+MODULE_EXPORT double on_scale(double value, later when);
+MODULE_EXPORT void on_matrix(matrix transform, row first, cage cage,
+                             ARRAY(uint8_t, 3) tag, mood mood, flag locked);
+MODULE_EXPORT int64_t on_names(names names, name_lists groups,
+                               ARRAY(ARRAY(ARRAY(string))) cube, int32_t bias);
+MODULE_EXPORT mood on_chunks(ARRAY(bytes) chunks, ARRAY(row) rows,
+                             ARRAY(ARRAY(shapes::point)) paths);
+MODULE_EXPORT bool on_herd(herd herd, ARRAY(herd) herds,
+                           shapes::outline outline);
+
+}

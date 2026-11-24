@@ -1,0 +1,5 @@
+interface linux {
+struct errno { uint32_t code; };
+MODULE_IMPORT void open_fd(errno e);
+MODULE_EXPORT void on_signal(uint32_t sig);
+}

@@ -1,0 +1,5 @@
+#include "runtime.widl"
+interface app {
+typedef void progress_cb(int64_t pos, double rate);
+MODULE_IMPORT void watch(progress_cb cb);
+}

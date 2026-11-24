@@ -1,0 +1,6 @@
+#include "runtime.widl"
+// expect: 4: error: [R4.25]
+interface demo {
+typedef void cb(uint32_t x);
+MODULE_IMPORT void f(cb c);
+}

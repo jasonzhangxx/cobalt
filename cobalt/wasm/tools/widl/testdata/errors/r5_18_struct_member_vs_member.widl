@@ -1,0 +1,7 @@
+// expect: 5: error: [R5.18]
+// expect: 6: error: [R5.18]
+interface r5_18_struct_member_vs_member {
+typedef ARRAY(string) str_list;
+struct s1 { ARRAY(string) p; ARRAY(string) p_wire; };
+struct s2 { ARRAY(str_list) p; ARRAY(string) p1; };
+}

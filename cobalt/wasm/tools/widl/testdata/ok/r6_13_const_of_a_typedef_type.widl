@@ -1,0 +1,19 @@
+// R6.13: the type of a constant can be a typedef of an integer type or of a
+// float type, also a typedef of such a typedef.
+#include "runtime.widl"
+interface r6_13_const_of_a_typedef_type {
+typedef uint32_t handle;
+typedef handle player_handle;
+typedef int64_t ticks;
+typedef double seconds;
+typedef float ratio;
+const handle NO_HANDLE = 0;
+const player_handle FIRST_PLAYER = NO_HANDLE + 1;
+const handle LAST_HANDLE = 4294967295;
+const ticks NEVER = -1;
+const seconds TIMEOUT = FIRST_PLAYER * 1.5;
+const ratio HALF = 0.5;
+enum slot { SLOT_FIRST = FIRST_PLAYER };
+typedef ARRAY(handle, FIRST_PLAYER) one_handle;
+MODULE_IMPORT handle open(seconds timeout);
+}

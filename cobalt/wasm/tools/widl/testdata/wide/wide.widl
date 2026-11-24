@@ -1,0 +1,102 @@
+// For the tests only: every way in which a 64-bit number can be a member,
+// parameter, constant, or array element.
+#include "runtime.widl"
+
+interface wide {
+
+const int64_t EPOCH = -1000000000000;
+const uint64_t MASK = (1 << 63) | 7;
+const double UNIT = 0.25;
+
+enum kind {
+  SMALL = 0,
+  LARGE = 1,
+};
+
+typedef int64_t time;
+typedef time later;
+typedef ARRAY(uint64_t, 3) triple;
+typedef ARRAY(triple, 2) grid;
+typedef ARRAY(double, 2) pair_of_doubles;
+typedef ARRAY(uint64_t) span64;
+
+// 64-bit members after narrower ones: each has to be at a multiple of 8, and
+// the trailing 32-bit field pads the struct size to a multiple of 8.
+struct plain {
+  uint32_t a;
+  int64_t b;
+  bool c;
+  uint64_t d;
+  float e;
+  double f;
+  kind g;
+  time h;
+  bool i;
+  later j;
+  ARRAY(uint8_t, 3) k;
+  triple l;
+  bool m;
+  grid n;
+  int32_t o;
+  ARRAY(double, 2) p;
+  bool q;
+  ARRAY(later, 2) r;
+  uint32_t s;
+};
+
+// A struct that gets its alignment from a struct inside it.
+struct outer {
+  uint32_t a;
+  plain inner;
+  bool b;
+  ARRAY(plain, 2) two;
+  uint32_t c;
+};
+
+// Only an array of 64-bit numbers.
+struct only_array {
+  bool a;
+  pair_of_doubles b;
+};
+
+// An indirect struct with no 64-bit members (wire alignment 4, size 12).
+struct note {
+  string tag;
+  uint32_t code;
+};
+
+// An indirect struct: its wire struct has 64-bit members and 4-aligned pairs.
+struct record {
+  uint32_t a;
+  string name;
+  int64_t b;
+  bool c;
+  triple d;
+  bool e;
+  outer f;
+  uint32_t g;
+  ARRAY(time) times;
+  span64 raw_span;
+  note meta;
+  bool tail;
+  double h;
+};
+
+// An indirect struct that gets its 8-byte wire alignment from `record`.
+struct outer_record {
+  bool flag;
+  record inner;
+  string label;
+};
+
+typedef void wide_callback(uint32_t a, string s, int64_t b, bool c, double d, uint32_t e, triple f, bool g, time h, uint32_t i, record r);
+typedef int64_t many_scalars_callback(uint32_t a, int64_t b, bool c, uint64_t d, float e, double f);
+
+MODULE_IMPORT void put(plain* p, outer o, record r, outer_record nested, triple by_val_triple, ARRAY(time) times, uint32_t* u, uint64_t* x, double* y, triple* t, grid* g, ARRAY(uint64_t)* buffer, ARRAY(double) ds, wide_callback cb, many_scalars_callback mcb);
+MODULE_IMPORT int64_t get(only_array a, ARRAY(plain) ps, ARRAY(record) rs);
+
+MODULE_EXPORT void on_wide(uint32_t a, string s, int64_t b, bool c, double d, uint32_t e, triple f, bool g, time h, uint32_t i, record r, ARRAY(plain) ps, ARRAY(uint64_t) xs);
+MODULE_EXPORT double on_plain(uint32_t a, plain p, bool b, outer o, bool c, grid g);
+MODULE_EXPORT int64_t on_scalars(uint32_t a, int64_t b, bool c, uint64_t d, float e, double f);
+
+}

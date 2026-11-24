@@ -1,0 +1,30 @@
+// For the tests only: types that another interface uses.
+#include "runtime.widl"
+
+interface shapes {
+
+const uint32_t SIDES = 4;
+
+enum kind {
+  CIRCLE = 0,
+  SQUARE = 1,
+  H264_4K = 1 << 31,
+};
+
+typedef int64_t time;
+
+struct point {
+  int32_t x;
+  int32_t y;
+};
+
+// An indirect struct with an array of arrays of plain elements.
+struct outline {
+  string name;
+  ARRAY(point) points;
+  ARRAY(bytes) chunks;
+};
+
+typedef void seek_callback(time position, double volume);
+
+}

@@ -1,0 +1,5 @@
+#include "runtime.widl"
+interface demo {
+typedef void cb1(uint32_t x);
+typedef uint32_t cb2(uint32_t x);
+}

@@ -1,0 +1,10 @@
+#include "runtime.widl"
+interface r5_15_allowed_as_other_declarations {
+struct errno { uint32_t code; };
+struct size_t { uint32_t count; };
+enum stdin { CLOSED = 0 };
+typedef uint32_t stdout;
+typedef uint32_t stderr();
+MODULE_IMPORT void linux(errno e, size_t n);
+MODULE_EXPORT void unix(stdin s, stdout out);
+}

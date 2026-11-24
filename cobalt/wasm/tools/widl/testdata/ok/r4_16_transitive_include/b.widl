@@ -1,0 +1,4 @@
+#include "a.widl"
+interface b {
+typedef ARRAY(a::id, a::LIMIT) ids;
+}

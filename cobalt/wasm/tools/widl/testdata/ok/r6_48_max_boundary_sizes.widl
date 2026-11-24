@@ -1,0 +1,7 @@
+interface r6_48_max_boundary_sizes {
+typedef ARRAY(uint8_t, (1 << 32) - 1) max_byte_array;
+struct max_aligned_struct {
+  int64_t head;
+  ARRAY(uint8_t, (1 << 32) - 16) body;
+};
+}

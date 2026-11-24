@@ -1,0 +1,5 @@
+// args: --interfaces=runtime,g4_6_interfaces_mismatch_missing,missing_iface
+// expect: 0: error: [G4.6]
+interface g4_6_interfaces_mismatch_missing {
+const uint32_t X = 1;
+}
