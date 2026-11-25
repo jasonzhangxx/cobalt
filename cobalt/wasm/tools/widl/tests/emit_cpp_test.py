@@ -31,6 +31,7 @@ for _p in (_TOOLS_DIR, _TESTS_DIR):
 # Reason: sys.path must be configured before importing local test/widl modules.
 # pylint: disable=wrong-import-position
 import testing_util
+from widl import emit_common
 from widl import emit_cpp
 # pylint: enable=wrong-import-position
 
@@ -557,6 +558,212 @@ class CppConstantsNestedArraysAndCommentsTest(unittest.TestCase):
     self.assertIn(expected_echo, host_h)
     for line in expected_echo.split('\n'):
       self.assertLessEqual(len(line), 80)
+
+  def test_echo_wrapping_cases_and_boundaries_g6_7(self):
+    # Case 1: short text, indented short text, and long text without '('.
+    self.assertEqual(
+        emit_common.echo('MODULE_IMPORT void stop();'),
+        ['// MODULE_IMPORT void stop();'])
+    self.assertEqual(
+        emit_common.echo('MODULE_EXPORT void stop();', indent=4),
+        ['    // MODULE_EXPORT void stop();'])
+    no_paren = 'const string LONG_CONST = "' + 'a' * 65 + '";'
+    self.assertGreater(len('// ' + no_paren), 80)
+    self.assertEqual(emit_common.echo(no_paren), ['// ' + no_paren])
+
+    # Case 2: boundary at width (80 cols stays on one line; 81 wraps lined up)
+    # and greedy parameter filling.
+    t80 = ('MODULE_IMPORT void f(uint32_t alpha_param, uint32_t ' + 'b' * 23 +
+           ');')
+    self.assertEqual(len('// ' + t80), 80)
+    self.assertEqual(emit_common.echo(t80), ['// ' + t80])
+    t81 = ('MODULE_IMPORT void f(uint32_t alpha_param, uint32_t ' + 'b' * 24 +
+           ');')
+    self.assertEqual(len('// ' + t81), 81)
+    self.assertEqual(
+        emit_common.echo(t81), [
+            '// MODULE_IMPORT void f(uint32_t alpha_param,',
+            '//                      uint32_t ' + 'b' * 24 + ');',
+        ])
+    self.assertEqual(
+        emit_common.echo('MODULE_IMPORT void f(uint32_t first_param, '
+                         'uint32_t second_param, uint32_t third_param);'), [
+                             '// MODULE_IMPORT void f(uint32_t first_param, '
+                             'uint32_t second_param,',
+                             '//                      uint32_t third_param);',
+                         ])
+
+    # Case 3: real drm.widl example at indent=0 and indent=4.
+    drm = (
+        'MODULE_IMPORT Handle create_system('
+        'string key_system, '
+        'SessionUpdateRequestCallback update_request_callback, '
+        'SessionUpdatedCallback session_updated_callback, '
+        'SessionKeyStatusesChangedCallback key_statuses_changed_callback, '
+        'ServerCertificateUpdatedCallback server_certificate_updated_callback, '
+        'SessionClosedCallback session_closed_callback);')
+    self.assertEqual(
+        emit_common.echo(drm), [
+            '// MODULE_IMPORT Handle create_system(',
+            '//     string key_system, '
+            'SessionUpdateRequestCallback update_request_callback,',
+            '//     SessionUpdatedCallback session_updated_callback,',
+            '//     SessionKeyStatusesChangedCallback '
+            'key_statuses_changed_callback,',
+            '//     ServerCertificateUpdatedCallback '
+            'server_certificate_updated_callback,',
+            '//     SessionClosedCallback session_closed_callback);',
+        ])
+    drm_ind4 = emit_common.echo(drm, indent=4)
+    self.assertEqual(drm_ind4, [
+        '    // MODULE_IMPORT Handle create_system(',
+        '    //     string key_system,',
+        '    //     SessionUpdateRequestCallback update_request_callback,',
+        '    //     SessionUpdatedCallback session_updated_callback,',
+        '    //     SessionKeyStatusesChangedCallback '
+        'key_statuses_changed_callback,',
+        '    //     ServerCertificateUpdatedCallback '
+        'server_certificate_updated_callback,',
+        '    //     SessionClosedCallback session_closed_callback);',
+    ])
+    for line in drm_ind4:
+      self.assertTrue(line.startswith('    // '), line)
+      self.assertLessEqual(len(line), 80, line)
+
+    # Boundary between case 2 (0 columns to spare) and case 3 (1 column over).
+    b_fit = ('MODULE_IMPORT void some_long_fn(uint32_t a, uint32_t ' +
+             'p' * 34 + ');')
+    b_over = ('MODULE_IMPORT void some_long_fn(uint32_t a, uint32_t ' +
+              'p' * 35 + ');')
+    res_fit = emit_common.echo(b_fit)
+    self.assertEqual(res_fit, [
+        '// MODULE_IMPORT void some_long_fn(uint32_t a,',
+        '//                                 uint32_t ' + 'p' * 34 + ');',
+    ])
+    self.assertEqual(len(res_fit[1]), 80)
+    self.assertEqual(
+        emit_common.echo(b_over), [
+            '// MODULE_IMPORT void some_long_fn(',
+            '//     uint32_t a, uint32_t ' + 'p' * 35 + ');',
+        ])
+
+  def test_echo_nested_parens_case4_and_properties_g6_7(self):
+    # Nested parentheses stay in one piece in both case 2 and case 3.
+    nested_c2 = ('MODULE_IMPORT void decrypt_block(uint32_t session_handle, '
+                 'ARRAY(uint8_t, 16) key, uint32_t offset);')
+    self.assertEqual(
+        emit_common.echo(nested_c2), [
+            '// MODULE_IMPORT void decrypt_block(uint32_t session_handle,',
+            '//                                  ARRAY(uint8_t, 16) key, '
+            'uint32_t offset);',
+        ])
+    nested_c3 = ('MODULE_IMPORT void decrypt_block(uint32_t session_handle, '
+                 'ServerCertificateUpdatedCallback callback_fn, '
+                 'ARRAY(uint8_t, 16) key);')
+    self.assertEqual(
+        emit_common.echo(nested_c3), [
+            '// MODULE_IMPORT void decrypt_block(',
+            '//     uint32_t session_handle, '
+            'ServerCertificateUpdatedCallback callback_fn,',
+            '//     ARRAY(uint8_t, 16) key);',
+        ])
+
+    # Case 4: parameter longer than a whole line splits on words; only a single
+    # word longer than `width` may exceed `width`.
+    long_type = 'VeryLongInterfaceCallbackTypeNameForTestingX'
+    long_name = 'very_long_parameter_name_for_word_wrap_test'
+    c4_words = f'MODULE_IMPORT void f({long_type} {long_name}, uint32_t x);'
+    res_words = emit_common.echo(c4_words)
+    self.assertEqual(res_words, [
+        '// MODULE_IMPORT void f(',
+        '//     ' + long_type,
+        '//     ' + long_name + ', uint32_t x);',
+    ])
+    for line in res_words:
+      self.assertLessEqual(len(line), 80, line)
+
+    huge_word = 'A' * 80
+    c4_huge = f'MODULE_IMPORT void f({huge_word} x);'
+    res_huge = emit_common.echo(c4_huge)
+    self.assertEqual(res_huge, [
+        '// MODULE_IMPORT void f(',
+        '//     ' + huge_word,
+        '//     x);',
+    ])
+    self.assertLessEqual(len(res_huge[0]), 80)
+    self.assertGreater(len(res_huge[1]), 80)
+    self.assertLessEqual(len(res_huge[2]), 80)
+
+    # Properties over varied inputs: no trailing whitespace and lossless
+    # reconstruction of `text`.
+    samples = [
+        ('MODULE_IMPORT void stop();', 0, 80),
+        ('const string LONG_CONST = "' + 'a' * 65 + '";', 0, 80),
+        (nested_c2, 0, 80),
+        (nested_c3, 0, 80),
+        (nested_c3, 4, 80),
+        (c4_words, 0, 80),
+        (c4_huge, 0, 80),
+        ('MODULE_IMPORT void zero_arg_with_very_long_name_xxxxxxxxxx();', 0,
+         40),
+    ]
+    for count in (1, 2, 5, 9):
+      params = ', '.join(f'uint32_t p{i}' for i in range(count))
+      samples.append((f'MODULE_IMPORT void gen_fn({params});', 0, 60))
+      samples.append((f'MODULE_EXPORT void gen_fn({params});', 4, 50))
+    for text, indent, width in samples:
+      lines = emit_common.echo(text, indent=indent, width=width)
+      prefix = ' ' * indent + '// '
+      pieces = []
+      for line in lines:
+        self.assertEqual(line, line.rstrip(), repr(line))
+        self.assertTrue(line.startswith(prefix), repr(line))
+        pieces.append(line[len(prefix):].lstrip(' '))
+      reconstructed = pieces[0]
+      for piece in pieces[1:]:
+        reconstructed += piece if reconstructed.endswith('(') else ' ' + piece
+      self.assertEqual(reconstructed, text)
+
+  def test_long_callback_import_echo_case_3_g6_7(self):
+    rt = testing_util.runtime_text('MODULE_EXPORT void run_v(uint32_t id);\n')
+    idl = (
+        '#include "runtime.widl"\n'
+        'interface drm {\n'
+        'typedef uint32_t Handle;\n'
+        'typedef void SessionUpdateRequestCallback();\n'
+        'typedef void SessionUpdatedCallback();\n'
+        'typedef void SessionKeyStatusesChangedCallback();\n'
+        'typedef void ServerCertificateUpdatedCallback();\n'
+        'typedef void SessionClosedCallback();\n'
+        'MODULE_IMPORT Handle create_system(\n'
+        '    string key_system,\n'
+        '    SessionUpdateRequestCallback update_request_callback,\n'
+        '    SessionUpdatedCallback session_updated_callback,\n'
+        '    SessionKeyStatusesChangedCallback key_statuses_changed_callback,\n'
+        '    ServerCertificateUpdatedCallback '
+        'server_certificate_updated_callback,\n'
+        '    SessionClosedCallback session_closed_callback);\n'
+        '}\n')
+    mod, rep = testing_util.analyze_files({
+        'runtime.widl': rt,
+        'drm.widl': idl,
+    })
+    self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
+    cpp = emit_cpp.CppEmitter(mod).files()
+    expected_echo = ('// MODULE_IMPORT Handle create_system(\n'
+                     '//     string key_system, '
+                     'SessionUpdateRequestCallback update_request_callback,\n'
+                     '//     SessionUpdatedCallback session_updated_callback,\n'
+                     '//     SessionKeyStatusesChangedCallback '
+                     'key_statuses_changed_callback,\n'
+                     '//     ServerCertificateUpdatedCallback '
+                     'server_certificate_updated_callback,\n'
+                     '//     SessionClosedCallback session_closed_callback);\n')
+    self.assertIn(expected_echo, cpp['drm_host.h'])
+    for name in ('drm_host.h', 'drm_glue.cc'):
+      for line in cpp[name].splitlines():
+        if line.lstrip().startswith('//'):
+          self.assertLessEqual(len(line), 80, f'{name}: {line}')
 
   def test_const_of_typedef_emits_builtin_type_and_no_extra_include(self):
     other = ('#include "runtime.widl"\n'

@@ -368,9 +368,8 @@ pub fn cobalt_media_get_audio_output_count() -> i32 {
 
 // Gives the audio configuration of the audio output `output_index`. The
 // result is false if the device has no such output, or can't tell.
-// MODULE_IMPORT bool get_audio_configuration(int32_t output_index,
-//                                            AudioConfiguration*
-// configuration);
+// MODULE_IMPORT bool get_audio_configuration(
+//     int32_t output_index, AudioConfiguration* configuration);
 pub fn cobalt_media_get_audio_configuration(
     output_index: i32,
     configuration: &mut CobaltMediaAudioConfiguration,

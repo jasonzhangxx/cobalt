@@ -77,9 +77,8 @@ uint32_t cobalt_media_get_audio_output_count(WasmEnv& env) {
   return cobalt::wasm::cobalt_media_get_audio_output_count(env.GetWeakPtr());
 }
 
-// MODULE_IMPORT bool get_audio_configuration(int32_t output_index,
-//                                            AudioConfiguration*
-//                                            configuration);
+// MODULE_IMPORT bool get_audio_configuration(
+//     int32_t output_index, AudioConfiguration* configuration);
 uint32_t cobalt_media_get_audio_configuration(WasmEnv& env,
                                               uint32_t output_index,
                                               uint32_t configuration) {

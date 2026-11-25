@@ -334,9 +334,8 @@ pub(crate) fn cobalt_media_get_audio_output_count() -> i32 {
     result_ as i32
 }
 
-// MODULE_IMPORT bool get_audio_configuration(int32_t output_index,
-//                                            AudioConfiguration*
-// configuration);
+// MODULE_IMPORT bool get_audio_configuration(
+//     int32_t output_index, AudioConfiguration* configuration);
 pub(crate) fn cobalt_media_get_audio_configuration(
     output_index: i32,
     configuration: &mut CobaltMediaAudioConfiguration,

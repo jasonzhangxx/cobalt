@@ -393,9 +393,8 @@ int32_t cobalt_media_get_audio_output_count(const WasmEnvPtr& env);
 
 // Gives the audio configuration of the audio output `output_index`. The
 // result is false if the device has no such output, or can't tell.
-// MODULE_IMPORT bool get_audio_configuration(int32_t output_index,
-//                                            AudioConfiguration*
-//                                            configuration);
+// MODULE_IMPORT bool get_audio_configuration(
+//     int32_t output_index, AudioConfiguration* configuration);
 bool cobalt_media_get_audio_configuration(
     const WasmEnvPtr& env,
     int32_t output_index,

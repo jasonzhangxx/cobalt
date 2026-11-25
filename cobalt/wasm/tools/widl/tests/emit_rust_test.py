@@ -646,6 +646,47 @@ class RustCallbacksEnumsAndRuntimeTest(unittest.TestCase):
     self.assertIn('impl CobaltPlayerVideoCodec {\npub(crate) fn from_raw(',
                   player_glue)
 
+  def test_long_callback_import_echo_case_3_g6_7(self):
+    rt = testing_util.runtime_text('MODULE_EXPORT void run_v(uint32_t id);\n')
+    idl = (
+        '#include "runtime.widl"\n'
+        'interface drm {\n'
+        'typedef uint32_t Handle;\n'
+        'typedef void SessionUpdateRequestCallback();\n'
+        'typedef void SessionUpdatedCallback();\n'
+        'typedef void SessionKeyStatusesChangedCallback();\n'
+        'typedef void ServerCertificateUpdatedCallback();\n'
+        'typedef void SessionClosedCallback();\n'
+        'MODULE_IMPORT Handle create_system(\n'
+        '    string key_system,\n'
+        '    SessionUpdateRequestCallback update_request_callback,\n'
+        '    SessionUpdatedCallback session_updated_callback,\n'
+        '    SessionKeyStatusesChangedCallback key_statuses_changed_callback,\n'
+        '    ServerCertificateUpdatedCallback '
+        'server_certificate_updated_callback,\n'
+        '    SessionClosedCallback session_closed_callback);\n'
+        '}\n')
+    mod, rep = testing_util.analyze_files({
+        'runtime.widl': rt,
+        'drm.widl': idl,
+    })
+    self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
+    rs = emit_rust.RustEmitter(mod).files()
+    expected_echo = ('// MODULE_IMPORT Handle create_system(\n'
+                     '//     string key_system, '
+                     'SessionUpdateRequestCallback update_request_callback,\n'
+                     '//     SessionUpdatedCallback session_updated_callback,\n'
+                     '//     SessionKeyStatusesChangedCallback '
+                     'key_statuses_changed_callback,\n'
+                     '//     ServerCertificateUpdatedCallback '
+                     'server_certificate_updated_callback,\n'
+                     '//     SessionClosedCallback session_closed_callback);\n')
+    self.assertIn(expected_echo, rs['drm.rs'])
+    for name in ('drm.rs', 'drm_glue.rs'):
+      for line in rs[name].splitlines():
+        if line.lstrip().startswith('//'):
+          self.assertLessEqual(len(line), 80, f'{name}: {line}')
+
 
 if __name__ == '__main__':
   unittest.main()

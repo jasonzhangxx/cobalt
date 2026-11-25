@@ -77,7 +77,13 @@ def paragraph(text, prefix='// ', width=78):
 def echo(text, indent=0, width=80):
   """The comment that repeats an IDL declaration above the generated code
     for it. `text` is the declaration on one line. If it is too long, it is
-    broken between parameters, which are lined up after the '('."""
+    broken between parameters, which are lined up after the '('. If a
+    parameter does not fit there, the parameters start on the next line,
+    four columns in.
+
+    No line is longer than `width`, unless one word is: a formatter breaks a
+    comment line that is too long in its own way, and rustfmt then leaves
+    spaces at the end of a line."""
   first = ' ' * indent + '// '
   if len(first) + len(text) <= width or '(' not in text:
     return [first + text]
@@ -96,11 +102,21 @@ def echo(text, indent=0, width=80):
       start = index + 2
   parts.append(rest[start:])
   lines = []
-  line = first + head + parts[0]
-  for part in parts[1:]:
+  under = first + ' ' * len(head)
+  if all(len(under) + len(part) <= width for part in parts):
+    line = first + head + parts.pop(0)
+  else:
+    lines.append(first + head)
+    under = first + ' ' * 4
+    if any(len(under) + len(part) > width for part in parts):
+      # A parameter is longer than a line: the words are filled, wherever
+      # a parameter ends.
+      parts = ' '.join(parts).split(' ')
+    line = under + parts.pop(0)
+  for part in parts:
     if len(line) + 1 + len(part) > width:
       lines.append(line)
-      line = first + ' ' * len(head) + part
+      line = under + part
     else:
       line += ' ' + part
   lines.append(line)
