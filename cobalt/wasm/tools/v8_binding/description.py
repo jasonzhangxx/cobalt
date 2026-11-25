@@ -35,8 +35,12 @@ WASM_TYPES = ('i32', 'i64', 'f32', 'f64')
 # A lower-case name, as the IDL has it (R5.1): words of lower-case letters
 # and digits, joined by single underscores.
 _IDENTIFIER = re.compile(r'[a-z][a-z0-9]*(_[a-z0-9]+)*\Z')
-# The path of a header under an include directory: no '..', and not absolute.
-_PATH = re.compile(r'[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\.h\Z')
+# The path of a header under an include directory, as the IDL generator
+# writes it for the directories that it accepts: not absolute, and with no
+# part that starts with a '.', so with no part '.' or '..'. A part can have a
+# '.' inside, as in 'alt/v1.0/player_raw.h'.
+_PATH = re.compile(
+    r'[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*\.h\Z')
 # Names that the generated C++ can't use as the description has them: the
 # keywords of C++, and what the generated functions use themselves.
 _NOT_A_NAME = frozenset("""

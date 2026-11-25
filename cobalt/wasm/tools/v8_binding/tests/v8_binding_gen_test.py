@@ -723,6 +723,20 @@ class V8BindingGenTest(unittest.TestCase):
       self.assertIn('  "//alt/my-gen.v2/v8_import_binding.cc",\n', gni_text)
       self.assertNotIn('cobalt_wasm_gen_v8_sources', gni_text)
 
+      # A description whose raw_header has dotted directory segments (such as
+      # those accepted by --gen-include-dir) is accepted end to end.
+      desc = util.base_description()
+      desc['interfaces'][1]['raw_header'] = 'alt/v1.0/second_raw.h'
+      rc, out, err, files, _, _ = _run_gen(desc)
+      self.assertEqual((rc, out, err), (0, '', ''))
+      for cc_name in ('v8_import_binding.cc', 'v8_export_binding.cc'):
+        self.assertIn('#include "alt/v1.0/second_raw.h"', files[cc_name])
+      for ok_dir in ('cobalt/wasm/gen/v8', 'alt/gen-v8', 'alt/my-gen.v2',
+                     'alt/engine_v8', 'alt/core.v1', 'alt/core_support'):
+        with self.subTest(ok_dir=ok_dir):
+          desc['interfaces'][1]['raw_header'] = f'{ok_dir}/x_raw.h'
+          util.read(desc)
+
 
 if __name__ == '__main__':
   unittest.main()

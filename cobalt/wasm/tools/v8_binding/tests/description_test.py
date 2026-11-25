@@ -398,12 +398,20 @@ class DescriptionTest(unittest.TestCase):
         'cobalt/..second_raw.h',
         './second_raw.h',
         'cobalt/./second_raw.h',
+        'cobalt/.hidden/second_raw.h',
+        '.second_raw.h',
         'cobalt//second_raw.h',
         'cobalt/wasm/gen/host/second_raw.hpp',
         'cobalt/wasm/gen/host/second_raw.cc',
         'cobalt/wasm/gen/host/second_raw',
         'bad header.h',
         'second_raw.h\n',
+        '.h',
+        'h',
+        'a/.h',
+        'cobalt\\second_raw.h',
+        'cobalt/"second_raw.h',
+        'cobalt/$second_raw.h',
     )
     for bad_hdr in bad_headers:
       with self.subTest(bad_header=bad_hdr):
@@ -415,7 +423,14 @@ class DescriptionTest(unittest.TestCase):
             'expected the path of a header',
         )
 
-    for valid_hdr in ('second_raw.h', 'Cobalt/Wasm-1/Second_Raw0.h'):
+    for valid_hdr in (
+        'second_raw.h',
+        'Cobalt/Wasm-1/Second_Raw0.h',
+        'alt/v1.0/second_raw.h',
+        'a.b/c.d/second_raw.h',
+        'v1.0.h',
+        'second.raw.h',
+    ):
       with self.subTest(valid_header=valid_hdr):
         desc = util.base_description()
         desc['interfaces'][1]['raw_header'] = valid_hdr
