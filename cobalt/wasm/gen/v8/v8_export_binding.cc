@@ -54,4 +54,36 @@ void cobalt_runtime_run_vi(WasmEnv& env, uint32_t id, uint32_t a0) {
   call_.Run(args_);
 }
 
+// cobalt_runtime_run_viii: [i32 i32 i32 i32] -> []
+void cobalt_runtime_run_viii(WasmEnv& env,
+                             uint32_t id,
+                             uint32_t a0,
+                             uint32_t a1,
+                             uint32_t a2) {
+  V8WasmEnv::ExportCall call_(env, V8Export::cobalt_runtime_run_viii);
+  v8::Local<v8::Value> args_[] = {
+      ArgToV8(call_.isolate(), id),
+      ArgToV8(call_.isolate(), a0),
+      ArgToV8(call_.isolate(), a1),
+      ArgToV8(call_.isolate(), a2),
+  };
+  call_.Run(args_);
+}
+
+// cobalt_runtime_run_viiii: [i32 i32 i32 i32 i32] -> []
+void cobalt_runtime_run_viiii(WasmEnv& env,
+                              uint32_t id,
+                              uint32_t a0,
+                              uint32_t a1,
+                              uint32_t a2,
+                              uint32_t a3) {
+  V8WasmEnv::ExportCall call_(env, V8Export::cobalt_runtime_run_viiii);
+  v8::Local<v8::Value> args_[] = {
+      ArgToV8(call_.isolate(), id), ArgToV8(call_.isolate(), a0),
+      ArgToV8(call_.isolate(), a1), ArgToV8(call_.isolate(), a2),
+      ArgToV8(call_.isolate(), a3),
+  };
+  call_.Run(args_);
+}
+
 }  // namespace cobalt::wasm::raw

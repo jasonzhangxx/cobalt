@@ -27,6 +27,7 @@
 
 #include "cobalt/wasm/gen/host/drm_raw.h"
 #include "cobalt/wasm/gen/host/media_raw.h"
+#include "cobalt/wasm/gen/host/player_raw.h"
 #include "cobalt/wasm/gen/host/runtime_raw.h"
 #include "cobalt/wasm/gen/host/system_raw.h"
 #include "cobalt/wasm/gen/v8/v8_binding_table.h"
@@ -301,6 +302,178 @@ uint32_t cobalt_media_get_video_buffer_budget(
   }
   return raw::cobalt_media_get_video_buffer_budget(
       *env_, codec, resolution_width, resolution_height, bits_per_pixel);
+}
+
+// cobalt_player.create: [i32 i32 i32 i32 i32] -> [i32]
+uint32_t cobalt_player_create(v8::Local<v8::Object> receiver_,
+                              uint32_t window,
+                              uint32_t creation_param,
+                              uint32_t decoder_status_callback,
+                              uint32_t status_callback,
+                              uint32_t error_callback,
+                              v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return 0;
+  }
+  return raw::cobalt_player_create(*env_, window, creation_param,
+                                   decoder_status_callback, status_callback,
+                                   error_callback);
+}
+
+// cobalt_player.get_preferred_output_mode: [i32] -> [i32]
+uint32_t cobalt_player_get_preferred_output_mode(
+    v8::Local<v8::Object> receiver_,
+    uint32_t creation_param,
+    v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return 0;
+  }
+  return raw::cobalt_player_get_preferred_output_mode(*env_, creation_param);
+}
+
+// cobalt_player.destroy: [i32] -> []
+void cobalt_player_destroy(v8::Local<v8::Object> receiver_,
+                           uint32_t player,
+                           v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_destroy(*env_, player);
+}
+
+// cobalt_player.seek: [i32 i64 i32] -> []
+void cobalt_player_seek(v8::Local<v8::Object> receiver_,
+                        uint32_t player,
+                        uint64_t seek_to_timestamp,
+                        uint32_t ticket,
+                        v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_seek(*env_, player, seek_to_timestamp, ticket);
+}
+
+// cobalt_player.write_audio_samples: [i32 i32 i32] -> []
+void cobalt_player_write_audio_samples(v8::Local<v8::Object> receiver_,
+                                       uint32_t player,
+                                       uint32_t samples,
+                                       uint32_t samples_count,
+                                       v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_write_audio_samples(*env_, player, samples, samples_count);
+}
+
+// cobalt_player.write_video_samples: [i32 i32 i32] -> []
+void cobalt_player_write_video_samples(v8::Local<v8::Object> receiver_,
+                                       uint32_t player,
+                                       uint32_t samples,
+                                       uint32_t samples_count,
+                                       v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_write_video_samples(*env_, player, samples, samples_count);
+}
+
+// cobalt_player.get_maximum_number_of_samples_per_write: [i32 i32] -> [i32]
+uint32_t cobalt_player_get_maximum_number_of_samples_per_write(
+    v8::Local<v8::Object> receiver_,
+    uint32_t player,
+    uint32_t media_type,
+    v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return 0;
+  }
+  return raw::cobalt_player_get_maximum_number_of_samples_per_write(
+      *env_, player, media_type);
+}
+
+// cobalt_player.write_end_of_stream: [i32 i32] -> []
+void cobalt_player_write_end_of_stream(v8::Local<v8::Object> receiver_,
+                                       uint32_t player,
+                                       uint32_t media_type,
+                                       v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_write_end_of_stream(*env_, player, media_type);
+}
+
+// cobalt_player.set_bounds: [i32 i32 i32 i32 i32 i32] -> []
+void cobalt_player_set_bounds(v8::Local<v8::Object> receiver_,
+                              uint32_t player,
+                              uint32_t z_index,
+                              uint32_t x,
+                              uint32_t y,
+                              uint32_t width,
+                              uint32_t height,
+                              v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_set_bounds(*env_, player, z_index, x, y, width, height);
+}
+
+// cobalt_player.set_playback_rate: [i32 f64] -> [i32]
+uint32_t cobalt_player_set_playback_rate(v8::Local<v8::Object> receiver_,
+                                         uint32_t player,
+                                         double playback_rate,
+                                         v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return 0;
+  }
+  return raw::cobalt_player_set_playback_rate(*env_, player, playback_rate);
+}
+
+// cobalt_player.set_volume: [i32 f64] -> []
+void cobalt_player_set_volume(v8::Local<v8::Object> receiver_,
+                              uint32_t player,
+                              double volume,
+                              v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_set_volume(*env_, player, volume);
+}
+
+// cobalt_player.get_info: [i32 i32] -> []
+void cobalt_player_get_info(v8::Local<v8::Object> receiver_,
+                            uint32_t player,
+                            uint32_t info,
+                            v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_get_info(*env_, player, info);
+}
+
+// cobalt_player.get_audio_configuration: [i32 i32 i32] -> [i32]
+uint32_t cobalt_player_get_audio_configuration(
+    v8::Local<v8::Object> receiver_,
+    uint32_t player,
+    uint32_t index,
+    uint32_t configuration,
+    v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return 0;
+  }
+  return raw::cobalt_player_get_audio_configuration(*env_, player, index,
+                                                    configuration);
 }
 
 // cobalt_system.monotonic_time: [i32] -> []
@@ -733,6 +906,278 @@ void cobalt_media_get_video_buffer_budget(
                        bits_per_pixel));
 }
 
+// cobalt_player.create: [i32 i32 i32 i32 i32] -> [i32]
+void cobalt_player_create(const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t window;
+  uint32_t creation_param;
+  uint32_t decoder_status_callback;
+  uint32_t status_callback;
+  uint32_t error_callback;
+  if (!ArgFromV8(context_, info_[0], &window) ||
+      !ArgFromV8(context_, info_[1], &creation_param) ||
+      !ArgFromV8(context_, info_[2], &decoder_status_callback) ||
+      !ArgFromV8(context_, info_[3], &status_callback) ||
+      !ArgFromV8(context_, info_[4], &error_callback)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    SetResult(info_, uint32_t{0});
+    return;
+  }
+  SetResult(info_, raw::cobalt_player_create(*env_, window, creation_param,
+                                             decoder_status_callback,
+                                             status_callback, error_callback));
+}
+
+// cobalt_player.get_preferred_output_mode: [i32] -> [i32]
+void cobalt_player_get_preferred_output_mode(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t creation_param;
+  if (!ArgFromV8(context_, info_[0], &creation_param)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    SetResult(info_, uint32_t{0});
+    return;
+  }
+  SetResult(info_, raw::cobalt_player_get_preferred_output_mode(
+                       *env_, creation_param));
+}
+
+// cobalt_player.destroy: [i32] -> []
+void cobalt_player_destroy(const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t player;
+  if (!ArgFromV8(context_, info_[0], &player)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_destroy(*env_, player);
+}
+
+// cobalt_player.seek: [i32 i64 i32] -> []
+void cobalt_player_seek(const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t player;
+  uint64_t seek_to_timestamp;
+  uint32_t ticket;
+  if (!ArgFromV8(context_, info_[0], &player) ||
+      !ArgFromV8(context_, info_[1], &seek_to_timestamp) ||
+      !ArgFromV8(context_, info_[2], &ticket)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_seek(*env_, player, seek_to_timestamp, ticket);
+}
+
+// cobalt_player.write_audio_samples: [i32 i32 i32] -> []
+void cobalt_player_write_audio_samples(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t player;
+  uint32_t samples;
+  uint32_t samples_count;
+  if (!ArgFromV8(context_, info_[0], &player) ||
+      !ArgFromV8(context_, info_[1], &samples) ||
+      !ArgFromV8(context_, info_[2], &samples_count)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_write_audio_samples(*env_, player, samples, samples_count);
+}
+
+// cobalt_player.write_video_samples: [i32 i32 i32] -> []
+void cobalt_player_write_video_samples(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t player;
+  uint32_t samples;
+  uint32_t samples_count;
+  if (!ArgFromV8(context_, info_[0], &player) ||
+      !ArgFromV8(context_, info_[1], &samples) ||
+      !ArgFromV8(context_, info_[2], &samples_count)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_write_video_samples(*env_, player, samples, samples_count);
+}
+
+// cobalt_player.get_maximum_number_of_samples_per_write: [i32 i32] -> [i32]
+void cobalt_player_get_maximum_number_of_samples_per_write(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t player;
+  uint32_t media_type;
+  if (!ArgFromV8(context_, info_[0], &player) ||
+      !ArgFromV8(context_, info_[1], &media_type)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    SetResult(info_, uint32_t{0});
+    return;
+  }
+  SetResult(info_, raw::cobalt_player_get_maximum_number_of_samples_per_write(
+                       *env_, player, media_type));
+}
+
+// cobalt_player.write_end_of_stream: [i32 i32] -> []
+void cobalt_player_write_end_of_stream(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t player;
+  uint32_t media_type;
+  if (!ArgFromV8(context_, info_[0], &player) ||
+      !ArgFromV8(context_, info_[1], &media_type)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_write_end_of_stream(*env_, player, media_type);
+}
+
+// cobalt_player.set_bounds: [i32 i32 i32 i32 i32 i32] -> []
+void cobalt_player_set_bounds(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t player;
+  uint32_t z_index;
+  uint32_t x;
+  uint32_t y;
+  uint32_t width;
+  uint32_t height;
+  if (!ArgFromV8(context_, info_[0], &player) ||
+      !ArgFromV8(context_, info_[1], &z_index) ||
+      !ArgFromV8(context_, info_[2], &x) ||
+      !ArgFromV8(context_, info_[3], &y) ||
+      !ArgFromV8(context_, info_[4], &width) ||
+      !ArgFromV8(context_, info_[5], &height)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_set_bounds(*env_, player, z_index, x, y, width, height);
+}
+
+// cobalt_player.set_playback_rate: [i32 f64] -> [i32]
+void cobalt_player_set_playback_rate(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t player;
+  double playback_rate;
+  if (!ArgFromV8(context_, info_[0], &player) ||
+      !ArgFromV8(context_, info_[1], &playback_rate)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    SetResult(info_, uint32_t{0});
+    return;
+  }
+  SetResult(info_,
+            raw::cobalt_player_set_playback_rate(*env_, player, playback_rate));
+}
+
+// cobalt_player.set_volume: [i32 f64] -> []
+void cobalt_player_set_volume(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t player;
+  double volume;
+  if (!ArgFromV8(context_, info_[0], &player) ||
+      !ArgFromV8(context_, info_[1], &volume)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_set_volume(*env_, player, volume);
+}
+
+// cobalt_player.get_info: [i32 i32] -> []
+void cobalt_player_get_info(const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t player;
+  uint32_t info;
+  if (!ArgFromV8(context_, info_[0], &player) ||
+      !ArgFromV8(context_, info_[1], &info)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_get_info(*env_, player, info);
+}
+
+// cobalt_player.get_audio_configuration: [i32 i32 i32] -> [i32]
+void cobalt_player_get_audio_configuration(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t player;
+  uint32_t index;
+  uint32_t configuration;
+  if (!ArgFromV8(context_, info_[0], &player) ||
+      !ArgFromV8(context_, info_[1], &index) ||
+      !ArgFromV8(context_, info_[2], &configuration)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    SetResult(info_, uint32_t{0});
+    return;
+  }
+  SetResult(info_, raw::cobalt_player_get_audio_configuration(
+                       *env_, player, index, configuration));
+}
+
 // cobalt_system.monotonic_time: [i32] -> []
 void cobalt_system_monotonic_time(
     const v8::FunctionCallbackInfo<v8::Value>& info_) {
@@ -876,6 +1321,43 @@ base::span<const V8Import> GetV8Imports() {
       {"cobalt_media", "get_video_buffer_budget",
        &slow::cobalt_media_get_video_buffer_budget,
        v8::CFunction::Make(&fast::cobalt_media_get_video_buffer_budget,
+                           kBigInt)},
+      {"cobalt_player", "create", &slow::cobalt_player_create,
+       v8::CFunction::Make(&fast::cobalt_player_create, kBigInt)},
+      {"cobalt_player", "get_preferred_output_mode",
+       &slow::cobalt_player_get_preferred_output_mode,
+       v8::CFunction::Make(&fast::cobalt_player_get_preferred_output_mode,
+                           kBigInt)},
+      {"cobalt_player", "destroy", &slow::cobalt_player_destroy,
+       v8::CFunction::Make(&fast::cobalt_player_destroy, kBigInt)},
+      {"cobalt_player", "seek", &slow::cobalt_player_seek,
+       v8::CFunction::Make(&fast::cobalt_player_seek, kBigInt)},
+      {"cobalt_player", "write_audio_samples",
+       &slow::cobalt_player_write_audio_samples,
+       v8::CFunction::Make(&fast::cobalt_player_write_audio_samples, kBigInt)},
+      {"cobalt_player", "write_video_samples",
+       &slow::cobalt_player_write_video_samples,
+       v8::CFunction::Make(&fast::cobalt_player_write_video_samples, kBigInt)},
+      {"cobalt_player", "get_maximum_number_of_samples_per_write",
+       &slow::cobalt_player_get_maximum_number_of_samples_per_write,
+       v8::CFunction::Make(
+           &fast::cobalt_player_get_maximum_number_of_samples_per_write,
+           kBigInt)},
+      {"cobalt_player", "write_end_of_stream",
+       &slow::cobalt_player_write_end_of_stream,
+       v8::CFunction::Make(&fast::cobalt_player_write_end_of_stream, kBigInt)},
+      {"cobalt_player", "set_bounds", &slow::cobalt_player_set_bounds,
+       v8::CFunction::Make(&fast::cobalt_player_set_bounds, kBigInt)},
+      {"cobalt_player", "set_playback_rate",
+       &slow::cobalt_player_set_playback_rate,
+       v8::CFunction::Make(&fast::cobalt_player_set_playback_rate, kBigInt)},
+      {"cobalt_player", "set_volume", &slow::cobalt_player_set_volume,
+       v8::CFunction::Make(&fast::cobalt_player_set_volume, kBigInt)},
+      {"cobalt_player", "get_info", &slow::cobalt_player_get_info,
+       v8::CFunction::Make(&fast::cobalt_player_get_info, kBigInt)},
+      {"cobalt_player", "get_audio_configuration",
+       &slow::cobalt_player_get_audio_configuration,
+       v8::CFunction::Make(&fast::cobalt_player_get_audio_configuration,
                            kBigInt)},
       {"cobalt_system", "monotonic_time", &slow::cobalt_system_monotonic_time,
        v8::CFunction::Make(&fast::cobalt_system_monotonic_time, kBigInt)},

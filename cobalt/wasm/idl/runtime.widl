@@ -26,11 +26,17 @@ const uint32_t MAX_CALLBACK_PARAMS = 5;
 // host gives a handle, and the guest passes it back. It is never 0.
 typedef uint32_t Handle;
 
+// Not the handle of anything.
+const Handle INVALID_HANDLE = 0;
+
 // Copies the payload of the call in progress into the guest's memory.
 MODULE_IMPORT bool take(uint32_t dst, uint32_t size);
 
 // One run function for each callback signature in use.
 MODULE_EXPORT void run_v(uint32_t id);
 MODULE_EXPORT void run_vi(uint32_t id, uint32_t a0);
+MODULE_EXPORT void run_viii(uint32_t id, uint32_t a0, uint32_t a1, uint32_t a2);
+MODULE_EXPORT void run_viiii(uint32_t id, uint32_t a0, uint32_t a1, uint32_t a2,
+                             uint32_t a3);
 
 }

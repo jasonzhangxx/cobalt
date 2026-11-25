@@ -53,12 +53,16 @@ base::span<const V8Import> GetV8Imports();
 enum class V8Export : size_t {
   cobalt_runtime_run_v,
   cobalt_runtime_run_vi,
+  cobalt_runtime_run_viii,
+  cobalt_runtime_run_viiii,
 };
 
 // The Wasm name of each export, at the index of the export.
 inline constexpr auto kV8ExportNames = std::to_array<const char*>({
     "cobalt_runtime_run_v",
     "cobalt_runtime_run_vi",
+    "cobalt_runtime_run_viii",
+    "cobalt_runtime_run_viiii",
 });
 
 }  // namespace cobalt::wasm

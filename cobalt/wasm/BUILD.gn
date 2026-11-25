@@ -41,6 +41,7 @@ source_set("host") {
     # Stubs of the imports whose host code is not written yet.
     "host/stub/drm_stub.cc",
     "host/stub/media_stub.cc",
+    "host/stub/player_stub.cc",
     "host/stub/system_stub.cc",
   ]
   sources += cobalt_wasm_gen_host_sources

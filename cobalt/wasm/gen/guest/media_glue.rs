@@ -32,7 +32,6 @@ use crate::payload::Payload;
 // ---- Enums: a value that the host sent (R17.12) ----
 
 impl CobaltMediaType {
-    #[allow(dead_code)]
     pub(crate) fn from_raw(value_: u32) -> CobaltMediaType {
         match value_ {
             0 => CobaltMediaType::Audio,

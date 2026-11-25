@@ -39,6 +39,9 @@ inline constexpr uint32_t COBALT_RUNTIME_MAX_CALLBACK_PARAMS = 5;
 // host gives a handle, and the guest passes it back. It is never 0.
 using CobaltRuntimeHandle = uint32_t;
 
+// Not the handle of anything.
+inline constexpr uint32_t COBALT_RUNTIME_INVALID_HANDLE = 0;
+
 }  // namespace cobalt::wasm
 
 #endif  // COBALT_WASM_GEN_HOST_RUNTIME_HOST_H_

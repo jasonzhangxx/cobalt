@@ -24,6 +24,8 @@ use crate::callbacks::Registry;
 // the run function's parameters after the id, and the second is its result.
 pub(crate) static CALLBACKS_V: Registry<(), ()> = Registry::new();
 pub(crate) static CALLBACKS_VI: Registry<(u32,), ()> = Registry::new();
+pub(crate) static CALLBACKS_VIII: Registry<(u32, u32, u32), ()> = Registry::new();
+pub(crate) static CALLBACKS_VIIII: Registry<(u32, u32, u32, u32), ()> = Registry::new();
 
 // The run functions (R13.6). An id that is not in use for the signature does
 // nothing (R13.8).
@@ -33,4 +35,12 @@ pub(crate) fn cobalt_runtime_run_v(id: u32) {
 
 pub(crate) fn cobalt_runtime_run_vi(id: u32, a0: u32) {
     CALLBACKS_VI.run(id, (a0,))
+}
+
+pub(crate) fn cobalt_runtime_run_viii(id: u32, a0: u32, a1: u32, a2: u32) {
+    CALLBACKS_VIII.run(id, (a0, a1, a2))
+}
+
+pub(crate) fn cobalt_runtime_run_viiii(id: u32, a0: u32, a1: u32, a2: u32, a3: u32) {
+    CALLBACKS_VIIII.run(id, (a0, a1, a2, a3))
 }
