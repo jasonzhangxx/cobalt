@@ -14,6 +14,7 @@
 
 #include "third_party/blink/renderer/modules/cobalt/wasm/cobalt_wasm_context.h"
 
+#include <memory>
 #include <utility>
 
 #include "base/check.h"
@@ -59,16 +60,22 @@ cobalt::wasm::V8WasmEnv* CobaltWasmContext::CreateEnv(
                                      "The execution context is destroyed.");
     return nullptr;
   }
-  DCHECK(!env_);
-  env_ = cobalt::wasm::V8WasmEnv::Create(
-      script_state->GetContext(),
-      context->GetTaskRunner(TaskType::kInternalDefault));
-  if (!env_) {
+  // Null if the thread has an env, or has had one. `env_` is set only to a
+  // new env: a second call must not destroy the env of the first one, whose
+  // instance can be running.
+  std::unique_ptr<cobalt::wasm::V8WasmEnv> env =
+      cobalt::wasm::V8WasmEnv::Create(
+          script_state->GetContext(),
+          context->GetTaskRunner(TaskType::kInternalDefault));
+  if (!env) {
     V8ThrowDOMException::Throw(
         isolate, DOMExceptionCode::kInvalidStateError,
         "A thread has one Cobalt Wasm instance in its life, and this thread "
-        "has had its instance.");
+        "has its instance, or has had it.");
+    return nullptr;
   }
+  DCHECK(!env_);
+  env_ = std::move(env);
   return env_.get();
 }
 
