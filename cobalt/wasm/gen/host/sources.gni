@@ -19,6 +19,9 @@
 # cobalt/wasm/tools/regen.py.
 
 cobalt_wasm_gen_host_sources = [
+  "//cobalt/wasm/gen/host/media_glue.cc",
+  "//cobalt/wasm/gen/host/media_host.h",
+  "//cobalt/wasm/gen/host/media_raw.h",
   "//cobalt/wasm/gen/host/runtime_host.h",
   "//cobalt/wasm/gen/host/runtime_raw.h",
   "//cobalt/wasm/gen/host/system_glue.cc",

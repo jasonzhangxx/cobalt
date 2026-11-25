@@ -14,6 +14,24 @@
       ]
     },
     {
+      "name": "media",
+      "namespace": "cobalt_media",
+      "raw_header": "cobalt/wasm/gen/host/media_raw.h",
+      "imports": [
+        {"name": "can_play_mime_and_key_system", "raw_function": "cobalt_media_can_play_mime_and_key_system", "params": ["i32", "i32", "i32", "i32"], "results": ["i32"], "raw_params": ["mime", "mime_len", "key_system", "key_system_len"]},
+        {"name": "can_change_type", "raw_function": "cobalt_media_can_change_type", "params": ["i32", "i32", "i32", "i32"], "results": ["i32"], "raw_params": ["current_mime", "current_mime_len", "new_mime", "new_mime_len"]},
+        {"name": "get_audio_output_count", "raw_function": "cobalt_media_get_audio_output_count", "params": [], "results": ["i32"], "raw_params": []},
+        {"name": "get_audio_configuration", "raw_function": "cobalt_media_get_audio_configuration", "params": ["i32", "i32"], "results": ["i32"], "raw_params": ["output_index", "configuration"]},
+        {"name": "get_buffer_allocation_unit", "raw_function": "cobalt_media_get_buffer_allocation_unit", "params": [], "results": ["i32"], "raw_params": []},
+        {"name": "get_audio_buffer_budget", "raw_function": "cobalt_media_get_audio_buffer_budget", "params": [], "results": ["i32"], "raw_params": []},
+        {"name": "get_buffer_garbage_collection_duration_threshold", "raw_function": "cobalt_media_get_buffer_garbage_collection_duration_threshold", "params": [], "results": ["i64"], "raw_params": []},
+        {"name": "get_initial_buffer_capacity", "raw_function": "cobalt_media_get_initial_buffer_capacity", "params": [], "results": ["i32"], "raw_params": []},
+        {"name": "is_buffer_pool_allocate_on_demand", "raw_function": "cobalt_media_is_buffer_pool_allocate_on_demand", "params": [], "results": ["i32"], "raw_params": []},
+        {"name": "get_video_buffer_budget", "raw_function": "cobalt_media_get_video_buffer_budget", "params": ["i32", "i32", "i32", "i32"], "results": ["i32"], "raw_params": ["codec", "resolution_width", "resolution_height", "bits_per_pixel"]}
+      ],
+      "exports": []
+    },
+    {
       "name": "system",
       "namespace": "cobalt_system",
       "raw_header": "cobalt/wasm/gen/host/system_raw.h",

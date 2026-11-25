@@ -25,6 +25,7 @@
 
 #include <stdint.h>
 
+#include "cobalt/wasm/gen/host/media_raw.h"
 #include "cobalt/wasm/gen/host/runtime_raw.h"
 #include "cobalt/wasm/gen/host/system_raw.h"
 #include "cobalt/wasm/gen/v8/v8_binding_table.h"
@@ -49,6 +50,134 @@ uint32_t cobalt_runtime_take(v8::Local<v8::Object> receiver_,
     return 0;
   }
   return raw::cobalt_runtime_take(*env_, dst, size);
+}
+
+// cobalt_media.can_play_mime_and_key_system: [i32 i32 i32 i32] -> [i32]
+uint32_t cobalt_media_can_play_mime_and_key_system(
+    v8::Local<v8::Object> receiver_,
+    uint32_t mime,
+    uint32_t mime_len,
+    uint32_t key_system,
+    uint32_t key_system_len,
+    v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return 0;
+  }
+  return raw::cobalt_media_can_play_mime_and_key_system(
+      *env_, mime, mime_len, key_system, key_system_len);
+}
+
+// cobalt_media.can_change_type: [i32 i32 i32 i32] -> [i32]
+uint32_t cobalt_media_can_change_type(v8::Local<v8::Object> receiver_,
+                                      uint32_t current_mime,
+                                      uint32_t current_mime_len,
+                                      uint32_t new_mime,
+                                      uint32_t new_mime_len,
+                                      v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return 0;
+  }
+  return raw::cobalt_media_can_change_type(
+      *env_, current_mime, current_mime_len, new_mime, new_mime_len);
+}
+
+// cobalt_media.get_audio_output_count: [] -> [i32]
+uint32_t cobalt_media_get_audio_output_count(
+    v8::Local<v8::Object> receiver_,
+    v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return 0;
+  }
+  return raw::cobalt_media_get_audio_output_count(*env_);
+}
+
+// cobalt_media.get_audio_configuration: [i32 i32] -> [i32]
+uint32_t cobalt_media_get_audio_configuration(
+    v8::Local<v8::Object> receiver_,
+    uint32_t output_index,
+    uint32_t configuration,
+    v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return 0;
+  }
+  return raw::cobalt_media_get_audio_configuration(*env_, output_index,
+                                                   configuration);
+}
+
+// cobalt_media.get_buffer_allocation_unit: [] -> [i32]
+uint32_t cobalt_media_get_buffer_allocation_unit(
+    v8::Local<v8::Object> receiver_,
+    v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return 0;
+  }
+  return raw::cobalt_media_get_buffer_allocation_unit(*env_);
+}
+
+// cobalt_media.get_audio_buffer_budget: [] -> [i32]
+uint32_t cobalt_media_get_audio_buffer_budget(
+    v8::Local<v8::Object> receiver_,
+    v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return 0;
+  }
+  return raw::cobalt_media_get_audio_buffer_budget(*env_);
+}
+
+// cobalt_media.get_buffer_garbage_collection_duration_threshold: [] -> [i64]
+uint64_t cobalt_media_get_buffer_garbage_collection_duration_threshold(
+    v8::Local<v8::Object> receiver_,
+    v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return 0;
+  }
+  return raw::cobalt_media_get_buffer_garbage_collection_duration_threshold(
+      *env_);
+}
+
+// cobalt_media.get_initial_buffer_capacity: [] -> [i32]
+uint32_t cobalt_media_get_initial_buffer_capacity(
+    v8::Local<v8::Object> receiver_,
+    v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return 0;
+  }
+  return raw::cobalt_media_get_initial_buffer_capacity(*env_);
+}
+
+// cobalt_media.is_buffer_pool_allocate_on_demand: [] -> [i32]
+uint32_t cobalt_media_is_buffer_pool_allocate_on_demand(
+    v8::Local<v8::Object> receiver_,
+    v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return 0;
+  }
+  return raw::cobalt_media_is_buffer_pool_allocate_on_demand(*env_);
+}
+
+// cobalt_media.get_video_buffer_budget: [i32 i32 i32 i32] -> [i32]
+uint32_t cobalt_media_get_video_buffer_budget(
+    v8::Local<v8::Object> receiver_,
+    uint32_t codec,
+    uint32_t resolution_width,
+    uint32_t resolution_height,
+    uint32_t bits_per_pixel,
+    v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return 0;
+  }
+  return raw::cobalt_media_get_video_buffer_budget(
+      *env_, codec, resolution_width, resolution_height, bits_per_pixel);
 }
 
 // cobalt_system.monotonic_time: [i32] -> []
@@ -118,6 +247,172 @@ void cobalt_runtime_take(const v8::FunctionCallbackInfo<v8::Value>& info_) {
     return;
   }
   SetResult(info_, raw::cobalt_runtime_take(*env_, dst, size));
+}
+
+// cobalt_media.can_play_mime_and_key_system: [i32 i32 i32 i32] -> [i32]
+void cobalt_media_can_play_mime_and_key_system(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t mime;
+  uint32_t mime_len;
+  uint32_t key_system;
+  uint32_t key_system_len;
+  if (!ArgFromV8(context_, info_[0], &mime) ||
+      !ArgFromV8(context_, info_[1], &mime_len) ||
+      !ArgFromV8(context_, info_[2], &key_system) ||
+      !ArgFromV8(context_, info_[3], &key_system_len)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    SetResult(info_, uint32_t{0});
+    return;
+  }
+  SetResult(info_, raw::cobalt_media_can_play_mime_and_key_system(
+                       *env_, mime, mime_len, key_system, key_system_len));
+}
+
+// cobalt_media.can_change_type: [i32 i32 i32 i32] -> [i32]
+void cobalt_media_can_change_type(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t current_mime;
+  uint32_t current_mime_len;
+  uint32_t new_mime;
+  uint32_t new_mime_len;
+  if (!ArgFromV8(context_, info_[0], &current_mime) ||
+      !ArgFromV8(context_, info_[1], &current_mime_len) ||
+      !ArgFromV8(context_, info_[2], &new_mime) ||
+      !ArgFromV8(context_, info_[3], &new_mime_len)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    SetResult(info_, uint32_t{0});
+    return;
+  }
+  SetResult(info_,
+            raw::cobalt_media_can_change_type(
+                *env_, current_mime, current_mime_len, new_mime, new_mime_len));
+}
+
+// cobalt_media.get_audio_output_count: [] -> [i32]
+void cobalt_media_get_audio_output_count(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    SetResult(info_, uint32_t{0});
+    return;
+  }
+  SetResult(info_, raw::cobalt_media_get_audio_output_count(*env_));
+}
+
+// cobalt_media.get_audio_configuration: [i32 i32] -> [i32]
+void cobalt_media_get_audio_configuration(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t output_index;
+  uint32_t configuration;
+  if (!ArgFromV8(context_, info_[0], &output_index) ||
+      !ArgFromV8(context_, info_[1], &configuration)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    SetResult(info_, uint32_t{0});
+    return;
+  }
+  SetResult(info_, raw::cobalt_media_get_audio_configuration(
+                       *env_, output_index, configuration));
+}
+
+// cobalt_media.get_buffer_allocation_unit: [] -> [i32]
+void cobalt_media_get_buffer_allocation_unit(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    SetResult(info_, uint32_t{0});
+    return;
+  }
+  SetResult(info_, raw::cobalt_media_get_buffer_allocation_unit(*env_));
+}
+
+// cobalt_media.get_audio_buffer_budget: [] -> [i32]
+void cobalt_media_get_audio_buffer_budget(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    SetResult(info_, uint32_t{0});
+    return;
+  }
+  SetResult(info_, raw::cobalt_media_get_audio_buffer_budget(*env_));
+}
+
+// cobalt_media.get_buffer_garbage_collection_duration_threshold: [] -> [i64]
+void cobalt_media_get_buffer_garbage_collection_duration_threshold(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    SetResult(info_, uint64_t{0});
+    return;
+  }
+  SetResult(info_,
+            raw::cobalt_media_get_buffer_garbage_collection_duration_threshold(
+                *env_));
+}
+
+// cobalt_media.get_initial_buffer_capacity: [] -> [i32]
+void cobalt_media_get_initial_buffer_capacity(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    SetResult(info_, uint32_t{0});
+    return;
+  }
+  SetResult(info_, raw::cobalt_media_get_initial_buffer_capacity(*env_));
+}
+
+// cobalt_media.is_buffer_pool_allocate_on_demand: [] -> [i32]
+void cobalt_media_is_buffer_pool_allocate_on_demand(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    SetResult(info_, uint32_t{0});
+    return;
+  }
+  SetResult(info_, raw::cobalt_media_is_buffer_pool_allocate_on_demand(*env_));
+}
+
+// cobalt_media.get_video_buffer_budget: [i32 i32 i32 i32] -> [i32]
+void cobalt_media_get_video_buffer_budget(
+    const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t codec;
+  uint32_t resolution_width;
+  uint32_t resolution_height;
+  uint32_t bits_per_pixel;
+  if (!ArgFromV8(context_, info_[0], &codec) ||
+      !ArgFromV8(context_, info_[1], &resolution_width) ||
+      !ArgFromV8(context_, info_[2], &resolution_height) ||
+      !ArgFromV8(context_, info_[3], &bits_per_pixel)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    SetResult(info_, uint32_t{0});
+    return;
+  }
+  SetResult(info_, raw::cobalt_media_get_video_buffer_budget(
+                       *env_, codec, resolution_width, resolution_height,
+                       bits_per_pixel));
 }
 
 // cobalt_system.monotonic_time: [i32] -> []
@@ -203,6 +498,45 @@ base::span<const V8Import> GetV8Imports() {
   static const V8Import kImports[] = {
       {"cobalt_runtime", "take", &slow::cobalt_runtime_take,
        v8::CFunction::Make(&fast::cobalt_runtime_take, kBigInt)},
+      {"cobalt_media", "can_play_mime_and_key_system",
+       &slow::cobalt_media_can_play_mime_and_key_system,
+       v8::CFunction::Make(&fast::cobalt_media_can_play_mime_and_key_system,
+                           kBigInt)},
+      {"cobalt_media", "can_change_type", &slow::cobalt_media_can_change_type,
+       v8::CFunction::Make(&fast::cobalt_media_can_change_type, kBigInt)},
+      {"cobalt_media", "get_audio_output_count",
+       &slow::cobalt_media_get_audio_output_count,
+       v8::CFunction::Make(&fast::cobalt_media_get_audio_output_count,
+                           kBigInt)},
+      {"cobalt_media", "get_audio_configuration",
+       &slow::cobalt_media_get_audio_configuration,
+       v8::CFunction::Make(&fast::cobalt_media_get_audio_configuration,
+                           kBigInt)},
+      {"cobalt_media", "get_buffer_allocation_unit",
+       &slow::cobalt_media_get_buffer_allocation_unit,
+       v8::CFunction::Make(&fast::cobalt_media_get_buffer_allocation_unit,
+                           kBigInt)},
+      {"cobalt_media", "get_audio_buffer_budget",
+       &slow::cobalt_media_get_audio_buffer_budget,
+       v8::CFunction::Make(&fast::cobalt_media_get_audio_buffer_budget,
+                           kBigInt)},
+      {"cobalt_media", "get_buffer_garbage_collection_duration_threshold",
+       &slow::cobalt_media_get_buffer_garbage_collection_duration_threshold,
+       v8::CFunction::Make(
+           &fast::cobalt_media_get_buffer_garbage_collection_duration_threshold,
+           kBigInt)},
+      {"cobalt_media", "get_initial_buffer_capacity",
+       &slow::cobalt_media_get_initial_buffer_capacity,
+       v8::CFunction::Make(&fast::cobalt_media_get_initial_buffer_capacity,
+                           kBigInt)},
+      {"cobalt_media", "is_buffer_pool_allocate_on_demand",
+       &slow::cobalt_media_is_buffer_pool_allocate_on_demand,
+       v8::CFunction::Make(
+           &fast::cobalt_media_is_buffer_pool_allocate_on_demand, kBigInt)},
+      {"cobalt_media", "get_video_buffer_budget",
+       &slow::cobalt_media_get_video_buffer_budget,
+       v8::CFunction::Make(&fast::cobalt_media_get_video_buffer_budget,
+                           kBigInt)},
       {"cobalt_system", "monotonic_time", &slow::cobalt_system_monotonic_time,
        v8::CFunction::Make(&fast::cobalt_system_monotonic_time, kBigInt)},
       {"cobalt_system", "wall_time", &slow::cobalt_system_wall_time,

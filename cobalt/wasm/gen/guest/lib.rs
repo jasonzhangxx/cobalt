@@ -39,6 +39,9 @@ mod wire;
 
 // Generated, three files for each interface. App code sees `<interface>.rs`
 // only: `<interface>_raw.rs` and `<interface>_glue.rs` are private.
+pub mod media;
+mod media_glue;
+mod media_raw;
 pub mod runtime;
 mod runtime_glue;
 mod runtime_raw;
