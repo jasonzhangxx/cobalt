@@ -2,21 +2,33 @@
 
 Cobalt runs an app that is compiled to WebAssembly. Cobalt is the *host*, written in C++. The app is the *guest*, written in Rust. The Cobalt Wasm IDL is the language in which the functions and the data types that cross between the two are declared, once. Generators read the IDL files and write the code of both sides, so that host code and app code call each other with ordinary C++ and Rust types.
 
-**An IDL file** looks like C declarations:
+**An IDL file** looks like C declarations. From `cobalt/wasm/idl/system.widl`, which 10.1 shows whole:
 
 ```c
-interface player {
+interface system {
 
-typedef uint32_t Handle;
-struct Info { int64_t position; double volume; uint32_t flags; };
-typedef void ErrorCallback(uint32_t code, string message);
+// A point in time, in microseconds.
+typedef int64_t Timestamp;
 
-MODULE_IMPORT Handle create(string surface_token, ErrorCallback on_error);
-MODULE_IMPORT bool get_info(Handle player, Info* info);
-MODULE_EXPORT void on_suspend(bool will_resume);
+// What a timer runs. It has no parameters and no result: whatever it needs
+// is in the guest's closure.
+typedef void TimerCallback();
+
+// Gives the time on a clock that never goes back and does not jump when the
+// clock of the device is set. Its zero is not defined: use it to measure how
+// long something takes.
+MODULE_IMPORT void monotonic_time(Timestamp* time);
+
+// ...
+MODULE_IMPORT Handle set_timer(uint32_t delay_ms, bool repeat,
+                               TimerCallback callback);
+
+// ...
 
 }
 ```
+
+`Handle` is a type of the interface `runtime` (4.7), which every interface can use.
 
 **What crosses**
 
@@ -53,7 +65,7 @@ Host code and app code depend on the two bindings only. Only the engine binding 
 |---|---|
 | this document | the IDL, the wire ABI, the C++ host binding, and the Rust guest binding |
 | the engine binding document | how the host binding is connected to an engine; the binding for V8; how a guest is instantiated in Cobalt |
-| the IDL generator document | the tool that reads IDL files |
+| the generators document | the two generators: the IDL generator, which reads IDL files, and the engine generator for V8, which reads the binding description |
 
 # Part I. Overview
 
@@ -96,7 +108,7 @@ Two existing interface languages were looked at. This document borrows from the 
 | export | a function the guest implements and the host calls by name |
 | callback | a guest closure that the guest passes to an import and the host calls later |
 | IDL generator | the tool that reads IDL files and writes the host binding, the guest binding and the binding description (R16.2) |
-| engine generator | a tool that reads the binding description and writes the code that connects the host binding to one engine. It reads no IDL file. The engine binding document defines it. |
+| engine generator | a tool that reads the binding description and writes the code that connects the host binding to one engine. It reads no IDL file. The engine binding document defines what it writes, and the generators document describes the one for V8. |
 | binding | the generated code of one side, with its support code: the *host binding* (Part IV) and the *guest binding* (Part V) |
 | host code | the hand-written C++ code of Cobalt that implements imports, and calls exports and callbacks |
 | app code | the hand-written Rust code of the guest |
@@ -156,7 +168,7 @@ The IDL describes the functions and data types that cross between host and guest
 ## 4. Files and interfaces
 
 ### 4.1 IDL files
-- **R4.1** An IDL file MUST have the extension `.widl`. It MUST be UTF-8 text, and outside comments it MUST contain only ASCII characters.
+- **R4.1** An IDL file MUST have the extension `.widl`. It MUST be UTF-8 text, and outside comments it MUST contain only ASCII characters. It MUST NOT contain a control character (U+0000 to U+001F, and U+007F), in a comment or outside, other than a tab and the end of a line: a line feed, or a carriage return and a line feed.
 - **R4.2** IDL files are input to the IDL generator only. They MUST NOT be included in, or compiled as, C or C++ source.
 
 ### 4.2 What a file contains
@@ -178,22 +190,19 @@ The IDL describes the functions and data types that cross between host and guest
 - **R4.7** The only preprocessor line is `#include` (4.4). A file MUST NOT contain `#define`, `#if`, `#ifdef`, `#ifndef`, `#pragma`, include guards or `extern "C"`.
 
 ### 4.3 Interfaces
-An *interface* is a named group of declarations. Its functions and types belong together, as those of a player do.
+An *interface* is a named group of declarations. Its functions and types belong together, as the clocks and the timers of `system` do. From `cobalt/wasm/idl/system.widl` (10.1):
 ```c
-interface player {
+interface system {
 
-typedef uint32_t Handle;
+// A point in time, in microseconds.
+typedef int64_t Timestamp;
 
-struct Info {
-  int64_t position;
-  double volume;
-};
+// ...
 
-MODULE_IMPORT Handle create(string surface_token);
-MODULE_IMPORT bool get_info(Handle player, Info* info);
-MODULE_IMPORT void destroy(Handle player);
-
-MODULE_EXPORT void on_suspend(bool will_resume);
+// Cancels a timer: its callback will not run again. The callback of a timer
+// can cancel that timer. It does nothing if the timer has run, for a timer
+// that runs once, or is cancelled already.
+MODULE_IMPORT void cancel_timer(Handle timer);
 
 }
 ```
@@ -201,17 +210,17 @@ MODULE_EXPORT void on_suspend(bool will_resume);
 - **R4.9** An interface MAY have no declarations. The IDL generator then generates nothing for it.
 - **R4.10** The interface name MUST be a lower-case name (R5.1).
 - **R4.11** An interface has exactly one block. Two interface blocks MUST NOT have the same name, whether they are in one file or in different files given to the IDL generator.
-- **R4.12** A file MAY contain more than one interface. A file SHOULD contain one interface and have that interface's name as its base name: `player.widl` holds `interface player`. The generated files are named after the interface, not after the IDL file (the IDL generator document).
+- **R4.12** A file MAY contain more than one interface. A file SHOULD contain one interface and have that interface's name as its base name: `system.widl` holds `interface system`. For a file that does not, the IDL generator gives a warning (G5.5 of the generators document). The generated files are named after the interface, not after the IDL file (the generators document).
 - **R4.13** A name MUST be declared before it is used: earlier in the same interface, in an earlier interface of the same file, or in an included file.
 - **R4.14** Each declaration belongs to the interface whose block contains it. Including a file does not move its declarations into another interface.
 
 **What an interface becomes** *(informative)*
 
-| In | An interface becomes | For `player` |
+| In | An interface becomes | Example |
 |---|---|---|
-| the guest module | an import namespace, `cobalt_<interface>`, and the start of every export name | imports in the namespace `cobalt_player`; exports named `cobalt_player_…` |
-| the generated C++ and Rust code | the start of every generated name | `cobalt_player_create`, `CobaltPlayerInfo`, `COBALT_PLAYER_KEY_ID_SIZE` |
-| the IDL generator's output | a set of generated files, named after the interface | files named `player…` |
+| the guest module | an import namespace, `cobalt_<interface>`, and the start of every export name | the imports of `system` are in the namespace `cobalt_system`; the exports of `runtime` are named `cobalt_runtime_…` |
+| the generated C++ and Rust code | the start of every generated name | `cobalt_system_set_timer`, `CobaltSystemTimerCallback`, `COBALT_DRM_KEY_ID_MAX_SIZE` |
+| the IDL generator's output | a set of generated files, named after the interface | for `system`, files named `system…`, such as `system_host.h` and `system.rs` |
 
 Chapter 5 defines how a name of one interface is used in another, and how the generated names are built.
 
@@ -224,7 +233,7 @@ Chapter 5 defines how a name of one interface is used in another, and how the ge
 - **R4.17** A file MUST NOT include itself, directly or indirectly.
 - **R4.18** A file reached through more than one include is read once.
 
-How the IDL generator resolves the path is defined in the IDL generator document.
+How the IDL generator resolves the path is defined in the generators document.
 
 ### 4.5 Comments
 - **R4.19** A comment starts with `//` and runs to the end of the line. Block comments (`/* */`) MUST NOT be used.
@@ -245,30 +254,34 @@ These names are part of the language. A file uses them without including anythin
 | declaration words | `interface`, `typedef`, `struct`, `enum`, `const`, `#include` |
 
 ### 4.7 The `runtime` interface
-`runtime` holds what every interface shares, and the functions that carry callback arguments between host and guest.
+`runtime` holds what every interface shares, and the functions that carry callback arguments between host and guest. The `runtime` of the source tree is `cobalt/wasm/idl/runtime.widl`. This is the whole file, without its licence header:
 ```c
-// runtime.widl
+// What every interface shares, and the functions that carry callback
+// arguments between host and guest.
 interface runtime {
 
-const uint32_t ABI_VERSION_MAJOR = 1;
-const uint32_t ABI_VERSION_MINOR = 0;
+const uint32_t ABI_VERSION_MAJOR = 0;
+const uint32_t ABI_VERSION_MINOR = 1;
 
 // The most parameters that a callback passes as Wasm values.
 const uint32_t MAX_CALLBACK_PARAMS = 5;
 
-// Byte data.
-typedef ARRAY(uint8_t) Bytes;
+// Names something that the host keeps for the instance, such as a timer. The
+// host gives a handle, and the guest passes it back. It is never 0.
+typedef uint32_t Handle;
 
-struct Size {
-  uint32_t width;
-  uint32_t height;
-};
+// Not the handle of anything.
+const Handle INVALID_HANDLE = 0;
 
 // Copies the payload of the call in progress into the guest's memory.
 MODULE_IMPORT bool take(uint32_t dst, uint32_t size);
 
 // One run function for each callback signature in use.
+MODULE_EXPORT void run_v(uint32_t id);
 MODULE_EXPORT void run_vi(uint32_t id, uint32_t a0);
+MODULE_EXPORT void run_viii(uint32_t id, uint32_t a0, uint32_t a1, uint32_t a2);
+MODULE_EXPORT void run_viiii(uint32_t id, uint32_t a0, uint32_t a1, uint32_t a2,
+                             uint32_t a3);
 
 }
 ```
@@ -290,14 +303,14 @@ MODULE_EXPORT void run_vi(uint32_t id, uint32_t a0);
   The names of the parameters after `id` are free. A callback type whose signature has no run function is an error. A run function that no callback type uses is allowed.
 - **R4.26** `runtime` MUST NOT declare any other import or export. It MAY declare constants, enums, structs, typedefs and callback types, as any interface does.
 
-*Informative.* The file above is an example. It declares `Bytes` and `Size` for the examples of this document, and one run function. The `runtime.widl` of the source tree, `cobalt/wasm/idl/runtime.widl`, declares only the types and the run functions that its interfaces use. One of its types is the typedef `Handle`, a `uint32_t`: the handle of a resource (16.11).
+*Informative.* The file above declares the ABI version 0.1. Besides what the rules of this section ask for, it declares the typedef `Handle`, a `uint32_t` that names something that the host keeps for the instance: the handle of a resource (16.10). Its constant `INVALID_HANDLE`, which is 0, is the handle of nothing. The file declares the run functions that the callback types of the source tree use, and no others: `run_v` for a callback type with no parameters, such as `TimerCallback` of `system` (10.1); `run_vi` for a callback type whose arguments are in the payload (R13.9), such as `ErrorCallback` of `player`; and `run_viii` and `run_viiii` for `StatusCallback` and `DecoderStatusCallback` of `player`, which pass three and four numbers. The example interface `app` has a callback type with a result, which needs one more run function, `run_i`: 10.2 says how its examples are made.
 
 *Informative.* App code never calls `take` and never implements a run function. The generated guest binding does both, and the generated host code calls the run functions. Section 13.2 defines how a callback is run.
 
 ### 4.8 How names appear in the guest module (informative)
 A guest is one WebAssembly module, built against all the IDL files. In that module:
-- **An import has a two-part name.** WebAssembly requires this of every import: a first name, which its specification calls the "module name", and a second name within it. The first name is only a label. It does not refer to another Wasm module, and the IDL needs it for nothing else. This specification calls it the *import namespace*, and uses it to group the imports of one interface: the namespace is `cobalt_<interface>`, and the second name is the function's name. So `create` in the interface `player` is the import `create` in the namespace `cobalt_player`.
-- **An export has a single name,** made of the same two parts: `cobalt_<interface>_<name>`. So `on_suspend` in the interface `player` is the export `cobalt_player_on_suspend`.
+- **An import has a two-part name.** WebAssembly requires this of every import: a first name, which its specification calls the "module name", and a second name within it. The first name is only a label. It does not refer to another Wasm module, and the IDL needs it for nothing else. This specification calls it the *import namespace*, and uses it to group the imports of one interface: the namespace is `cobalt_<interface>`, and the second name is the function's name. So `set_timer` in the interface `system` is the import `set_timer` in the namespace `cobalt_system`.
+- **An export has a single name,** made of the same two parts: `cobalt_<interface>_<name>`. So `run_v` in the interface `runtime` is the export `cobalt_runtime_run_v`, and `on_suspend` in the example interface `app` (10.2) is the export `cobalt_app_on_suspend`.
 
 Part III defines this.
 
@@ -305,18 +318,18 @@ Part III defines this.
 
 ### 5.1 Name forms
 - **R5.1** A *lower-case name* is one or more words joined by single underscores. Each word consists of lower-case ASCII letters and digits, and the first word starts with a letter. So a name never starts or ends with an underscore, and never has two in a row. Examples: `message`, `key_id`, `h264_4k`.
-- **R5.2** An *upper-case name* follows the same rule with upper-case letters. Example: `KEY_ID_SIZE`. A *CamelCase name* is one or more words with nothing between them. Each word is one upper-case ASCII letter followed by one or more lower-case letters and digits. Examples: `Info`, `VideoCodec`, `H264Config`. So a CamelCase name has no underscore and no two upper-case letters in a row, and an abbreviation is written as a word: `HttpServer`, not `HTTPServer`, and `Size2d`, not `Size2D`.
+- **R5.2** An *upper-case name* follows the same rule with upper-case letters. Example: `KEY_ID_MAX_SIZE`. A *CamelCase name* is one or more words with nothing between them. Each word is one upper-case ASCII letter followed by one or more lower-case letters and digits. Examples: `Info`, `VideoCodec`, `H264Config`. So a CamelCase name has no underscore and no two upper-case letters in a row, and an abbreviation is written as a word: `HttpServer`, not `HTTPServer`, and `Size2d`, not `Size2D`.
 
 ### 5.2 Required forms
 - **R5.3** Each name MUST have the form below. A name needs no prefix or suffix, and does not repeat the name of its interface. So a type never has the form of an interface, a function, a field or a parameter. A name of upper-case letters and digits, such as `H264`, is both a CamelCase name and an upper-case name: it has the form, and the words, of the thing that it is declared as.
 
-| Declared thing | Form | Example |
+| Declared thing | Form | Example, from `player.widl` |
 |---|---|---|
 | interface | lower-case name | `player` |
 | struct, enum, typedef, callback type | CamelCase name | `Info`, `State`, `ErrorCallback` |
 | import, export | lower-case name | `create` |
-| field, parameter | lower-case name | `position` |
-| constant, enumerator | upper-case name | `KEY_ID_SIZE`, `PRESENTING` |
+| field, parameter | lower-case name | `volume` |
+| constant, enumerator | upper-case name | `NO_DURATION`, `PRESENTING` |
 
 ### 5.3 Uniqueness
 - **R5.4** The names declared in one interface (structs, enums, typedefs, callback types, constants, imports and exports) MUST all be different.
@@ -327,16 +340,17 @@ Part III defines this.
 
 ### 5.4 Using a name
 - **R5.9** A name written on its own refers to a declaration of the current interface. If the current interface has none, it refers to a declaration of `runtime`.
-- **R5.10** A name of any other interface is written with that interface's name and `::`, as in `player::Handle` and `player::KEY_ID_SIZE`. The interface MUST be declared earlier in the same file or in an included file (R4.13).
+- **R5.10** A name of any other interface is written with that interface's name and `::`, as in `media::AudioStreamInfo` and `drm::KEY_ID_MAX_SIZE`. The interface MUST be declared earlier in the same file or in an included file (R4.13).
 - **R5.11** The qualified form MUST NOT be used for a name of the current interface or of `runtime`. Each name has one way to be written.
 - **R5.12** An enumerator is written with its enum's name and `::`, as in `State::PRESENTING`, or `player::State::PRESENTING` from another interface. Inside its own enum, an earlier enumerator is written on its own.
 
-| Written in the interface `tv` | Refers to |
+| Written in the interface `player` | Refers to |
 |---|---|
-| `Channel` | `Channel`, declared in `tv` |
-| `Size` | `Size`, declared in `runtime` |
-| `player::Handle` | `Handle`, declared in `player` |
-| `player::State::PRESENTING` | the enumerator `PRESENTING` of the enum `State` in `player` |
+| `Info` | `Info`, declared in `player` |
+| `Handle` | `Handle`, declared in `runtime` |
+| `media::AudioStreamInfo` | `AudioStreamInfo`, declared in `media` |
+| `State::PRESENTING` | the enumerator `PRESENTING` of the enum `State` in `player` |
+| `media::VideoCodec::H264` | the enumerator `H264` of the enum `VideoCodec` in `media` |
 
 ### 5.5 Generated names
 - **R5.13** In the generated C++ and Rust code, the name of a declaration is built from the name of its interface and its declared name, as this table says. The names of `runtime` are built in the same way.
@@ -345,16 +359,16 @@ Part III defines this.
 |---|---|---|
 | struct, enum, typedef, callback type | `Cobalt<Interface><Name>` | `Info` becomes `CobaltPlayerInfo`; `ErrorCallback` becomes `CobaltPlayerErrorCallback` |
 | import, export | `cobalt_<interface>_<name>` | `create` becomes `cobalt_player_create` |
-| constant | `COBALT_<INTERFACE>_<NAME>` | `KEY_ID_SIZE` becomes `COBALT_PLAYER_KEY_ID_SIZE` |
-| enumerator, in C++ | `COBALT_<INTERFACE>_<ENUM>_<NAME>` | `PRESENTING` of the enum `State` becomes `COBALT_PLAYER_STATE_PRESENTING`; `H264` of an enum `VideoCodec` becomes `COBALT_PLAYER_VIDEO_CODEC_H264` |
+| constant | `COBALT_<INTERFACE>_<NAME>` | `NO_DURATION` becomes `COBALT_PLAYER_NO_DURATION` |
+| enumerator, in C++ | `COBALT_<INTERFACE>_<ENUM>_<NAME>` | `PRESENTING` of the enum `State` becomes `COBALT_PLAYER_STATE_PRESENTING`; `NEEDS_DATA` of the enum `DecoderState` becomes `COBALT_PLAYER_DECODER_STATE_NEEDS_DATA` |
 | enumerator, in Rust | `<Name>`, under the enum's type | `PRESENTING` of the enum `State` becomes `CobaltPlayerState::Presenting` |
-| field, parameter | the name as written | `position` |
+| field, parameter | the name as written | `volume` |
 
-  A generated name is built from the words of the names (R5.1, R5.2). The way a name is written in a pattern shows the form in which its words are written: `<interface>` in lower case, joined by underscores; `<INTERFACE>` in upper case, joined by underscores; and `<Interface>` in CamelCase, each word with a capital first letter and its other letters in lower case, with nothing between the words. So `key_id`, `KEY_ID` and `KeyId` have the same two words, and the enum `VideoCodec` is `VIDEO_CODEC` in the name of a C++ enumerator. The `<Name>` of a type is its name as it is written. The generated name of an export is also its Wasm export name (R13.1).
+  A generated name is built from the words of the names (R5.1, R5.2). The way a name is written in a pattern shows the form in which its words are written: `<interface>` in lower case, joined by underscores; `<INTERFACE>` in upper case, joined by underscores; and `<Interface>` in CamelCase, each word with a capital first letter and its other letters in lower case, with nothing between the words. So `key_id`, `KEY_ID` and `KeyId` have the same two words, and the enum `DecoderState` is `DECODER_STATE` in the name of a C++ enumerator. The `<Name>` of a type is its name as it is written. The generated name of an export is also its Wasm export name (R13.1).
 - **R5.14** Two declarations MUST NOT have the same generated name, and two enumerators of one enum MUST NOT have the same Rust name. For example:
   - `x` in the interface `a_b` and `b_x` in the interface `a` would both be `cobalt_a_b_x`;
-  - the enumerator `NONE` of the enum `State` and a constant `STATE_NONE` in the same interface would both be `COBALT_PLAYER_STATE_NONE`;
-  - the type `Info` in the interface `media_player` and the type `PlayerInfo` in the interface `media` would both be `CobaltMediaPlayerInfo`.
+  - the enumerator `PRESENTING` of the enum `State` in `player` and a constant `STATE_PRESENTING` in the same interface would both be `COBALT_PLAYER_STATE_PRESENTING`;
+  - the type `Info` in an interface `tv_guide` and the type `GuideInfo` in an interface `tv` would both be `CobaltTvGuideInfo`.
 
   A struct, enum, typedef or callback type MUST NOT be named `Exports`: its generated name would be that of the Rust trait for the exports of its interface (R17.22). An enumerator MUST NOT be named `SELF`: its Rust name would be `Self`, which Rust does not accept as the name of a variant.
 
@@ -420,11 +434,21 @@ Part III defines this.
 *Informative.* This is how C++ and Rust themselves store and pass a `bool`, so a generated struct uses the language's own `bool` type. Both languages only ever write 0 or 1 into a `bool`, so another value can come only from a bug in unsafe code.
 
 ### 6.4 Enums
+From `cobalt/wasm/idl/player.widl`:
 ```c
+// The state of the playback.
 enum State {
+  // The player has just been made. It expects a call of seek(), to start
+  // prerolling.
   INITIALIZED = 0,
+  // ...
   PREROLLING = 1,
+  // ...
   PRESENTING = 2,
+  // ...
+  END_OF_STREAM = 3,
+  // The player is destroyed, and no more callbacks follow.
+  DESTROYED = 4,
 };
 ```
 - **R6.5** An enum declaration consists of `enum`, the enum's name, its enumerators in braces, and `;`. The name is written once. It is then used as a type on its own: the IDL does not write `enum` before it.
@@ -434,27 +458,34 @@ enum State {
 - **R6.9** An enum value is a 32-bit unsigned value. Both sides use the declared values as written.
 - **R6.10** A sender MUST send only a declared value in a value of enum type. The host does not check received enum values. The guest binding stops the guest (a panic) if it receives an undeclared value as a result or as a scalar argument. It does not check a value inside a struct, an array or a `*` value (R17.35).
 
-**Flags.** A value of an enum type is always exactly one of the enum's enumerators. Enum values have no `|` operator: combining two enumerators gives a number that isn't an enumerator, so the result can't be a value of the enum type. An enum can still name the bits of a set of flags, with one enumerator per bit. The combined value is then passed as a `uint32_t`:
+**Flags.** A value of an enum type is always exactly one of the enum's enumerators. Enum values have no `|` operator: combining two enumerators gives a number that isn't an enumerator, so the result can't be a value of the enum type. An enum can still name the bits of a set of flags, with one enumerator per bit. The combined value is then passed as a `uint32_t`. No interface of the source tree has such an enum. With names that no interface has, it looks like this:
 ```c
-enum InfoFlag {
-  PAUSED = 1 << 0,
-  MUTED = 1 << 1,
+enum TrackFlag {
+  ENABLED = 1 << 0,
+  SELECTED = 1 << 1,
 };
 
-uint32_t flags;   // InfoFlag bits: PAUSED and MUTED together are 3
+uint32_t track_flags;   // TrackFlag bits: ENABLED and SELECTED together are 3
 ```
 - **R6.11** A value that holds a combination of enumerators MUST be declared `uint32_t`, not with the enum type. Its comment SHOULD name the enum whose bits it holds.
 
 ### 6.5 Constants
+From `drm.widl`, `runtime.widl` and `player.widl`, in `cobalt/wasm/idl/`:
 ```c
-const uint32_t KEY_ID_SIZE = 16;
-const uint32_t MAX_SAMPLES = 1 << 6;
-const double DEFAULT_VOLUME = 1.0;
-const double QUIET_VOLUME = DEFAULT_VOLUME * 0.25;
-const string KEY_SYSTEM = "com.widevine.alpha";
+const int32_t TICKET_INVALID = -2147483648;
+const uint32_t KEY_ID_MAX_SIZE = 16;
+const Handle INVALID_HANDLE = 0;
+const int64_t NO_DURATION = -1;
+```
+No interface of the source tree has a float constant, a string constant, or an operator other than the unary `-` in a constant. With names that no interface has, they look like this:
+```c
+const uint32_t MAX_TRACKS = 1 << 6;
+const double FULL_GAIN = 1.0;
+const double LOW_GAIN = FULL_GAIN * 0.25;
+const string DEFAULT_LANGUAGE = "en-US";
 ```
 - **R6.12** A constant declaration consists of `const`, a type, an upper-case name, `=`, a constant expression and `;`. A constant MUST NOT be declared twice.
-- **R6.13** The type MUST be an integer type, a float type or `string`. An integer type or a float type MAY be written as the name of a typedef (6.10) that names it, directly or through other typedefs: `typedef uint32_t Handle;` and then `const Handle NO_HANDLE = 0;`. The constant then has the type that the typedef names. The type decides what the constant expression is:
+- **R6.13** The type MUST be an integer type, a float type or `string`. An integer type or a float type MAY be written as the name of a typedef (6.10) that names it, directly or through other typedefs: `runtime` declares `typedef uint32_t Handle;` and then `const Handle INVALID_HANDLE = 0;`. The constant then has the type that the typedef names. The type decides what the constant expression is:
 
 | Type | Constant expression | May contain |
 |---|---|---|
@@ -466,9 +497,9 @@ const string KEY_SYSTEM = "com.widevine.alpha";
 - **R6.14** An integer literal is written in decimal, with no suffix. A literal other than `0` MUST NOT start with `0`. There are no hexadecimal literals.
 - **R6.15** The value of an integer constant expression is computed exactly, as a mathematical integer. A shift count MUST be from 0 to 63. `|` takes a negative operand in its two's-complement form, with as many bits as the operands need: `-1 | 1` is −1.
 - **R6.16** The value of an integer constant MUST fit its declared type.
-- **R6.17** A number is written in decimal, with an optional fraction, and no exponent or suffix: `1`, `0.25`. A float constant expression is computed in 64-bit IEEE 754 arithmetic, in the order written. An integer constant used in it is converted first. The result is rounded to the nearest value of the declared type, and that value MUST be finite.
+- **R6.17** A number is written in decimal, with an optional fraction, and no exponent or suffix: `1`, `0.25`. The digits before the fraction follow R6.14: unless they are the one digit `0`, they MUST NOT start with `0`. So `00.25` is not a number, and the IDL generator's message for it cites R6.14. A float constant expression is computed in 64-bit IEEE 754 arithmetic, in the order written. An integer constant used in it is converted first. The result is rounded to the nearest value of the declared type, and that value MUST be finite.
 - **R6.18** A string literal is in double quotes and contains printable ASCII characters. It has no escape sequences, so it can't contain `"` or `\`.
-- **R6.19** A constant has no presence on the wire. The IDL generator computes its value, and each side gets it as a named constant of its declared type. For a type that is written as a typedef, that is the integer type or the float type that the typedef names: the generated constant is declared with that type, not with the alias. Inside IDL files, an integer constant MAY be used in other integer and float constants, in enumerator values and as the size of a fixed-size array. A float constant MAY be used in other float constants.
+- **R6.19** A constant has no presence on the wire. The IDL generator computes its value, and each side gets it as a named constant of its declared type. For a type that is written as a typedef, that is the integer type or the float type that the typedef names: the generated constant is declared with that type, not with the alias. So `INVALID_HANDLE` of `runtime` (4.7) is generated as a constant of the type `uint32_t`. Inside IDL files, an integer constant MAY be used in other integer and float constants, in enumerator values and as the size of a fixed-size array. A float constant MAY be used in other float constants.
 
 ### 6.6 Arrays
 | Kind | Syntax | Meaning |
@@ -476,12 +507,13 @@ const string KEY_SYSTEM = "com.widevine.alpha";
 | variable-length array | `ARRAY(T)` | any number of elements of type `T`; the count travels with the value |
 | fixed-size array | `ARRAY(T, N)` | exactly `N` elements of type `T` |
 
+Two fields of `SampleInfo` in `drm.widl`, and one of `ColorMetadata` in `media.widl`:
 ```c
-ARRAY(uint8_t) data               // byte data
-ARRAY(Subsample) subsamples       // any number of structs
-ARRAY(uint8_t, 16) key_id         // exactly 16 bytes
-ARRAY(float, 12) matrix           // exactly 12 floats
+ARRAY(uint8_t) initialization_vector;
+ARRAY(SubSampleMapping) subsample_mapping;
+ARRAY(float, 12) custom_primary_matrix;
 ```
+The first is byte data, the second is any number of structs, and the third is exactly 12 floats.
 - **R6.20** An array type is written as `ARRAY(T)` or `ARRAY(T, N)`, directly where it is used or in a typedef (6.10).
 - **R6.21** The element type `T` MUST be one that this table allows for the kind of array:
 
@@ -528,11 +560,20 @@ ARRAY(float, 12) matrix           // exactly 12 floats
 - **R6.28** Data whose bytes must arrive unchanged, such as ids, tokens and media data, MUST be declared `ARRAY(uint8_t)`, not `string`.
 
 ### 6.8 Structs
+From `cobalt/wasm/idl/media.widl`:
 ```c
-struct Info {
-  int64_t position;    // microseconds
-  double volume;
-  uint32_t flags;      // InfoFlag bits
+// The audio configuration of one audio output.
+struct AudioConfiguration {
+  // UNKNOWN if the device can't tell.
+  AudioConnector connector;
+  // The latency of audio over this output that is to be expected, in
+  // microseconds. 0 if the device can't tell.
+  int64_t latency;
+  // The audio coding that this connection uses.
+  AudioCodingType coding_type;
+  // How many audio channels this output supports now. 0 if the device can't
+  // tell: the caller can then assume stereo.
+  int32_t number_of_channels;
 };
 ```
 - **R6.29** A struct declaration consists of `struct`, the struct's name, its fields in braces, and `;`. The name is written once. It is then used as a type on its own: the IDL does not write `struct` before it.
@@ -541,22 +582,19 @@ struct Info {
 - **R6.32** A struct's body contains only fields of the form `<type> <name>;`. To use a struct or an enum as a field's type, declare it first, on its own, and then name it. The field's bytes are stored inside the containing struct.
 - **R6.33** A struct MUST NOT refer to itself: its name MUST NOT be used inside its own body, not even as the element type of an array. Structs can't refer to each other in a cycle either, because a name must be declared before it is used (R4.13).
 - **R6.34** Fields are stored in the order written. Each field starts at the first offset, at or after the end of the field before it, that is a multiple of the field's alignment (6.12). The struct's size is then rounded up to a multiple of the struct's alignment. The bytes that this skips are *padding*.
-  ```c
-  struct Example {
-    uint32_t count;      // offset 0
-                         // offsets 4 to 7: padding
-    int64_t position;    // offset 8
-  };                     // size 16
-  ```
+
+  *Example.* In `AudioConfiguration` above, `connector` is an enum, with 4 bytes at offset 0. `latency` has the alignment 8, so it is at offset 8, and the offsets 4 to 7 are padding. `coding_type` is at offset 16 and `number_of_channels` at offset 20. The size is 24, a multiple of 8, with no padding at the end. The generated `cobalt/wasm/gen/host/media_host.h` states these numbers in its `static_assert`s.
 - **R6.35** Padding is automatic. An author never declares it: the IDL generator works out the layout, and the C++ and Rust structs that it generates have exactly this layout, padding included. Padding bytes carry no information: their values are unspecified, and a receiver MUST ignore them.
 
 ### 6.9 The `*` form
 A `*` after the type of an import parameter lets the host change the data that the guest passes in that parameter.
+From `system.widl`, `player.widl` and `drm.widl`, in `cobalt/wasm/idl/`:
 ```c
-MODULE_IMPORT bool get_info(Handle player, Info* info);
-MODULE_IMPORT uint32_t get_name(Handle player, ARRAY(uint8_t)* name);
-MODULE_IMPORT uint32_t read(Handle player, ARRAY(uint8_t)* buffer);
+MODULE_IMPORT void monotonic_time(Timestamp* time);
+MODULE_IMPORT void get_info(Handle player, Info* info);
+MODULE_IMPORT int32_t get_metrics(Handle drm_system, ARRAY(uint8_t)* metrics);
 ```
+`time` and `info` are values that the host sets, and `metrics` is a buffer that the host fills.
 - **R6.36** `*` MUST be written only after the type of an import parameter. A field, an array element, a result, a typedef declaration, and a parameter of an export or of a callback type MUST NOT have a `*`.
 - **R6.37** The type before the `*` MUST be one that this table allows. The table also says what the parameter is:
 
@@ -582,30 +620,34 @@ MODULE_IMPORT uint32_t read(Handle player, ARRAY(uint8_t)* buffer);
 - **R6.39** *Buffers.* The guest passes a buffer in its memory: a number of elements, which the guest decides.
   - The host MAY read the buffer's elements, and MAY change them in place.
   - The host can't change the buffer's size, and MUST NOT read or write outside it.
-  - How many elements the host wrote, and what happens when the buffer is too small, are up to the function. Usually its result gives a count: the number written, or the number that was needed.
+  - How many elements the host wrote, and what happens when the buffer is too small, are up to the function. Usually its result gives a count: the number written, or the number that was needed. For example, the result of `get_metrics` above is the size of the metrics in bytes. If the buffer is smaller than that, the host writes nothing, and the app calls again with a buffer of that size.
 
   *Informative.* `string` does not take `*`. A `string` has to be valid UTF-8 over its whole length (6.7), and a buffer that the host has only partly filled can't promise that: the bytes after the new text are left over from before, and the new text can end in the middle of an old character. So text that the host writes is passed as bytes, in an `ARRAY(uint8_t)*` buffer, and the guest turns the bytes that were written into text.
 - **R6.40** The guest MUST NOT pass a `*` argument whose memory overlaps another argument of the same call.
 
 ### 6.10 Typedefs
+From `runtime.widl`, `system.widl` and `drm.widl`, in `cobalt/wasm/idl/`:
 ```c
 typedef uint32_t Handle;
-typedef int64_t Time;                  // microseconds
-typedef ARRAY(uint8_t, 16) KeyId;
+typedef int64_t Timestamp;
+typedef ARRAY(uint8_t) KeyId;
 ```
 - **R6.41** A typedef gives a name to an integer type, a float type, `bool`, an array type, or another typedef. It MUST NOT name `string`, a struct, an enum, a callback type, `uint8_t` or `void`.
 - **R6.42** A typedef is an alias. It has the representation of the type it names, and can be used wherever that type can, including with `*` (6.9) and as the type of a constant (R6.13).
-- **R6.43** An array type does not need a typedef: it MAY be written directly where it is used, nested to any depth. For readability, the element type of an array SHOULD be written as a name. So an array that is the element of another array SHOULD be given a name with a typedef first:
+- **R6.43** An array type does not need a typedef: it MAY be written directly where it is used, nested to any depth. For readability, the element type of an array SHOULD be written as a name. So an array that is the element of another array SHOULD be given a name with a typedef first. For one that is not, the IDL generator gives a warning (G5.5 of the generators document). No interface of the source tree has an array whose elements are arrays. With names that no interface has, it looks like this:
   ```c
-  typedef ARRAY(uint8_t, 16) KeyId;
+  typedef ARRAY(uint8_t, 16) Uuid;
 
-  ARRAY(KeyId) key_ids                   // recommended
-  ARRAY(ARRAY(uint8_t, 16)) key_ids       // allowed, but harder to read
+  ARRAY(Uuid) uuids                    // recommended
+  ARRAY(ARRAY(uint8_t, 16)) uuids      // allowed, with a warning: harder to read
   ```
 
 ### 6.11 Callback types
+From `system.widl` and `player.widl`, in `cobalt/wasm/idl/`, and from the example `app.widl` (10.2):
 ```c
-typedef void ErrorCallback(uint32_t code, string message);
+typedef void TimerCallback();
+typedef void StatusCallback(Handle player, State state, int32_t ticket);
+typedef void ErrorCallback(Handle player, Error error, string message);
 typedef bool ReadyCallback();
 ```
 A callback type is declared with `typedef`, the result type, the callback type's name, and the parameters in parentheses. It describes a function that the guest provides as a closure. The guest registers the closure and passes it to an import. The host may then call it any number of times, until the guest drops it.
@@ -655,11 +697,14 @@ For byte data, `T` is `uint8_t`: `ARRAY(uint8_t)` is `base::span<const uint8_t>`
 ## 7. Declarations
 
 ### 7.1 Imports
+From `system.widl` and `media.widl`, in `cobalt/wasm/idl/`:
 ```c
-MODULE_IMPORT Handle create(string surface_token, ErrorCallback on_error);
-MODULE_IMPORT bool get_info(Handle player, Info* info);
-MODULE_IMPORT uint32_t read(Handle player, ARRAY(uint8_t)* buffer);
-MODULE_IMPORT void destroy(Handle player);
+MODULE_IMPORT void monotonic_time(Timestamp* time);
+MODULE_IMPORT Handle set_timer(uint32_t delay_ms, bool repeat,
+                               TimerCallback callback);
+MODULE_IMPORT void cancel_timer(Handle timer);
+MODULE_IMPORT bool can_change_type(string current_mime, string new_mime);
+MODULE_IMPORT int32_t get_audio_output_count();
 ```
 An import is a function that the guest module imports and the host implements. The guest calls it on the instance's thread, and the host's implementation runs before the call returns.
 - **R7.1** An import declaration MUST start with `MODULE_IMPORT`.
@@ -677,9 +722,10 @@ An import is a function that the guest module imports and the host implements. T
 - **R7.5** A parameter without `*` is read-only: the host can't change the guest's copy.
 - **R7.6** A function declaration MUST NOT use `const`, `**`, any other pointer form, a variable number of arguments, or a default value. A function name is declared once: there are no overloads.
 
-*Informative.* When a call to an import is a fault, and on a dead instance, the import returns the zero value of its result type (chapter 15).
+*Informative.* When the host binding finds a fault in a call to an import, and on a dead instance, the import returns the zero value of its result type (R15.2, R15.5).
 
 ### 7.2 Exports
+The interfaces of the source tree declare no export, other than the run functions of `runtime` (4.7). From the example `app.widl` (10.2):
 ```c
 MODULE_EXPORT void on_suspend(bool will_resume);
 MODULE_EXPORT bool on_deep_link(string url);
@@ -732,70 +778,78 @@ A callback type is declared as a type (6.11) and needs no marker. The host calls
 *Placeholder.* A later revision will define how interfaces change over time, how a guest finds out what a host supports, which exports a guest may leave out, and how the ABI version that `runtime` declares (R4.21) is used. Until then:
 - **R9.1** The host and the guest MUST be built from identical IDL files.
 
-## 10. Example file (informative)
+## 10. Example files (informative)
+
+### 10.1 `system.widl`
+`cobalt/wasm/idl/system.widl` declares the interface `system` of the source tree, which is the main example of this document. It shows a typedef, a callback type, and imports with scalars, a `*` parameter, a callback and a result. This is the whole file, without its licence header:
 ```c
-// player.widl
 #include "cobalt/wasm/idl/runtime.widl"
 
-interface player {
+interface system {
 
-const uint32_t KEY_ID_SIZE = 16;
+// A point in time, in microseconds.
+typedef int64_t Timestamp;
 
-// A player. 0 means no player.
-typedef uint32_t Handle;
+// What a timer runs. It has no parameters and no result: whatever it needs
+// is in the guest's closure.
+typedef void TimerCallback();
 
-typedef ARRAY(uint8_t, KEY_ID_SIZE) KeyId;
+// Gives the time on a clock that never goes back and does not jump when the
+// clock of the device is set. Its zero is not defined: use it to measure how
+// long something takes.
+MODULE_IMPORT void monotonic_time(Timestamp* time);
 
-enum State {
-  INITIALIZED = 0,
-  PREROLLING = 1,
-  PRESENTING = 2,
-};
+// Gives the time of the wall clock: the time since 1970-01-01 00:00:00 UTC.
+// It can jump, in either direction, when the clock of the device is set.
+MODULE_IMPORT void wall_time(Timestamp* time);
 
-enum InfoFlag {
-  PAUSED = 1 << 0,
-  MUTED = 1 << 1,
-};
+// Runs `callback` on the instance's thread when at least `delay_ms`
+// milliseconds have passed: once, or with `repeat` again and again, with at
+// least `delay_ms` between two runs, until the timer is cancelled. The guest
+// keeps the callback until it has run, for a timer that runs once, or until
+// the timer is cancelled. The result is the handle of the timer.
+MODULE_IMPORT Handle set_timer(uint32_t delay_ms, bool repeat,
+                               TimerCallback callback);
 
-// A plain struct: 8 bytes.
-struct Subsample {
-  uint32_t clear_bytes;
-  uint32_t encrypted_bytes;
-};
-
-// A plain struct: 24 bytes, of which the last 4 are padding.
-struct Info {
-  int64_t position;    // microseconds
-  double volume;
-  uint32_t flags;      // InfoFlag bits
-};
-
-// An indirect struct: 40 bytes.
-struct Sample {
-  int64_t timestamp;   // microseconds
-  Bytes data;
-  KeyId key_id;
-  ARRAY(Subsample) subsamples;
-};
-
-// Called when the player fails.
-typedef void ErrorCallback(uint32_t code, string message);
-
-// Creates a player. Returns 0 on failure.
-MODULE_IMPORT Handle create(string surface_token, ErrorCallback on_error);
-MODULE_IMPORT void destroy(Handle player);
-MODULE_IMPORT bool write_sample(Handle player, Sample sample);
-MODULE_IMPORT bool get_info(Handle player, Info* info);
-MODULE_IMPORT bool get_video_size(Handle player, Size* video_size);
-MODULE_IMPORT State get_state(Handle player);
-
-// Cobalt calls this before it suspends the app.
-MODULE_EXPORT void on_suspend(bool will_resume);
+// Cancels a timer: its callback will not run again. The callback of a timer
+// can cancel that timer. It does nothing if the timer has run, for a timer
+// that runs once, or is cancelled already.
+MODULE_IMPORT void cancel_timer(Handle timer);
 
 }
 ```
+The file includes `runtime.widl`, which is shown in 4.7. `Handle` is declared there. What `system` does not have is shown with declarations of the other interfaces of the source tree, which are `media.widl`, `drm.widl` and `player.widl` in the same directory, and with `app.widl` (10.2).
 
-The file includes `runtime.widl`, which is shown in 4.7. `Bytes` and `Size` are declared there.
+### 10.2 `app.widl`
+`app.widl` declares the interface `app`, which is an example for this document and the two others: it is not in the source tree. It shows what no interface of the source tree has: exports other than the run functions of `runtime`, a callback type with a result, and an array of strings. This is the whole file, without its licence header:
+```c
+#include "cobalt/wasm/idl/runtime.widl"
+
+// An example for the documents of the Cobalt Wasm IDL: it is not in the
+// source tree. It has exports of its own, a callback type with a result,
+// and an array of strings.
+interface app {
+
+// Says whether the app is ready to be shown.
+typedef bool ReadyCallback();
+
+// Gives the host the tags of the app.
+MODULE_IMPORT void set_tags(ARRAY(string) tags);
+
+// Asks the app whether it is ready, with `callback`.
+MODULE_IMPORT void when_ready(ReadyCallback callback);
+
+// The host is about to suspend the app. `will_resume` says whether the host
+// expects to resume it.
+MODULE_EXPORT void on_suspend(bool will_resume);
+
+// The app was opened with the link `url`. The result says whether the app
+// has taken the link.
+MODULE_EXPORT bool on_deep_link(string url);
+
+}
+```
+`ReadyCallback` has the signature `i` (R13.5), and the `runtime.widl` of the source tree has no run function `run_i` (R4.25). So the examples of `app` are generated with a `runtime.widl` that is the one of 4.7 and also declares `MODULE_EXPORT uint32_t run_i(uint32_t id);`. Wherever a document shows `run_i` or `cobalt_runtime_run_i`, it is of this `runtime`, and not of the one of the source tree.
 
 ---
 
@@ -882,15 +936,20 @@ In memory, a `string` or a variable-length array is a *pair* of two `uint32_t` w
   The table has no row for the `*` forms that R6.37 does not allow: `string`, an indirect struct, a variable-length array whose elements are not plain, and a callback type. These never reach the wire.
 - **R12.3** The result follows R11.9.
 
-*Examples, from the interface `player` (chapter 10 and 6.9).*
+*Examples, from `system.widl` (10.1) and from `media.widl`, `drm.widl` and `player.widl`, in `cobalt/wasm/idl/`.*
 
 | Declaration | Import | Wasm type |
 |---|---|---|
-| `Handle create(string surface_token, ErrorCallback on_error)` | `cobalt_player.create` | `[i32 i32 i32] -> [i32]` |
-| `void destroy(Handle player)` | `cobalt_player.destroy` | `[i32] -> []` |
-| `bool write_sample(Handle player, Sample sample)` | `cobalt_player.write_sample` | `[i32 i32] -> [i32]` |
-| `bool get_info(Handle player, Info* info)` | `cobalt_player.get_info` | `[i32 i32] -> [i32]` |
-| `uint32_t get_name(Handle player, ARRAY(uint8_t)* name)` | `cobalt_player.get_name` | `[i32 i32 i32] -> [i32]` |
+| `Handle set_timer(uint32_t delay_ms, bool repeat, TimerCallback callback)` | `cobalt_system.set_timer` | `[i32 i32 i32] -> [i32]` |
+| `void monotonic_time(Timestamp* time)` | `cobalt_system.monotonic_time` | `[i32] -> []` |
+| `bool can_change_type(string current_mime, string new_mime)` | `cobalt_media.can_change_type` | `[i32 i32 i32 i32] -> [i32]` |
+| `void close_session(Handle drm_system, ARRAY(uint8_t) session_id)` | `cobalt_drm.close_session` | `[i32 i32 i32] -> []` |
+| `int32_t get_metrics(Handle drm_system, ARRAY(uint8_t)* metrics)` | `cobalt_drm.get_metrics` | `[i32 i32 i32] -> [i32]` |
+| `OutputMode get_preferred_output_mode(CreationParam creation_param)` | `cobalt_player.get_preferred_output_mode` | `[i32] -> [i32]` |
+| `void write_audio_samples(Handle player, ARRAY(AudioSample) samples)` | `cobalt_player.write_audio_samples` | `[i32 i32 i32] -> []` |
+| `void seek(Handle player, int64_t seek_to_timestamp, int32_t ticket)` | `cobalt_player.seek` | `[i32 i64 i32] -> []` |
+| `bool set_playback_rate(Handle player, double playback_rate)` | `cobalt_player.set_playback_rate` | `[i32 f64] -> [i32]` |
+| `void get_info(Handle player, Info* info)` | `cobalt_player.get_info` | `[i32 i32] -> []` |
 
 ### 12.3 Data passed by address
 - **R12.4** Every address the guest passes MUST be valid (R11.3):
@@ -899,18 +958,41 @@ In memory, a `string` or a variable-length array is a *pair* of two `uint32_t` w
   - the address in every pair inside that data whose count is not 0, at every depth (R11.6).
 - **R12.5** The guest MUST leave the data in place and unchanged until the import returns.
 
-*Example.* A call to `cobalt_player.write_sample` passes the player's handle and the address of a `Sample`, here 0x11000. The struct is 40 bytes:
+*Example.* A call to `cobalt_player.write_audio_samples`, declared in `player.widl` as `void write_audio_samples(Handle player, ARRAY(AudioSample) samples)`, writes one encrypted sample. Its Wasm parameters are the player's handle, the address of the array, here 0x11000, and the count, 1. An `AudioSample` is 72 bytes. Its `info` is a `media::AudioSampleInfo`, which holds a `media::AudioStreamInfo`, both in place:
 
 | Offset | Size | Field | Content |
 |---|---|---|---|
-| 0 | 8 | `timestamp` | 1000000 |
-| 8 | 4 | `data`: address | 0x12000 |
-| 12 | 4 | `data`: count | 3000 |
-| 16 | 16 | `key_id` | the 16 bytes |
-| 32 | 4 | `subsamples`: address | 0x11f00 |
-| 36 | 4 | `subsamples`: count | 2 |
+| 0 | 4 | `buffer`: address | 0x12000 |
+| 4 | 4 | `buffer`: count | 371 |
+| 8 | 8 | `timestamp` | 1000000 |
+| 16 | 4 | `info.stream_info.codec` | 1, which is `AAC` |
+| 20 | 4 | `info.stream_info.mime`: address | 0x110a0 |
+| 24 | 4 | `info.stream_info.mime`: count | 29 |
+| 28 | 4 | `info.stream_info.number_of_channels` | 2 |
+| 32 | 4 | `info.stream_info.samples_per_second` | 44100 |
+| 36 | 4 | `info.stream_info.bits_per_sample` | 16 |
+| 40 | 4 | `info.stream_info.audio_specific_config`: address | 0x110c0 |
+| 44 | 4 | `info.stream_info.audio_specific_config`: count | 2 |
+| 48 | 8 | `info.discarded_duration_from_front` | 0 |
+| 56 | 8 | `info.discarded_duration_from_back` | 0 |
+| 64 | 4 | `drm_info`: address | 0x11048 |
+| 68 | 4 | `drm_info`: count | 1 |
 
-The 3000 bytes of media data are at 0x12000. The two `Subsample` structs, 16 bytes together, are at 0x11f00.
+The one element of `drm_info` is a `drm::SampleInfo`, at 0x11048. It is 36 bytes:
+
+| Offset | Size | Field | Content |
+|---|---|---|---|
+| 0 | 4 | `encryption_scheme` | 0, which is `AES_CTR` |
+| 4 | 4 | `encryption_pattern.crypt_byte_block` | 0 |
+| 8 | 4 | `encryption_pattern.skip_byte_block` | 0 |
+| 12 | 4 | `initialization_vector`: address | 0x11070 |
+| 16 | 4 | `initialization_vector`: count | 16 |
+| 20 | 4 | `key_id`: address | 0x11080 |
+| 24 | 4 | `key_id`: count | 16 |
+| 28 | 4 | `subsample_mapping`: address | 0x11090 |
+| 32 | 4 | `subsample_mapping`: count | 1 |
+
+The 371 bytes of the sample are at 0x12000. The 29 bytes of the mime, `audio/mp4; codecs="mp4a.40.2"`, are at 0x110a0, and the 2 bytes of the `audio_specific_config` at 0x110c0. The initialization vector and the key id, 16 bytes each, are at 0x11070 and 0x11080. The one `SubSampleMapping`, 8 bytes, is at 0x11090. 0x11000 is a multiple of 8, the alignment of an `AudioSample`, and 0x11048 and 0x11090 are multiples of 4, the alignment of a `SampleInfo` and of a `SubSampleMapping`. The call passes one address as a Wasm value, and the data holds seven more, down to the pairs inside the `SampleInfo`. All eight have to be valid (R12.4).
 
 ### 12.4 Modifier `*` on parameters
 A parameter with `*` is either a value or a buffer (R6.37). The two are passed differently.
@@ -922,15 +1004,15 @@ A parameter with `*` is either a value or a buffer (R6.37). The two are passed d
 - **R12.7** A `*` parameter that is a buffer (R6.37) is passed as an `ARRAY(T)` parameter is: the address of the buffer and its element count (R12.2). The address MUST be valid for that many elements, unless the count is 0 (R11.7).
 - **R12.8** During the call, the host MAY read and change the buffer's elements. When the import returns, the buffer holds what the host left.
 
-*Example.* The guest calls `cobalt_player.get_name`, declared in the interface `player` as `uint32_t get_name(Handle player, ARRAY(uint8_t)* name)`, with a 64-byte buffer. Its Wasm type is `[i32 i32 i32] -> [i32]`.
+*Example.* The guest calls `cobalt_drm.get_metrics`, declared in `drm.widl` as `int32_t get_metrics(Handle drm_system, ARRAY(uint8_t)* metrics)`, with a 256-byte buffer. Its Wasm type is `[i32 i32 i32] -> [i32]`.
 
 | Parameter | Value | Meaning |
 |---|---|---|
-| 1 | 1 | `player`: the handle |
-| 2 | 0x3000 | `name`: the address of the buffer |
-| 3 | 64 | `name`: the number of bytes in the buffer |
+| 1 | 0x10000 | `drm_system`: the handle |
+| 2 | 0x3000 | `metrics`: the address of the buffer |
+| 3 | 256 | `metrics`: the number of bytes in the buffer |
 
-The host writes the 11 bytes of `Living room` at 0x3000 and returns 11. The other 53 bytes of the buffer are not touched, and the guest uses only the first 11. That the result is the number of bytes written is this function's own convention (R6.39).
+The host writes the 180 bytes of the metrics at 0x3000 and returns 180. The other 76 bytes of the buffer are not touched, and the guest uses only the first 180. That the result is the size of the metrics, and that the host writes nothing into a buffer that is smaller than that, is this function's own convention (R6.39). To ask for the size alone, the guest passes a count of 0: the address then carries no information (R11.7).
 
 ### 12.5 What the host binding checks
 - **R12.9** Before it calls the host's function, the host binding MUST check every address that R12.4, R12.6 and R12.7 require to be valid, including the addresses in pairs at every depth. If a check fails, the call is a fault (chapter 15), and the host's function is not called.
@@ -946,13 +1028,15 @@ The host writes the 11 bytes of `Living room` at 0x3000 and returns 11. The othe
 ### 13.1 Named exports
 - **R13.1** Each export declared in an interface is one Wasm function export of the guest module. Its name is `cobalt_<interface>_<name>`: the text `cobalt_`, the name of its interface, an underscore, and the function's declared name. Two exports can't have the same name (R5.14). Its Wasm parameters follow 13.3, and its result R11.9.
 
+*Examples. `app` is the example interface of 10.2: in the source tree only `runtime` declares exports, which are its run functions (4.7).*
+
 | Interface | Declaration | Export | Wasm type |
 |---|---|---|---|
-| `player` | `void on_suspend(bool will_resume)` | `cobalt_player_on_suspend` | `[i32] -> []` |
+| `app` | `void on_suspend(bool will_resume)` | `cobalt_app_on_suspend` | `[i32] -> []` |
 | `app` | `bool on_deep_link(string url)` | `cobalt_app_on_deep_link` | `[i32] -> [i32]` (the parameter is the payload size) |
 | `runtime` | `void run_vi(uint32_t id, uint32_t a0)` | `cobalt_runtime_run_vi` | `[i32 i32] -> []` |
 
-*Informative.* Imports and exports are named differently because WebAssembly stores two strings for an import and only one for an export. An import keeps the interface and the function in separate strings (R12.1). An export has to fit both into its one string, so they are joined. The result is the same text as the function's name in the generated C++ and Rust code (R5.13): `on_suspend` in `player` is `cobalt_player_on_suspend` in the guest module, in C++ and in Rust.
+*Informative.* Imports and exports are named differently because WebAssembly stores two strings for an import and only one for an export. An import keeps the interface and the function in separate strings (R12.1). An export has to fit both into its one string, so they are joined. The result is the same text as the function's name in the generated C++ and Rust code (R5.13): `on_suspend` in the example interface `app` (10.2) is `cobalt_app_on_suspend` in the guest module, in C++ and in Rust.
 
 ### 13.2 Callbacks
 **Callback ids**
@@ -975,9 +1059,13 @@ The host writes the 11 bytes of `Living room` at 0x3000 and returns 11. The othe
 
 | Callback type | Signature | Run function | Export | Wasm type |
 |---|---|---|---|---|
-| `void ErrorCallback(uint32_t code, string message)` | `vi` | `run_vi` | `cobalt_runtime_run_vi` | `[i32 i32] -> []` |
-| `bool ReadyCallback()` | `i` | `run_i` | `cobalt_runtime_run_i` | `[i32] -> [i32]` |
-| a callback type `void (int64_t position, double volume)` | `vjd` | `run_vjd` | `cobalt_runtime_run_vjd` | `[i32 i64 f64] -> []` |
+| `void TimerCallback()`, in `system` | `v` | `run_v` | `cobalt_runtime_run_v` | `[i32] -> []` |
+| `void ErrorCallback(Handle player, Error error, string message)`, in `player` | `vi` | `run_vi` | `cobalt_runtime_run_vi` | `[i32 i32] -> []` |
+| `void StatusCallback(Handle player, State state, int32_t ticket)`, in `player` | `viii` | `run_viii` | `cobalt_runtime_run_viii` | `[i32 i32 i32 i32] -> []` |
+| `bool ReadyCallback()`, in `app` | `i` | `run_i` | `cobalt_runtime_run_i` | `[i32] -> [i32]` |
+| a callback type with the parameters `(int64_t position, double volume)` and no result | `vjd` | `run_vjd` | `cobalt_runtime_run_vjd` | `[i32 i64 f64] -> []` |
+
+*Informative.* The first three rows are callback types of the source tree, and `runtime.widl` (4.7) declares their run functions. `ErrorCallback` and the five callback types of `drm.widl` all pass their parameters in the payload, so they share `run_vi`. `ReadyCallback` is of the example interface `app`, and `run_i` is declared by the `runtime` of 10.2, not by the one of the source tree, where no callback type has a result. The last row is declared nowhere: no callback type of the source tree has a 64-bit or a floating-point parameter. A `runtime` whose interfaces had one would declare `run_vjd`.
 
 - **R13.7** To run a callback, the host calls the run function of its type's signature, with the callback's id and arguments.
 - **R13.8** If the id is not in use, or is in use for a callback of another signature, the run function MUST do nothing: it does not call `take`, and it returns the zero value (R15.4). This is not a fault.
@@ -1016,71 +1104,63 @@ The host writes the 11 bytes of `Living room` at 0x3000 and returns 11. The othe
 
   After `take` has copied the payload to `dst` (13.4), the guest finds a string's or array's data at `dst` + offset: an offset counts from the start of the payload. If the count is 0, the offset carries no information (R11.7). Otherwise the bytes or elements MUST lie inside the payload, and the offset MUST be a multiple of the element type's alignment.
 
-  *Example.* For the parameter list `(uint32_t channel, string text, double time, Subsample range)`, the header is laid out as this struct would be, though no IDL file declares it:
-  ```c
-  struct {
-    uint32_t channel;    // offset 0
-    string text;         // offset 4: offset and count
-    double time;         // offset 16
-    Subsample range;     // offset 24
-  };                     // 32 bytes
+  *Example.* `drm.widl` declares the callback type `void SessionUpdatedCallback(Handle drm_system, int32_t ticket, Status status, string error_message, ARRAY(uint8_t) session_id)`. Its header is laid out as a struct with these five fields would be, though no IDL file declares that struct. The generated host glue declares it, with a `wire::Pair` for the two words of a pair (11.3), and checks its size. From `cobalt/wasm/gen/host/drm_glue.cc`:
+  ```cpp
+    struct Header_ {
+      CobaltRuntimeHandle drm_system;
+      int32_t ticket;
+      CobaltDrmStatus status;
+      wire::Pair error_message;
+      wire::Pair session_id;
+    };
+    static_assert(sizeof(Header_) == 28 && alignof(Header_) == 4);
   ```
-  The only Wasm parameter is the payload size.
+  The five parameters are at the offsets 0, 4, 8, 12 and 20, and the header is 28 bytes. The only Wasm parameter of the callback type is the payload size.
 
-*Example 1.* A callback of the type `void ErrorCallback(uint32_t code, string message)` is run with the message `decode failed`. Its Wasm parameters are the callback id and the payload size, 25. The header holds both parameters:
-
-| Part | Offset | Size | Content |
-|---|---|---|---|
-| header | 0 | 4 | `code` |
-| header | 4 | 4 | `message`: offset = 12 |
-| header | 8 | 4 | `message`: count = 13 |
-| data | 12 | 13 | the bytes of `decode failed` |
-
-If the guest calls `take` with `dst` = 0x20000, it finds `code` at 0x20000 and the message's bytes at 0x2000c.
-
-*Example 2.* A parameter list `(ARRAY(string) tags)`, called with the two strings `tv` and `film`. The host puts the array of the two pairs first, and then the text. The payload is 30 bytes:
+*Example 1.* A callback of the type `void ErrorCallback(Handle player, Error error, string message)`, which `player.widl` declares, is run with the message `decode failed`. Its Wasm parameters are the callback id and the payload size, 29. The header holds the three parameters:
 
 | Part | Offset | Size | Content |
 |---|---|---|---|
-| header | 0 | 4 | `tags`: offset = 8 |
-| header | 4 | 4 | `tags`: count = 2 |
-| data | 8 | 4 | `tags[0]`: offset = 24 |
-| data | 12 | 4 | `tags[0]`: count = 2 |
-| data | 16 | 4 | `tags[1]`: offset = 26 |
-| data | 20 | 4 | `tags[1]`: count = 4 |
-| data | 24 | 2 | the bytes of `tv` |
-| data | 26 | 4 | the bytes of `film` |
+| header | 0 | 4 | `player` |
+| header | 4 | 4 | `error` |
+| header | 8 | 4 | `message`: offset = 16 |
+| header | 12 | 4 | `message`: count = 13 |
+| data | 16 | 13 | the bytes of `decode failed` |
 
-The host could also put the text first, at offset 8, and the pairs after it, at offset 16, with 2 bytes of padding between them. That payload is 32 bytes. Both are valid, because the host decides the order.
+If the guest calls `take` with `dst` = 0x20000, it finds `player` at 0x20000, `error` at 0x20004 and the message's bytes at 0x20010.
 
-*Example 3: an indirect struct.* A parameter list `(Sample sample)`, called with 3000 bytes of data and 2 subsamples. The struct is in the header, in place. Its two variable-length arrays have their elements in the data part. The payload is 3056 bytes:
+*Example 2: an array of indirect structs, and padding.* A callback of the type `void SessionKeyStatusesChangedCallback(Handle drm_system, ARRAY(uint8_t) session_id, ARRAY(KeyInfo) keys)`, which `drm.widl` declares, is run with a session id of 6 bytes and with two keys, whose key ids have 16 bytes each. A `KeyInfo` is an indirect struct of 12 bytes: its `key_id`, which is a pair, and its `status`. The two `KeyInfo` are in the data part, in place, and the bytes of their key ids are elsewhere in the data part. The host puts the session id first, then the array of the two `KeyInfo`, and the key ids after the array. The payload is 88 bytes:
 
 | Part | Offset | Size | Content |
 |---|---|---|---|
-| header | 0 | 8 | `sample.timestamp` |
-| header | 8 | 4 | `sample.data`: offset = 40 |
-| header | 12 | 4 | `sample.data`: count = 3000 |
-| header | 16 | 16 | `sample.key_id`: the 16 bytes, in place |
-| header | 32 | 4 | `sample.subsamples`: offset = 3040 |
-| header | 36 | 4 | `sample.subsamples`: count = 2 |
-| data | 40 | 3000 | the data bytes |
-| data | 3040 | 16 | the 2 `Subsample` structs |
+| header | 0 | 4 | `drm_system` |
+| header | 4 | 4 | `session_id`: offset = 24 |
+| header | 8 | 4 | `session_id`: count = 6 |
+| header | 12 | 4 | `keys`: offset = 32 |
+| header | 16 | 4 | `keys`: count = 2 |
+| padding | 20 | 4 | unused |
+| data | 24 | 6 | the bytes of the session id |
+| padding | 30 | 2 | unused |
+| data | 32 | 4 | `keys[0].key_id`: offset = 56 |
+| data | 36 | 4 | `keys[0].key_id`: count = 16 |
+| data | 40 | 4 | `keys[0].status` |
+| data | 44 | 4 | `keys[1].key_id`: offset = 72 |
+| data | 48 | 4 | `keys[1].key_id`: count = 16 |
+| data | 52 | 4 | `keys[1].status` |
+| data | 56 | 16 | the bytes of the key id of `keys[0]` |
+| data | 72 | 16 | the bytes of the key id of `keys[1]` |
 
-*Example 4: padding.* A parameter list `(string name, ARRAY(int64_t) times)`, called with the name `Living room` and 3 times. The `int64_t` values need an offset that is a multiple of 8, so the host leaves 5 bytes unused after the name. The payload is 56 bytes:
+A `KeyInfo` has an alignment of 4, so the array can't start at offset 30, where the session id ends: the 2 bytes after the session id are padding. The 4 bytes after the header are unused for another reason: the support code of the host binding starts every array at a multiple of 8 (`Payload`, in `cobalt/wasm/host/core/payload.h`). No rule asks for that. A host could also put the two `KeyInfo` first, at offset 20, the key ids after them, at 44 and 60, and the session id last, at 76. That payload has no padding and is 82 bytes. Both are valid, because the host decides the order.
+
+*Example 3: an export.* The export `bool on_deep_link(string url)` of the example interface `app` (10.2) is called with the URL `https://example.com/watch?v=42`, which has 30 bytes. Its only Wasm parameter is the payload size, 38, and its Wasm result is the `bool`, as an `i32`. The header is the pair of `url`:
 
 | Part | Offset | Size | Content |
 |---|---|---|---|
-| header | 0 | 4 | `name`: offset = 16 |
-| header | 4 | 4 | `name`: count = 11 |
-| header | 8 | 4 | `times`: offset = 32 |
-| header | 12 | 4 | `times`: count = 3 |
-| data | 16 | 11 | the bytes of `Living room` |
-| padding | 27 | 5 | unused |
-| data | 32 | 24 | the 3 `int64_t` values |
+| header | 0 | 4 | `url`: offset = 8 |
+| header | 4 | 4 | `url`: count = 30 |
+| data | 8 | 30 | the bytes of the URL |
 
-The host could also put the times first, at offset 16, and the name after them, at offset 40. That payload has no padding and is 51 bytes. Both are valid, because the host decides the order.
-
-*Example 5: a callback type with many scalar parameters.* `MAX_CALLBACK_PARAMS` is 5. A callback type `void StatsCallback(uint32_t frames, uint32_t dropped, int64_t position, double rate, bool stalled, uint32_t bitrate)` has six parameters, all scalar. That is more than five, so they are passed in the payload (R13.9). The header is laid out as this struct would be, though no IDL file declares it:
+*Example 4: a callback type with many scalar parameters.* `MAX_CALLBACK_PARAMS` is 5 in `runtime.widl` (4.7). No callback type of the source tree has more scalar parameters than that, so the callback type of this example is declared nowhere: `void StatsCallback(uint32_t frames, uint32_t dropped, int64_t position, double rate, bool stalled, uint32_t bitrate)` has six parameters, all scalar. That is more than five, so they are passed in the payload (R13.9). The header is laid out as this struct would be, though no IDL file declares it:
 ```c
 struct {
   uint32_t frames;
@@ -1131,8 +1211,10 @@ A *fault* is a guest bug that the host detects. There are four:
 | a call to an import | the instance has 65,536 resources, and the import adds one more (R16.44) |
 | a call from host to guest (an export or a callback) | the guest traps, for example because Rust code panics |
 
+Host code can also report a guest bug that it finds in its own function, with `Fault()` of `WasmEnv`. The instance then ends as it does for one of the four.
+
 - **R15.1** A fault is unrecoverable. The host shuts the instance down: the instance is *dead* from the moment of the fault, and it stays dead. R15.7 defines how the host shuts an instance down. In the host binding, `Fault()` of `WasmEnv` reports a fault, and `MarkDead()` does the first step of R15.7 for an instance that ends with no fault (E4.5 of the engine binding document). Part III of the engine binding document describes the lifetime and the ownership of an instance in Cobalt.
-- **R15.2** The call that causes a fault is itself handled as a call on a dead instance (R15.5).
+- **R15.2** The call that causes a fault is itself handled as a call on a dead instance (R15.5), if the host binding finds the fault: an address that is not valid, or one of the cases of `take`. The host binding finds these before it calls the host's function. A fault that host code reports from inside its own function comes after that: `AddResource()` on an instance that has 65,536 resources (R16.44), or a call of `Fault()`. The instance is dead from the moment of the fault (R15.1), but R15.5 can't hold for the call that is running: the host's function was called, it runs to its end, and the import returns what the function returns. What the function wrote to the guest's memory stays there.
 - **R15.3** If the instance dies during a call from host to guest, because the guest traps or because a call it makes is a fault, the host code that made the call receives the zero value, whatever the guest returns.
 - **R15.4** The *zero value* is 0 for an integer type, 0.0 for a float type, false for `bool`, and the value 0 for an enum. A function whose result is `void` just returns. For an enum this is the one exception to R6.10: the value 0 is sent whether or not the enum declares it.
 
@@ -1168,13 +1250,17 @@ Part IV defines the C++ code that the IDL generator writes for the host, and wha
 ## 16. The C++ host binding
 
 ### 16.1 Generated files
-- **R16.1** For each interface that has declarations (R4.9), the IDL generator writes three files, named after the interface. A file has nothing but its first comment if the interface has nothing for it: an interface with only constants and plain types has such a `_raw.h` and such a `_glue.cc`. `runtime` is the exception: it has no glue file (R16.8). The first comment of a file says which IDL file it is generated from, and what the file is. It can end with a paragraph that tells how the file is made again, such as "To change this file, change the IDL file and run cobalt/wasm/tools/regen.py.", and a file can have a licence comment before it. The C++ examples of this document leave all three out. The examples show the code that the IDL generator writes. Their comments are written for this document, and their lines can be broken in other places than those of a generated file.
+- **R16.1** For each interface that has declarations (R4.9), the IDL generator writes three files, named after the interface. A file has nothing but its first comment if the interface has nothing for it: an interface with only constants and plain types has such a `_raw.h` and such a `_glue.cc`. `runtime` is the exception: it has no glue file (R16.8). The first comment of a file says which IDL file it is generated from, and what the file is. It can end with a paragraph that tells how the file is made again, such as "To change this file, change the IDL file and run cobalt/wasm/tools/regen.py.", and a file can have a licence comment before it.
 
 | File | Content | Used by |
 |---|---|---|
 | `<interface>_host.h` | the interface's constants, types and callback types (16.3, 16.6); a declaration of the function of each import, which host code implements (16.4); a declaration of the function of each export, which host code calls (16.7) | host code, the glue |
 | `<interface>_raw.h` | a declaration of the raw function of each import and export (16.8); the wire struct of each indirect struct (R16.31) | the glue, the engine binding |
 | `<interface>_glue.cc` | the glue (16.9): the definition of the raw function of each import and of the function of each export, and what these need: the function that a callback runs, and the conversions of indirect structs | nothing includes it: it is compiled into the host |
+
+  `<interface>_host.h` is the file that people read, so the comments of the IDL file are carried into it, with their text unchanged. The comment above `interface` goes into the first comment of the file. The comment of a constant, a type, an enumerator, a field, an import or an export goes with what is generated for it: above it, or after it on the same line, as in the IDL file. Above the code for an import, an export or a callback type, `<interface>_host.h` and `<interface>_glue.cc` also have the declaration itself as a comment. `<interface>_raw.h` has none of these comments. G6.6 and G6.7 of the generators document have the details.
+
+  An example of generated C++ code in this document is a part of a generated file, as the IDL generator writes it, with its comments and its line breaks. The file is one of the source tree, in `cobalt/wasm/gen/host/`, or one of `app` (10.2), which is not in the source tree. An example leaves out the licence comment and the first comment of a file, and a line `// ...` stands for lines that it leaves out. The examples of host code are written for this document.
 
 *Informative.* An import and an export each use all three files, in opposite directions:
 
@@ -1199,16 +1285,16 @@ The generated code builds on a small amount of hand-written code, which is the s
 | `payload.h`, `payload.cc` | `Payload`: the builder of a payload (R13.11) |
 | `guest_memory.h`, `guest_memory.cc` | for the glue: checked views of data in the guest's memory (R12.9) |
 | `wire.h` | `wire::Pair`: a string or a variable-length array, as it is stored in memory (11.3) |
-| `wasm_resource.h`, `wasm_resource.cc` | `WasmResource`: what host code keeps for an instance, and the guest names by a handle (16.11) |
+| `wasm_resource.h`, `wasm_resource.cc` | `WasmResource`: what host code keeps for an instance, and the guest names by a handle (16.10) |
 | `runtime_take.cc` | the raw function of `take` (R16.8) |
 
 Host code uses these names of the support code:
 
 | Name | What it is |
 |---|---|
-| `WasmEnv` | one instance of a guest module, with its memory. `GetWeakPtr()` gives its `WasmEnvPtr`. `task_runner()` gives the task runner of the instance's thread. `AddResource()`, `GetResource()` and `RemoveResource()` are for the resources of the instance (16.11). |
+| `WasmEnv` | one instance of a guest module, with its memory. `GetWeakPtr()` gives its `WasmEnvPtr`. `task_runner()` gives the task runner of the instance's thread, and `IsOnInstanceThread()` says whether the caller is on that thread. `Fault()` reports a fault (chapter 15), on the instance's thread: host code calls it for a bug of the guest that it finds itself (R16.45). `AddResource()`, `GetResource()` and `RemoveResource()` are for the resources of the instance (16.10). |
 | `WasmEnvPtr` | a weak pointer to a `WasmEnv`: `base::WeakPtr<WasmEnv>` |
-| `WasmResource`, `WasmResourceType` | the base class of a resource, and the enum of the classes of resources (16.11) |
+| `WasmResource`, `WasmResourceType` | the base class of a resource, and the enum of the classes of resources (16.10) |
 
 - **R16.5** Every function of 16.4 and 16.7 has `const WasmEnvPtr& env` as its first parameter. It says which instance the call belongs to. A raw function has `WasmEnv& env` instead (R16.27).
 - **R16.6** A `WasmEnvPtr` is null once its instance is dead (chapter 15) or gone, and it stays null. Host code that needs the instance later keeps a copy of `env`. It MUST NOT keep a `WasmEnv*` or a `WasmEnv&`.
@@ -1220,7 +1306,7 @@ Host code uses these names of the support code:
 
 | IDL declaration | C++ |
 |---|---|
-| constant | `inline constexpr` of the matching type; `std::string_view` for a `string` constant |
+| constant | `inline constexpr` of the matching type; `std::string_view` for a `string` constant. A constant whose type is written as a typedef has the type that the typedef names, not the alias (R6.19). |
 | enum | an ordinary enum with `uint32_t` as its underlying type. Its enumerators have the names of 5.5. |
 | typedef of a number type, `bool` or `ARRAY(T, N)`, or of another such typedef | a type alias (`using`) |
 | typedef of `ARRAY(T)`, or of another such typedef | no type of its own: wherever it is used, the generated code writes the type it names |
@@ -1238,54 +1324,47 @@ Host code uses these names of the support code:
 | `string` | `std::string_view` |
 | `ARRAY(T)` | `base::span<const T>` |
 
-- **R16.11** A generated plain struct has exactly the layout of Part III. The header checks this at compile time: the size and alignment of the struct, and the offset of every field. So that this holds on every target, a member whose type is `int64_t`, `uint64_t` or `double`, a typedef of one of them, or a fixed-size array of them, is declared with `alignas(8)`: `alignas(8) int64_t position;`. Part III aligns these types to 8 (6.12), and a C++ compiler for 32-bit x86 aligns them to 4 inside a struct. `alignas(8)` is not a part of the member's type, which is that of R16.10. A member whose type is a struct needs none: the struct has its alignment from its own members. The generated struct of an indirect struct does not have the layout of Part III, and has no `alignas`.
+- **R16.11** A generated plain struct has exactly the layout of Part III. The header checks this at compile time: the size and alignment of the struct, and the offset of every field. So that this holds on every target, a member whose type is `int64_t`, `uint64_t` or `double`, a typedef of one of them, or a fixed-size array of them, is declared with `alignas(8)`: `alignas(8) int64_t latency;`. Part III aligns these types to 8 (6.12), and a C++ compiler for 32-bit x86 aligns them to 4 inside a struct. `alignas(8)` is not a part of the member's type, which is that of R16.10. A member whose type is a struct needs none: the struct has its alignment from its own members. The generated struct of an indirect struct does not have the layout of Part III, and has no `alignas`.
 - **R16.12** An enum value received from the guest can be any 32-bit value: the host does not check it (R6.10).
 
-*Example.* The constant and the types of the file in chapter 10, in `player_host.h`. Each plain struct is followed by its layout checks (R16.11):
+*Example.* A plain struct with a 64-bit member, which has `alignas(8)`, and its layout checks (R16.11), from `cobalt/wasm/gen/host/media_host.h`:
 ```cpp
-inline constexpr uint32_t COBALT_PLAYER_KEY_ID_SIZE = 16;
-
-using CobaltPlayerHandle = uint32_t;
-using CobaltPlayerKeyId = std::array<uint8_t, 16>;
-
-enum CobaltPlayerState : uint32_t {
-  COBALT_PLAYER_STATE_INITIALIZED = 0,
-  COBALT_PLAYER_STATE_PREROLLING = 1,
-  COBALT_PLAYER_STATE_PRESENTING = 2,
+// The audio configuration of one audio output.
+struct CobaltMediaAudioConfiguration {
+  // UNKNOWN if the device can't tell.
+  CobaltMediaAudioConnector connector;
+  // The latency of audio over this output that is to be expected, in
+  // microseconds. 0 if the device can't tell.
+  alignas(8) int64_t latency;
+  // The audio coding that this connection uses.
+  CobaltMediaAudioCodingType coding_type;
+  // How many audio channels this output supports now. 0 if the device can't
+  // tell: the caller can then assume stereo.
+  int32_t number_of_channels;
 };
-
-enum CobaltPlayerInfoFlag : uint32_t {
-  COBALT_PLAYER_INFO_FLAG_PAUSED = 1,
-  COBALT_PLAYER_INFO_FLAG_MUTED = 2,
-};
-
-struct CobaltPlayerSubsample {
-  uint32_t clear_bytes;
-  uint32_t encrypted_bytes;
-};
-static_assert(sizeof(CobaltPlayerSubsample) == 8 &&
-              alignof(CobaltPlayerSubsample) == 4);
-static_assert(offsetof(CobaltPlayerSubsample, clear_bytes) == 0);
-static_assert(offsetof(CobaltPlayerSubsample, encrypted_bytes) == 4);
-
-struct CobaltPlayerInfo {
-  alignas(8) int64_t position;
-  alignas(8) double volume;
-  uint32_t flags;
-};
-static_assert(sizeof(CobaltPlayerInfo) == 24 && alignof(CobaltPlayerInfo) == 8);
-static_assert(offsetof(CobaltPlayerInfo, position) == 0);
-static_assert(offsetof(CobaltPlayerInfo, volume) == 8);
-static_assert(offsetof(CobaltPlayerInfo, flags) == 16);
-
-// An indirect struct: `data` and `subsamples` borrow their data.
-struct CobaltPlayerSample {
-  int64_t timestamp;
-  base::span<const uint8_t> data;
-  CobaltPlayerKeyId key_id;
-  base::span<const CobaltPlayerSubsample> subsamples;
+static_assert(sizeof(CobaltMediaAudioConfiguration) == 24 &&
+              alignof(CobaltMediaAudioConfiguration) == 8);
+static_assert(offsetof(CobaltMediaAudioConfiguration, connector) == 0);
+static_assert(offsetof(CobaltMediaAudioConfiguration, latency) == 8);
+static_assert(offsetof(CobaltMediaAudioConfiguration, coding_type) == 16);
+static_assert(offsetof(CobaltMediaAudioConfiguration, number_of_channels) ==
+              20);
+```
+An indirect struct, whose arrays borrow their data, from `cobalt/wasm/gen/host/drm_host.h`. `KeyId` is a typedef of `ARRAY(uint8_t)` in `drm.widl`, which has no type of its own: the field `key_id` is written with the type that it names:
+```cpp
+// What the player needs to know to decrypt one sample.
+struct CobaltDrmSampleInfo {
+  CobaltDrmEncryptionScheme encryption_scheme;
+  CobaltDrmEncryptionPattern encryption_pattern;
+  // At most INITIALIZATION_VECTOR_MAX_SIZE bytes.
+  base::span<const uint8_t> initialization_vector;
+  // The key that decrypts the sample.
+  base::span<const uint8_t> key_id;
+  // The subsamples of the sample: at least one.
+  base::span<const CobaltDrmSubSampleMapping> subsample_mapping;
 };
 ```
+The headers of the same directory have the other kinds. `system_host.h` has `using CobaltSystemTimestamp = int64_t;` for the typedef `Timestamp` of `system` (10.1). `runtime_host.h` has `using CobaltRuntimeHandle = uint32_t;` and `inline constexpr uint32_t COBALT_RUNTIME_INVALID_HANDLE = 0;`: `runtime.widl` (4.7) declares the constant as a `Handle`, and it is a `uint32_t` (R6.19). `drm_host.h` has the enum `CobaltDrmEncryptionScheme`. `CobaltMediaColorMetadata` in `media_host.h` has a fixed-size array, `std::array<float, 12> custom_primary_matrix;`.
 
 ### 16.4 Imports: the functions the host implements
 - **R16.13** For each import of an interface other than `runtime`, `<interface>_host.h` declares a function with the import's generated name. Its parameters are `const WasmEnvPtr& env`, then one for each IDL parameter, with the same name and this type:
@@ -1303,40 +1382,60 @@ struct CobaltPlayerSample {
 | `T*`, a value (R6.38) | `T*` |
 | `ARRAY(T)*`, a buffer (R6.39) | `base::span<T>` |
 
-  A typedef is written as its generated alias, where it has one (R16.9): a parameter of the type `KeyId` is `const CobaltPlayerKeyId&`. The result is `void`, or the C++ type of the IDL result.
+  A typedef is written as its generated alias, where it has one (R16.9): a parameter of the type `Handle` is a `CobaltRuntimeHandle`. The result is `void`, or the C++ type of the IDL result.
 - **R16.14** The host MUST define each of these functions exactly once.
 - **R16.15** The glue calls the function on the instance's thread, with arguments that it has checked (R12.9). `env` is not null when the call starts, so host code uses it without a check, as in `env->task_runner()`. If the host's function shuts the instance down itself, `env` is null from then on. The host's function MUST NOT destroy the env of the instance, or what owns it, before it returns: `env` refers to a member of that env, and the glue can use the env after the function has returned.
 - **R16.16** A `std::string_view`, span or reference argument is valid until the host function returns: the guest's memory does not change while an import runs (R7.15). Host code MUST NOT use it after that, and copies what it needs to keep (R7.13). It refers to the guest's memory, or to a temporary that the glue built for the call: an indirect struct, or an array whose elements are strings, variable-length arrays or indirect structs. A callback is different: it is passed by value, and host code MAY store it and run it later (R16.22).
 
-*Example.* The imports of the file in chapter 10, in `player_host.h`:
+*Example.* Two of the imports of `system` (10.1), from `cobalt/wasm/gen/host/system_host.h`. The first has the comment of the IDL file, and both have the declaration as a comment (R16.1). `Timestamp* time` is a value (R6.38), and `Handle` is the typedef of `runtime.widl`:
 ```cpp
-CobaltPlayerHandle cobalt_player_create(const WasmEnvPtr& env,
-                                        std::string_view surface_token,
-                                        CobaltPlayerErrorCallback on_error);
-void cobalt_player_destroy(const WasmEnvPtr& env, CobaltPlayerHandle player);
-bool cobalt_player_write_sample(const WasmEnvPtr& env,
-                                CobaltPlayerHandle player,
-                                const CobaltPlayerSample& sample);
-bool cobalt_player_get_info(const WasmEnvPtr& env,
-                            CobaltPlayerHandle player,
-                            CobaltPlayerInfo* info);
-bool cobalt_player_get_video_size(const WasmEnvPtr& env,
-                                  CobaltPlayerHandle player,
-                                  CobaltRuntimeSize* video_size);
-CobaltPlayerState cobalt_player_get_state(const WasmEnvPtr& env,
-                                          CobaltPlayerHandle player);
+// Gives the time on a clock that never goes back and does not jump when the
+// clock of the device is set. Its zero is not defined: use it to measure how
+// long something takes.
+// MODULE_IMPORT void monotonic_time(Timestamp* time);
+void cobalt_system_monotonic_time(const WasmEnvPtr& env,
+                                  CobaltSystemTimestamp* time);
+
+// ...
+// MODULE_IMPORT Handle set_timer(uint32_t delay_ms, bool repeat,
+//                                TimerCallback callback);
+CobaltRuntimeHandle cobalt_system_set_timer(const WasmEnvPtr& env,
+                                            uint32_t delay_ms,
+                                            bool repeat,
+                                            CobaltSystemTimerCallback callback);
 ```
+An import with an array of indirect structs, from `cobalt/wasm/gen/host/player_host.h`:
+```cpp
+// ...
+// MODULE_IMPORT void write_audio_samples(Handle player,
+//                                        ARRAY(AudioSample) samples);
+void cobalt_player_write_audio_samples(
+    const WasmEnvPtr& env,
+    CobaltRuntimeHandle player,
+    base::span<const CobaltPlayerAudioSample> samples);
+```
+The source tree has no host code for `system`: `cobalt/wasm/host/stub/system_stub.cc` defines its four functions (R16.14), as stubs. `cobalt_media_can_change_type` in `media_host.h` has two strings. `cobalt_player_get_preferred_output_mode` in `player_host.h` has an indirect struct, and an enum as its result.
 
 ### 16.5 Modifier `*` on parameters
 A parameter with `*` is either a value or a buffer (R6.37). In both cases the host works directly on the guest's memory.
 - **R16.17** A `T*` argument points to the guest's value, in the guest's memory. The host reads and changes it in place (R6.38). The pointer is valid only during the call.
 - **R16.18** An `ARRAY(T)*` argument is a `base::span<T>`: the guest's buffer, in place. The host reads and changes its elements (R6.39). The span is valid only during the call.
 
-*Example.*
+*Example.* `monotonic_time(Timestamp* time)` of `system` has a value (16.4). `get_metrics(Handle drm_system, ARRAY(uint8_t)* metrics)` of `drm` has a buffer: `cobalt/wasm/gen/host/drm_host.h` declares its function. Host code that implements the two writes into the guest's memory through `time` and `metrics`. `MetricsOf()` stands for code of the host:
 ```cpp
-uint32_t cobalt_player_read(const WasmEnvPtr& env, CobaltPlayerHandle player,
-                            base::span<uint8_t> buffer) {
-  return static_cast<uint32_t>(ReadSomewhere(buffer));   // the number of bytes written
+void cobalt_system_monotonic_time(const WasmEnvPtr& env,
+                                  CobaltSystemTimestamp* time) {
+  *time = base::TimeTicks::Now().since_origin().InMicroseconds();
+}
+
+int32_t cobalt_drm_get_metrics(const WasmEnvPtr& env,
+                               CobaltRuntimeHandle drm_system,
+                               base::span<uint8_t> metrics) {
+  const std::string text = MetricsOf(drm_system);
+  if (text.size() <= metrics.size()) {
+    metrics.copy_prefix_from(base::as_byte_span(text));
+  }
+  return static_cast<int32_t>(text.size());  // the size of the metrics
 }
 ```
 
@@ -1353,48 +1452,24 @@ uint32_t cobalt_player_read(const WasmEnvPtr& env, CobaltPlayerHandle player,
 
 *Informative.* A callback with a result can't be posted this way: a task has no result, so `base::BindOnce` of such a callback is not a task. Host code that needs the result calls `Run` on the instance's thread.
 
-*Example.* A callback type and the import that takes it, from the file in chapter 10:
-```c
-typedef void ErrorCallback(uint32_t code, string message);
-MODULE_IMPORT Handle create(string surface_token, ErrorCallback on_error);
-```
-What `player_host.h` has for them:
+*Example.* `system.widl` (10.1) declares the callback type `TimerCallback`, and the import `set_timer` takes it (16.4). What `cobalt/wasm/gen/host/system_host.h` has for the callback type:
 ```cpp
-using CobaltPlayerErrorCallback =
-    base::RepeatingCallback<void(uint32_t code, std::string_view message)>;
-
-CobaltPlayerHandle cobalt_player_create(const WasmEnvPtr& env,
-                                        std::string_view surface_token,
-                                        CobaltPlayerErrorCallback on_error);
+// What a timer runs. It has no parameters and no result: whatever it needs
+// is in the guest's closure.
+// typedef void TimerCallback();
+using CobaltSystemTimerCallback = base::RepeatingCallback<void()>;
 ```
-Host code that keeps the callback, and runs it when another thread reports an error:
+`CobaltPlayerErrorCallback` in `player_host.h` is a callback type with parameters, `base::RepeatingCallback<void(CobaltRuntimeHandle player, CobaltPlayerError error, std::string_view message)>`: the import `create` of `player` takes it. `CobaltAppReadyCallback` in the `app_host.h` of `app` (10.2) has a result: it is a `base::RepeatingCallback<bool()>`.
+
+Host code that runs the error callback of a player when another thread reports an error. `task_runner_` is `env->task_runner()`, and `error_callback_` is the callback: host code has kept both since the import `create`:
 ```cpp
-class Player {
- public:
-  // Called from cobalt_player_create(), on the instance's thread.
-  static std::unique_ptr<Player> Create(const WasmEnvPtr& env,
-                                        std::string_view surface_token,
-                                        CobaltPlayerErrorCallback on_error) {
-    if (surface_token.empty()) {
-      return nullptr;
-    }
-    return std::make_unique<Player>(env, std::move(on_error));
-  }
-
-  Player(const WasmEnvPtr& env, CobaltPlayerErrorCallback on_error)
-      : task_runner_(env->task_runner()), on_error_(std::move(on_error)) {}
-
-  // The media pipeline calls this on any thread. The task owns a copy of
-  // `message`, and runs the callback on the instance's thread.
-  void OnPipelineError(uint32_t code, const std::string& message) {
-    task_runner_->PostTask(FROM_HERE,
-                           base::BindOnce(on_error_, code, message));
-  }
-
- private:
-  const scoped_refptr<base::SingleThreadTaskRunner> task_runner_;
-  const CobaltPlayerErrorCallback on_error_;   // kept after the import returns
-};
+// The media pipeline calls this on any thread. The task owns a copy of
+// `message`, and runs the callback on the instance's thread.
+void PlayerErrors::OnPipelineError(const std::string& message) {
+  task_runner_->PostTask(
+      FROM_HERE, base::BindOnce(error_callback_, player_,
+                                COBALT_PLAYER_ERROR_DECODE, message));
+}
 ```
 
 ### 16.7 Exports: the functions the host calls
@@ -1410,47 +1485,34 @@ class Player {
 | `ARRAY(T, N)` | `const std::array<T, N>&` |
 | a struct `S`, plain or indirect | `const S&` |
 
-  A typedef is written as its generated alias, where it has one (R16.9): a parameter of the type `KeyId` is `const CobaltPlayerKeyId&`. The result is `void`, or the C++ type of the IDL result.
+  A typedef is written as its generated alias, where it has one (R16.9): a parameter of the type `Handle` is a `CobaltRuntimeHandle`. The result is `void`, or the C++ type of the IDL result.
 - **R16.25** The function calls the guest's export and returns its result. It builds the payload (R13.11). Every string that host code passes MUST be valid UTF-8 (R6.27): the function sends its bytes as they are. In a build that has DCHECKs enabled, the support code treats a string that is not valid UTF-8 as a fatal error of the host. The data that the arguments refer to MUST stay valid and unchanged until the function returns: the binding does not copy it until the guest takes the payload. The function MUST be called on the instance's thread. It MUST NOT be called while an import of the same instance is running, or while another call from host to guest of that instance is in progress (R7.15). The support code treats a call that breaks this as a fatal error of the host.
 - **R16.26** The function does nothing, and returns the zero value, if `env` is null: the instance is dead (R15.6) or gone. Host code needs no check of its own before the call. The function also returns the zero value if the instance dies during the call (R15.3).
 
 *Informative.* The support code gives every string and every array that is not empty its own place in the data part of the payload (`Payload`, in `payload.h`), so no two pieces of data overlap, which is more than R13.11 asks.
 
-*Example.* Two exports: the one of the file in chapter 10, and the one that 7.2 shows for an interface `app`:
-```c
-interface player {
-MODULE_EXPORT void on_suspend(bool will_resume);
-}
-
-interface app {
-MODULE_EXPORT bool on_deep_link(string url);
-}
-```
-What `player_host.h` and `app_host.h` have for them:
+*Example.* No interface of the source tree has an export, other than the run functions of `runtime`. The exports here are `on_suspend` and `on_deep_link` of `app` (10.2). From `app_host.h`, the generated header of `app`:
 ```cpp
-void cobalt_player_on_suspend(const WasmEnvPtr& env, bool will_resume);
+// The host is about to suspend the app. `will_resume` says whether the host
+// expects to resume it.
+// MODULE_EXPORT void on_suspend(bool will_resume);
+void cobalt_app_on_suspend(const WasmEnvPtr& env, bool will_resume);
+
+// The app was opened with the link `url`. The result says whether the app
+// has taken the link.
+// MODULE_EXPORT bool on_deep_link(string url);
 bool cobalt_app_on_deep_link(const WasmEnvPtr& env, std::string_view url);
 ```
-Host code that calls them:
+Host code that calls them, from a task on the instance's thread, so that no import is running. `env_` is a copy of the `env` of an import, which host code has kept (R16.6):
 ```cpp
-class AppEvents {
- public:
-  // On the instance's thread, for example in an import.
-  explicit AppEvents(const WasmEnvPtr& env) : env_(env) {}
+void AppEvents::Suspend(bool will_resume) {
+  cobalt_app_on_suspend(env_, will_resume);
+}
 
-  // Both run on the instance's thread, from a task: no import is running.
-  void Suspend(bool will_resume) {
-    cobalt_player_on_suspend(env_, will_resume);
-  }
-
-  // Returns whether the app handled the link.
-  bool OpenLink(const std::string& url) {
-    return cobalt_app_on_deep_link(env_, url);
-  }
-
- private:
-  const WasmEnvPtr env_;   // a copy, kept (R16.6)
-};
+// Returns whether the app has taken the link.
+bool AppEvents::OpenLink(const std::string& url) {
+  return cobalt_app_on_deep_link(env_, url);
+}
 ```
 
 ### 16.8 Raw functions
@@ -1488,66 +1550,43 @@ A raw function has the Wasm values of Part III as its parameters. Raw functions 
 | an export | the engine's export binding | the export's function in `<interface>_glue.cc` |
 | a run function | the engine's export binding | the glue functions that callbacks run |
 
-*Example.* `player_raw.h` for the file in chapter 10, with the include lines left out:
-```cpp
-namespace cobalt::wasm {
-
-namespace wire {
-
-struct CobaltPlayerSample {
-  alignas(8) int64_t timestamp;
-  Pair data;
-  CobaltPlayerKeyId key_id;
-  Pair subsamples;
-};
-static_assert(sizeof(CobaltPlayerSample) == 40 &&
-              alignof(CobaltPlayerSample) == 8);
-static_assert(offsetof(CobaltPlayerSample, timestamp) == 0);
-static_assert(offsetof(CobaltPlayerSample, data) == 8);
-static_assert(offsetof(CobaltPlayerSample, key_id) == 16);
-static_assert(offsetof(CobaltPlayerSample, subsamples) == 32);
-
-}  // namespace wire
-
-namespace raw {
-
-// Imports: the glue defines these.
-uint32_t cobalt_player_create(WasmEnv& env,
-                              uint32_t surface_token,
-                              uint32_t surface_token_len,
-                              uint32_t on_error);
-void cobalt_player_destroy(WasmEnv& env, uint32_t player);
-uint32_t cobalt_player_write_sample(WasmEnv& env,
-                                    uint32_t player,
-                                    uint32_t sample);
-uint32_t cobalt_player_get_info(WasmEnv& env, uint32_t player, uint32_t info);
-uint32_t cobalt_player_get_video_size(WasmEnv& env,
-                                      uint32_t player,
-                                      uint32_t video_size);
-uint32_t cobalt_player_get_state(WasmEnv& env, uint32_t player);
-
-// Exports: the engine's export binding defines these.
-void cobalt_player_on_suspend(WasmEnv& env, uint32_t will_resume);
-
-}  // namespace raw
-}  // namespace cobalt::wasm
-```
-The wire struct of `Sample` has a `wire::Pair` where the host's struct has a span. A `string` is two parameters, `surface_token` and `surface_token_len`. A struct, a `*` value and a callback are one `uint32_t` each: an address or an id. `Handle`, `bool` and the enum `State` are `uint32_t` too, because a raw function uses Wasm types only.
-
-`runtime_raw.h`, for a `runtime` interface (4.7) that declares `take` and the run functions `run_i` and `run_vi`:
+*Example.* `cobalt/wasm/gen/host/system_raw.h`, with its include guard and its include lines left out:
 ```cpp
 namespace cobalt::wasm::raw {
 
-// Imports: the support code defines this.
-uint32_t cobalt_runtime_take(WasmEnv& env, uint32_t dst, uint32_t size);
-
-// Exports: the engine's export binding defines these.
-uint32_t cobalt_runtime_run_i(WasmEnv& env, uint32_t id);
-void cobalt_runtime_run_vi(WasmEnv& env, uint32_t id, uint32_t a0);
+// Imports: the glue defines these.
+void cobalt_system_monotonic_time(WasmEnv& env, uint32_t time);
+void cobalt_system_wall_time(WasmEnv& env, uint32_t time);
+uint32_t cobalt_system_set_timer(WasmEnv& env,
+                                 uint32_t delay_ms,
+                                 uint32_t repeat,
+                                 uint32_t callback);
+void cobalt_system_cancel_timer(WasmEnv& env, uint32_t timer);
 
 }  // namespace cobalt::wasm::raw
 ```
-An export whose parameters are in the payload has one raw parameter, `payload_size` (R16.28): the export `on_deep_link(string url)` of 7.2 has the raw function `uint32_t cobalt_app_on_deep_link(WasmEnv& env, uint32_t payload_size);`.
+A `*` value and a callback are one `uint32_t` each: an address and an id. `Handle` and `bool` are `uint32_t` too, because a raw function uses Wasm types only. `system` has no indirect struct, so its raw header has no wire struct.
+
+The wire struct of `SampleInfo` of `drm`, which is in the namespace `wire`, from `cobalt/wasm/gen/host/drm_raw.h`. It has a `wire::Pair` where the host's struct (16.3) has a span, and a plain field has the same type in both:
+```cpp
+struct CobaltDrmSampleInfo {
+  CobaltDrmEncryptionScheme encryption_scheme;
+  CobaltDrmEncryptionPattern encryption_pattern;
+  Pair initialization_vector;
+  Pair key_id;
+  Pair subsample_mapping;
+};
+static_assert(sizeof(CobaltDrmSampleInfo) == 36 &&
+              alignof(CobaltDrmSampleInfo) == 4);
+static_assert(offsetof(CobaltDrmSampleInfo, encryption_scheme) == 0);
+static_assert(offsetof(CobaltDrmSampleInfo, encryption_pattern) == 4);
+static_assert(offsetof(CobaltDrmSampleInfo, initialization_vector) == 12);
+static_assert(offsetof(CobaltDrmSampleInfo, key_id) == 20);
+static_assert(offsetof(CobaltDrmSampleInfo, subsample_mapping) == 28);
+```
+The raw headers of the same directory have the other kinds. In `drm_raw.h`, a `string` is two raw parameters, `key_system` and `key_system_len` of `cobalt_drm_create_system`, and a buffer is two, `metrics` and `metrics_count` of `cobalt_drm_get_metrics`. In `player_raw.h`, `cobalt_player_seek` has a `uint64_t` for an `i64`, and `cobalt_player_set_volume` has a `double` for an `f64`. The member `timestamp` of `wire::CobaltPlayerAudioSample` there has `alignas(8)`, which the host's struct does not have (R16.11), and its member `info` is a wire struct of `media_raw.h`. `runtime_raw.h` declares the raw functions of `take` and of the four run functions of `runtime.widl` (4.7).
+
+The raw functions of exports are those of `app` (10.2), in its `app_raw.h`. `on_suspend` passes its parameter as a Wasm value: `void cobalt_app_on_suspend(WasmEnv& env, uint32_t will_resume);`. The string of `on_deep_link` is in the payload, so its raw function has one parameter after `env`, `payload_size` (R16.28): `uint32_t cobalt_app_on_deep_link(WasmEnv& env, uint32_t payload_size);`. `ReadyCallback` of `app` has a result, and it runs through the run function `run_i`. The `runtime` of 10.2 declares `run_i`, and the `runtime` of the source tree does not: the `runtime_raw.h` of 10.2 has one more line, `uint32_t cobalt_runtime_run_i(WasmEnv& env, uint32_t id);`.
 
 ### 16.9 The glue
 The glue is the generated code between the raw functions (16.8) and the functions that host code implements and calls (16.4, 16.6, 16.7). It is built on the support code of 16.2.
@@ -1567,7 +1606,7 @@ The glue is the generated code between the raw functions (16.8) and the function
 
 **Imports**
 
-- **R16.34** The raw function of an import is called by the engine's import binding, for an instance that is not dead (R16.2). It does these steps, in this order:
+- **R16.34** The raw function of an import is called by the engine's import binding, for an instance that is not dead (R16.29). It does these steps, in this order:
   1. It marks an import as running: `auto import_scope_ = env.BeginImport();`
   2. For each parameter `p`, in order, the code of the table below. A helper that returns false has found an address that is not valid, and has reported the fault (R12.9). The function then returns the zero value: `return 0;`, or a plain `return;` if there is no result.
   3. It calls the host's function, written `cobalt::wasm::<name>`, with `env.GetWeakPtr()` and the arguments of the table.
@@ -1656,410 +1695,169 @@ The glue is the generated code between the raw functions (16.8) and the function
 
 - **R16.39** For each callback type `C` that an import of the interface takes, also one that another interface declares, the glue defines a function `RunC`: `Run`, then the type's generated name. A callback type that imports of two interfaces take has a `RunC` in each of the two glue files; each is in an unnamed namespace, and the two are the same code. A callback type that no import takes has none. Its parameters are `const WasmEnvPtr& env_` and `uint32_t id_`, then those of the callback type (R16.19), and its result is the callback type's result. The raw function of an import binds the first two when it makes the callback (R16.34), so `Run` of the callback calls `RunC` with the rest. `RunC` does the steps of R16.37, with `env_` where R16.37 has `env`. In step 4 it calls the raw run function of the type's signature (R13.7), with `id_` as the first argument after `*instance_`.
 - **R16.40** The generated code has no layout number of its own. Sizes and alignments are written with `sizeof` and `alignof`, and the address of a nested struct with `offsetof` (R16.36). The numbers that the IDL generator works out appear only in `static_assert`s (R16.11, R16.31, R16.37), which stop the build if the compiler's layout is not the layout of Part III.
-- **R16.41** For each indirect struct `S` that an export or a callback type of the interface passes, directly or inside another type, the glue defines `wire::S ToWire(Payload& payload, const S& value)`. It declares `wire::S wire_;`, clears it with `UNSAFE_BUFFERS(memset(&wire_, 0, sizeof(wire_)));`, sets each field `f` with `wire_.f = <value>;` by R16.38, and returns it. It is the counterpart of the `GuestValue` overload of R16.36.
+- **R16.41** For each indirect struct `S` that is passed, directly or inside another type, by an export of the interface or by a callback type that an import of the interface takes, the glue defines `wire::S ToWire(Payload& payload, const S& value)`. These callback types are the ones that have a `RunC` in the glue file (R16.39): one that another interface declares counts, and one that no import of the interface takes does not. `ToWire` declares `wire::S wire_;`, clears it with `UNSAFE_BUFFERS(memset(&wire_, 0, sizeof(wire_)));`, sets each field `f` with `wire_.f = <value>;` by R16.38, and returns it. It is the counterpart of the `GuestValue` overload of R16.36.
 - **R16.42** What the glue passes to `AppendString` and `AppendArray` MUST stay valid, and unchanged, until the payload is cleared: until the guest has taken it, or the call from host to guest has ended. The payload keeps a pointer to it, and copies it only in `CopyTo`. The glue passes nothing but the parameters of its function and the data that they refer to. An export's function and a callback's `Run` return after the call to the guest, so that data is valid for long enough; a callback that is run from a posted task gets its arguments from the task, which owns them until `Run` returns (16.6). The glue MUST NOT pass a temporary that it made itself: what the glue builds goes in the payload's own storage, with `AllocateHeader` and `AllocateArray`.
 
-*Example.* `player_glue.cc`, the whole glue file for the file in chapter 10. It has an import with a string and a callback (`create`), an import with an indirect struct (`write_sample`, with its `GuestValue` overload), two imports with a `*` value, an export with no payload (`on_suspend`), and the function that an `ErrorCallback` runs, which has a payload:
+*Example.* `cobalt/wasm/gen/host/system_glue.cc`, the whole glue file of `system` (10.1), without its licence comment and its first comment. It has two imports with a `*` value (`monotonic_time` and `wall_time`), an import with a `bool` and a callback (`set_timer`), an import whose one parameter is a handle (`cancel_timer`), and the function that a `TimerCallback` runs, which has no payload:
 ```cpp
 #include "base/functional/bind.h"
-#include "cobalt/wasm/gen/host/player_host.h"
-#include "cobalt/wasm/gen/host/player_raw.h"
 #include "cobalt/wasm/gen/host/runtime_raw.h"
+#include "cobalt/wasm/gen/host/system_host.h"
+#include "cobalt/wasm/gen/host/system_raw.h"
 #include "cobalt/wasm/host/core/guest_memory.h"
-#include "cobalt/wasm/host/core/payload.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
-#include "cobalt/wasm/host/core/wire.h"
 
 namespace cobalt::wasm {
 
 namespace {
 
-bool GuestValue(WasmEnv& env, uint32_t address, CobaltPlayerSample* out) {
-  const wire::CobaltPlayerSample* in_;
-  if (!GuestValue(env, address, &in_)) {
-    return false;
-  }
-  out->timestamp = in_->timestamp;
-  if (!GuestArray(env, in_->data.address, in_->data.count, &out->data)) {
-    return false;
-  }
-  out->key_id = in_->key_id;
-  if (!GuestArray(env, in_->subsamples.address, in_->subsamples.count,
-                  &out->subsamples)) {
-    return false;
-  }
-  return true;
-}
-
-// typedef void ErrorCallback(uint32_t code, string message);
-void RunCobaltPlayerErrorCallback(const WasmEnvPtr& env_,
-                                  uint32_t id_,
-                                  uint32_t code,
-                                  std::string_view message) {
+// typedef void TimerCallback();
+void RunCobaltSystemTimerCallback(const WasmEnvPtr& env_, uint32_t id_) {
   WasmEnv* instance_ = env_.get();
   if (!instance_) {
     return;
   }
   auto export_scope_ = instance_->BeginExport();
-  struct Header_ {
-    uint32_t code;
-    wire::Pair message;
-  };
-  static_assert(sizeof(Header_) == 12 && alignof(Header_) == 4);
-  Payload& payload_ = instance_->export_payload();
-  auto* header_ =
-      static_cast<Header_*>(payload_.AllocateHeader(sizeof(Header_)));
-  header_->code = code;
-  header_->message = payload_.AppendString(message);
-  raw::cobalt_runtime_run_vi(*instance_, id_, payload_.size());
+  raw::cobalt_runtime_run_v(*instance_, id_);
 }
 
 }  // namespace
 
 namespace raw {
 
-uint32_t cobalt_player_create(WasmEnv& env,
-                              uint32_t surface_token,
-                              uint32_t surface_token_len,
-                              uint32_t on_error) {
+// MODULE_IMPORT void monotonic_time(Timestamp* time);
+void cobalt_system_monotonic_time(WasmEnv& env, uint32_t time) {
   auto import_scope_ = env.BeginImport();
-  std::string_view surface_token_;
-  if (!GuestString(env, surface_token, surface_token_len, &surface_token_)) {
-    return 0;
+  CobaltSystemTimestamp* time_;
+  if (!GuestValue(env, time, &time_)) {
+    return;
   }
-  return cobalt::wasm::cobalt_player_create(
-      env.GetWeakPtr(), surface_token_,
-      base::BindRepeating(&RunCobaltPlayerErrorCallback, env.GetWeakPtr(),
-                          on_error));
+  cobalt::wasm::cobalt_system_monotonic_time(env.GetWeakPtr(), time_);
 }
 
-void cobalt_player_destroy(WasmEnv& env, uint32_t player) {
+// MODULE_IMPORT void wall_time(Timestamp* time);
+void cobalt_system_wall_time(WasmEnv& env, uint32_t time) {
   auto import_scope_ = env.BeginImport();
-  cobalt::wasm::cobalt_player_destroy(env.GetWeakPtr(), player);
-}
-
-uint32_t cobalt_player_write_sample(WasmEnv& env,
-                                    uint32_t player,
-                                    uint32_t sample) {
-  auto import_scope_ = env.BeginImport();
-  CobaltPlayerSample sample_;
-  if (!GuestValue(env, sample, &sample_)) {
-    return 0;
+  CobaltSystemTimestamp* time_;
+  if (!GuestValue(env, time, &time_)) {
+    return;
   }
-  return cobalt::wasm::cobalt_player_write_sample(env.GetWeakPtr(), player,
-                                                  sample_)
-             ? 1
-             : 0;
+  cobalt::wasm::cobalt_system_wall_time(env.GetWeakPtr(), time_);
 }
 
-uint32_t cobalt_player_get_info(WasmEnv& env, uint32_t player, uint32_t info) {
+// MODULE_IMPORT Handle set_timer(uint32_t delay_ms, bool repeat,
+//                                TimerCallback callback);
+uint32_t cobalt_system_set_timer(WasmEnv& env,
+                                 uint32_t delay_ms,
+                                 uint32_t repeat,
+                                 uint32_t callback) {
   auto import_scope_ = env.BeginImport();
-  CobaltPlayerInfo* info_;
-  if (!GuestValue(env, info, &info_)) {
-    return 0;
-  }
-  return cobalt::wasm::cobalt_player_get_info(env.GetWeakPtr(), player, info_)
-             ? 1
-             : 0;
+  return cobalt::wasm::cobalt_system_set_timer(
+      env.GetWeakPtr(), delay_ms, repeat != 0,
+      base::BindRepeating(&RunCobaltSystemTimerCallback, env.GetWeakPtr(),
+                          callback));
 }
 
-uint32_t cobalt_player_get_video_size(WasmEnv& env,
-                                      uint32_t player,
-                                      uint32_t video_size) {
+// MODULE_IMPORT void cancel_timer(Handle timer);
+void cobalt_system_cancel_timer(WasmEnv& env, uint32_t timer) {
   auto import_scope_ = env.BeginImport();
-  CobaltRuntimeSize* video_size_;
-  if (!GuestValue(env, video_size, &video_size_)) {
-    return 0;
-  }
-  return cobalt::wasm::cobalt_player_get_video_size(env.GetWeakPtr(), player,
-                                                    video_size_)
-             ? 1
-             : 0;
-}
-
-uint32_t cobalt_player_get_state(WasmEnv& env, uint32_t player) {
-  auto import_scope_ = env.BeginImport();
-  return static_cast<uint32_t>(
-      cobalt::wasm::cobalt_player_get_state(env.GetWeakPtr(), player));
+  cobalt::wasm::cobalt_system_cancel_timer(env.GetWeakPtr(), timer);
 }
 
 }  // namespace raw
 
-void cobalt_player_on_suspend(const WasmEnvPtr& env, bool will_resume) {
-  WasmEnv* instance_ = env.get();
+}  // namespace cobalt::wasm
+```
+`system` has no string, no array, no struct and no export. Other glue files of the same directory have them. `cobalt_media_can_change_type` in `media_glue.cc` has two strings and a `bool` result. `cobalt_drm_get_metrics` in `drm_glue.cc` has a buffer. In `player_glue.cc`, `cobalt_player_get_preferred_output_mode` has an indirect struct, and an enum as its result, and `cobalt_player_write_audio_samples` has an array of indirect structs (R16.35). `RunCobaltPlayerStatusCallback` there runs through `run_viii`, with three Wasm values, and `RunCobaltPlayerErrorCallback` through `run_vi`, with a payload. `cobalt_app_set_tags`, in the `app_glue.cc` of `app` (10.2), has an array of strings.
+
+The `GuestValue` overload of an indirect struct (R16.36), from `cobalt/wasm/gen/host/player_glue.cc`. It views the bytes of `buffer` in place, copies `timestamp`, reads the indirect struct `info` at its address, and reads `drm_info`, an array of indirect structs, into a temporary array (R16.35). `CobaltMediaAudioSampleInfo` is a struct of `media.widl`, and `CobaltDrmSampleInfo` is one of `drm.widl`: an import of `player` receives them, so `player_glue.cc` has their overloads:
+```cpp
+bool GuestValue(WasmEnv& env, uint32_t address, CobaltPlayerAudioSample* out) {
+  const wire::CobaltPlayerAudioSample* in_;
+  if (!GuestValue(env, address, &in_)) {
+    return false;
+  }
+  if (!GuestArray(env, in_->buffer.address, in_->buffer.count, &out->buffer)) {
+    return false;
+  }
+  out->timestamp = in_->timestamp;
+  if (!GuestValue(env, address + offsetof(wire::CobaltPlayerAudioSample, info),
+                  &out->info)) {
+    return false;
+  }
+  base::span<const wire::CobaltDrmSampleInfo> drm_info_wire_;
+  if (!GuestArray(env, in_->drm_info.address, in_->drm_info.count,
+                  &drm_info_wire_)) {
+    return false;
+  }
+  auto* drm_info_data_ =
+      static_cast<CobaltDrmSampleInfo*>(env.import_arena().Allocate(
+          drm_info_wire_.size() * sizeof(CobaltDrmSampleInfo)));
+  base::span<CobaltDrmSampleInfo> drm_info_ = UNSAFE_BUFFERS(
+      base::span<CobaltDrmSampleInfo>(drm_info_data_, drm_info_wire_.size()));
+  for (uint32_t i0_ = 0; i0_ < drm_info_wire_.size(); ++i0_) {
+    if (!GuestValue(
+            env,
+            in_->drm_info.address + i0_ * sizeof(wire::CobaltDrmSampleInfo),
+            &drm_info_[i0_])) {
+      return false;
+    }
+  }
+  out->drm_info = drm_info_;
+  return true;
+}
+```
+`ToWire` for an indirect struct (R16.41), and the function of a callback type that passes an array of that struct in a payload (R16.38, R16.39), from `cobalt/wasm/gen/host/drm_glue.cc`:
+```cpp
+wire::CobaltDrmKeyInfo ToWire(Payload& payload, const CobaltDrmKeyInfo& value) {
+  wire::CobaltDrmKeyInfo wire_;
+  UNSAFE_BUFFERS(memset(&wire_, 0, sizeof(wire_)));
+  wire_.key_id = payload.AppendArray(value.key_id.data(), value.key_id.size(),
+                                     sizeof(uint8_t));
+  wire_.status = value.status;
+  return wire_;
+}
+
+// ...
+
+// typedef void SessionKeyStatusesChangedCallback(Handle drm_system,
+//                                                ARRAY(uint8_t) session_id,
+//                                                ARRAY(KeyInfo) keys);
+void RunCobaltDrmSessionKeyStatusesChangedCallback(
+    const WasmEnvPtr& env_,
+    uint32_t id_,
+    CobaltRuntimeHandle drm_system,
+    base::span<const uint8_t> session_id,
+    base::span<const CobaltDrmKeyInfo> keys) {
+  WasmEnv* instance_ = env_.get();
   if (!instance_) {
     return;
   }
   auto export_scope_ = instance_->BeginExport();
-  raw::cobalt_player_on_suspend(*instance_, will_resume ? 1 : 0);
-}
-
-}  // namespace cobalt::wasm
-```
-
-Section 16.10 has the glue of an interface with the cases that this file does not have: arrays of strings, nested structs, and callbacks with a result or with many parameters.
-
-### 16.10 Example (informative)
-The examples of 16.3 to 16.9 are for the file in chapter 10. This section shows an interface `demo`, made up for the cases that file does not have: a `*` buffer, an array of strings in both directions, a struct that holds an array of strings, a struct that holds that struct and an array of it, indirect structs in a payload, an export with scalars next to a string, a callback with a result, and a callback type with more than five scalar parameters. It uses two types of `player`: `Subsample` and `Sample`.
-```c
-interface demo {
-
-struct Playlist {
-  string name;
-  ARRAY(string) urls;
-};
-
-struct Library {
-  string owner;
-  Playlist favorite;
-  ARRAY(Playlist) all;
-};
-
-typedef bool ReadyCallback();
-typedef void StatsCallback(uint32_t frames, uint32_t dropped, int64_t position,
-                           double rate, bool stalled, uint32_t bitrate);
-
-MODULE_IMPORT uint32_t get_name(uint32_t item, ARRAY(uint8_t)* name);
-MODULE_IMPORT void set_tags(ARRAY(string) tags);
-MODULE_IMPORT void set_playlist(Playlist playlist);
-MODULE_IMPORT void set_library(Library library);
-MODULE_IMPORT void watch(ReadyCallback on_ready, StatsCallback on_stats);
-
-MODULE_EXPORT bool on_deep_link(string url);
-MODULE_EXPORT void on_tags(ARRAY(string) tags);
-MODULE_EXPORT uint32_t on_message(uint32_t channel, string text, double time,
-                                  player::Subsample range);
-MODULE_EXPORT void on_sample(player::Sample sample);
-MODULE_EXPORT void on_library(Library library);
-
+  struct Header_ {
+    CobaltRuntimeHandle drm_system;
+    wire::Pair session_id;
+    wire::Pair keys;
+  };
+  static_assert(sizeof(Header_) == 20 && alignof(Header_) == 4);
+  Payload& payload_ = instance_->export_payload();
+  auto* header_ =
+      static_cast<Header_*>(payload_.AllocateHeader(sizeof(Header_)));
+  header_->drm_system = drm_system;
+  header_->session_id = payload_.AppendArray(
+      session_id.data(), session_id.size(), sizeof(uint8_t));
+  auto* keys_ = static_cast<wire::CobaltDrmKeyInfo*>(payload_.AllocateArray(
+      keys.size(), sizeof(wire::CobaltDrmKeyInfo), &header_->keys));
+  for (size_t i0_ = 0; i0_ < keys.size(); ++i0_) {
+    UNSAFE_BUFFERS(keys_[i0_]) = ToWire(payload_, keys[i0_]);
+  }
+  raw::cobalt_runtime_run_vi(*instance_, id_, payload_.size());
 }
 ```
-`demo_host.h`, with the include lines left out:
+The function that a callback with a result runs, and the functions of two exports (R16.37), from `app_glue.cc`, the generated glue of `app` (10.2). A `ReadyCallback` runs through `run_i`, which the `runtime` of 10.2 declares and the `runtime` of the source tree does not. `on_suspend` has no payload, and `on_deep_link` has one:
 ```cpp
-namespace cobalt::wasm {
-
-// Indirect structs: the strings and arrays borrow their data.
-struct CobaltDemoPlaylist {
-  std::string_view name;
-  base::span<const std::string_view> urls;
-};
-
-struct CobaltDemoLibrary {
-  std::string_view owner;
-  CobaltDemoPlaylist favorite;
-  base::span<const CobaltDemoPlaylist> all;
-};
-
-using CobaltDemoReadyCallback = base::RepeatingCallback<bool()>;
-using CobaltDemoStatsCallback =
-    base::RepeatingCallback<void(uint32_t frames,
-                                 uint32_t dropped,
-                                 int64_t position,
-                                 double rate,
-                                 bool stalled,
-                                 uint32_t bitrate)>;
-
-// Imports: the host implements these.
-uint32_t cobalt_demo_get_name(const WasmEnvPtr& env,
-                              uint32_t item,
-                              base::span<uint8_t> name);
-void cobalt_demo_set_tags(const WasmEnvPtr& env,
-                          base::span<const std::string_view> tags);
-void cobalt_demo_set_playlist(const WasmEnvPtr& env,
-                              const CobaltDemoPlaylist& playlist);
-void cobalt_demo_set_library(const WasmEnvPtr& env,
-                             const CobaltDemoLibrary& library);
-void cobalt_demo_watch(const WasmEnvPtr& env,
-                       CobaltDemoReadyCallback on_ready,
-                       CobaltDemoStatsCallback on_stats);
-
-// Exports: the host calls these.
-bool cobalt_demo_on_deep_link(const WasmEnvPtr& env, std::string_view url);
-void cobalt_demo_on_tags(const WasmEnvPtr& env,
-                         base::span<const std::string_view> tags);
-uint32_t cobalt_demo_on_message(const WasmEnvPtr& env,
-                                uint32_t channel,
-                                std::string_view text,
-                                double time,
-                                const CobaltPlayerSubsample& range);
-void cobalt_demo_on_sample(const WasmEnvPtr& env,
-                           const CobaltPlayerSample& sample);
-void cobalt_demo_on_library(const WasmEnvPtr& env,
-                            const CobaltDemoLibrary& library);
-
-}  // namespace cobalt::wasm
-```
-`demo_raw.h`, with the include lines left out. `Playlist` and `Library` are indirect structs, so each has a wire struct (R16.31). Every export has a payload, so its raw function has one parameter, the payload size:
-```cpp
-namespace cobalt::wasm {
-
-namespace wire {
-
-struct CobaltDemoPlaylist {
-  Pair name;
-  Pair urls;
-};
-static_assert(sizeof(CobaltDemoPlaylist) == 16 &&
-              alignof(CobaltDemoPlaylist) == 4);
-static_assert(offsetof(CobaltDemoPlaylist, name) == 0);
-static_assert(offsetof(CobaltDemoPlaylist, urls) == 8);
-
-struct CobaltDemoLibrary {
-  Pair owner;
-  CobaltDemoPlaylist favorite;
-  Pair all;
-};
-static_assert(sizeof(CobaltDemoLibrary) == 32 &&
-              alignof(CobaltDemoLibrary) == 4);
-static_assert(offsetof(CobaltDemoLibrary, owner) == 0);
-static_assert(offsetof(CobaltDemoLibrary, favorite) == 8);
-static_assert(offsetof(CobaltDemoLibrary, all) == 24);
-
-}  // namespace wire
-
-namespace raw {
-
-// Imports: the glue defines these.
-uint32_t cobalt_demo_get_name(WasmEnv& env,
-                              uint32_t item,
-                              uint32_t name,
-                              uint32_t name_count);
-void cobalt_demo_set_tags(WasmEnv& env, uint32_t tags, uint32_t tags_count);
-void cobalt_demo_set_playlist(WasmEnv& env, uint32_t playlist);
-void cobalt_demo_set_library(WasmEnv& env, uint32_t library);
-void cobalt_demo_watch(WasmEnv& env, uint32_t on_ready, uint32_t on_stats);
-
-// Exports: the engine's export binding defines these.
-uint32_t cobalt_demo_on_deep_link(WasmEnv& env, uint32_t payload_size);
-void cobalt_demo_on_tags(WasmEnv& env, uint32_t payload_size);
-uint32_t cobalt_demo_on_message(WasmEnv& env, uint32_t payload_size);
-void cobalt_demo_on_sample(WasmEnv& env, uint32_t payload_size);
-void cobalt_demo_on_library(WasmEnv& env, uint32_t payload_size);
-
-}  // namespace raw
-}  // namespace cobalt::wasm
-```
-`demo_glue.cc`. `Sample` is a struct of `player`, and `demo` passes it in an export, so this file has its `ToWire` (R16.41):
-```cpp
-#include <stddef.h>
-#include <string.h>
-
-#include "base/functional/bind.h"
-#include "cobalt/wasm/gen/host/demo_host.h"
-#include "cobalt/wasm/gen/host/demo_raw.h"
-#include "cobalt/wasm/gen/host/player_raw.h"
-#include "cobalt/wasm/gen/host/runtime_raw.h"
-#include "cobalt/wasm/host/core/guest_memory.h"
-#include "cobalt/wasm/host/core/payload.h"
-#include "cobalt/wasm/host/core/wasm_env.h"
-#include "cobalt/wasm/host/core/wire.h"
-
-namespace cobalt::wasm {
-
-namespace {
-
-bool GuestValue(WasmEnv& env, uint32_t address, CobaltDemoPlaylist* out) {
-  const wire::CobaltDemoPlaylist* in_;
-  if (!GuestValue(env, address, &in_)) {
-    return false;
-  }
-  if (!GuestString(env, in_->name.address, in_->name.count, &out->name)) {
-    return false;
-  }
-  base::span<const wire::Pair> urls_wire_;
-  if (!GuestArray(env, in_->urls.address, in_->urls.count, &urls_wire_)) {
-    return false;
-  }
-  auto* urls_data_ = static_cast<std::string_view*>(
-      env.import_arena().Allocate(urls_wire_.size() *
-                                  sizeof(std::string_view)));
-  base::span<std::string_view> urls_ = UNSAFE_BUFFERS(
-      base::span<std::string_view>(urls_data_, urls_wire_.size()));
-  for (size_t i0_ = 0; i0_ < urls_wire_.size(); ++i0_) {
-    if (!GuestString(env, urls_wire_[i0_].address, urls_wire_[i0_].count,
-                     &urls_[i0_])) {
-      return false;
-    }
-  }
-  out->urls = urls_;
-  return true;
-}
-
-bool GuestValue(WasmEnv& env, uint32_t address, CobaltDemoLibrary* out) {
-  const wire::CobaltDemoLibrary* in_;
-  if (!GuestValue(env, address, &in_)) {
-    return false;
-  }
-  if (!GuestString(env, in_->owner.address, in_->owner.count, &out->owner)) {
-    return false;
-  }
-  if (!GuestValue(env, address + offsetof(wire::CobaltDemoLibrary, favorite),
-                  &out->favorite)) {
-    return false;
-  }
-  base::span<const wire::CobaltDemoPlaylist> all_wire_;
-  if (!GuestArray(env, in_->all.address, in_->all.count, &all_wire_)) {
-    return false;
-  }
-  auto* all_data_ = static_cast<CobaltDemoPlaylist*>(
-      env.import_arena().Allocate(all_wire_.size() *
-                                  sizeof(CobaltDemoPlaylist)));
-  base::span<CobaltDemoPlaylist> all_ = UNSAFE_BUFFERS(
-      base::span<CobaltDemoPlaylist>(all_data_, all_wire_.size()));
-  for (uint32_t i0_ = 0; i0_ < all_wire_.size(); ++i0_) {
-    if (!GuestValue(env,
-                    in_->all.address + i0_ * sizeof(wire::CobaltDemoPlaylist),
-                    &all_[i0_])) {
-      return false;
-    }
-  }
-  out->all = all_;
-  return true;
-}
-
-wire::CobaltPlayerSample ToWire(Payload& payload,
-                                const CobaltPlayerSample& value) {
-  wire::CobaltPlayerSample wire_;
-  UNSAFE_BUFFERS(memset(&wire_, 0, sizeof(wire_)));
-  wire_.timestamp = value.timestamp;
-  wire_.data = payload.AppendArray(value.data.data(), value.data.size(),
-                                   sizeof(uint8_t));
-  wire_.key_id = value.key_id;
-  wire_.subsamples = payload.AppendArray(value.subsamples.data(),
-                                         value.subsamples.size(),
-                                         sizeof(CobaltPlayerSubsample));
-  return wire_;
-}
-
-wire::CobaltDemoPlaylist ToWire(Payload& payload,
-                                const CobaltDemoPlaylist& value) {
-  wire::CobaltDemoPlaylist wire_;
-  UNSAFE_BUFFERS(memset(&wire_, 0, sizeof(wire_)));
-  wire_.name = payload.AppendString(value.name);
-  auto* urls_ = static_cast<wire::Pair*>(payload.AllocateArray(
-      value.urls.size(), sizeof(wire::Pair), &wire_.urls));
-  for (size_t i0_ = 0; i0_ < value.urls.size(); ++i0_) {
-    UNSAFE_BUFFERS(urls_[i0_]) = payload.AppendString(value.urls[i0_]);
-  }
-  return wire_;
-}
-
-wire::CobaltDemoLibrary ToWire(Payload& payload,
-                               const CobaltDemoLibrary& value) {
-  wire::CobaltDemoLibrary wire_;
-  UNSAFE_BUFFERS(memset(&wire_, 0, sizeof(wire_)));
-  wire_.owner = payload.AppendString(value.owner);
-  wire_.favorite = ToWire(payload, value.favorite);
-  auto* all_ = static_cast<wire::CobaltDemoPlaylist*>(payload.AllocateArray(
-      value.all.size(), sizeof(wire::CobaltDemoPlaylist), &wire_.all));
-  for (size_t i0_ = 0; i0_ < value.all.size(); ++i0_) {
-    UNSAFE_BUFFERS(all_[i0_]) = ToWire(payload, value.all[i0_]);
-  }
-  return wire_;
-}
-
 // typedef bool ReadyCallback();
-bool RunCobaltDemoReadyCallback(const WasmEnvPtr& env_, uint32_t id_) {
+bool RunCobaltAppReadyCallback(const WasmEnvPtr& env_, uint32_t id_) {
   WasmEnv* instance_ = env_.get();
   if (!instance_) {
     return false;
@@ -2068,117 +1866,20 @@ bool RunCobaltDemoReadyCallback(const WasmEnvPtr& env_, uint32_t id_) {
   return raw::cobalt_runtime_run_i(*instance_, id_) != 0;
 }
 
-// typedef void StatsCallback(uint32_t frames, uint32_t dropped,
-//                            int64_t position, double rate, bool stalled,
-//                            uint32_t bitrate);
-// Six scalar parameters, more than MAX_CALLBACK_PARAMS: in the payload (R13.9).
-void RunCobaltDemoStatsCallback(const WasmEnvPtr& env_,
-                                uint32_t id_,
-                                uint32_t frames,
-                                uint32_t dropped,
-                                int64_t position,
-                                double rate,
-                                bool stalled,
-                                uint32_t bitrate) {
-  WasmEnv* instance_ = env_.get();
+// ...
+
+// MODULE_EXPORT void on_suspend(bool will_resume);
+void cobalt_app_on_suspend(const WasmEnvPtr& env, bool will_resume) {
+  WasmEnv* instance_ = env.get();
   if (!instance_) {
     return;
   }
   auto export_scope_ = instance_->BeginExport();
-  struct Header_ {
-    uint32_t frames;
-    uint32_t dropped;
-    alignas(8) int64_t position;
-    alignas(8) double rate;
-    bool stalled;
-    uint32_t bitrate;
-  };
-  static_assert(sizeof(Header_) == 32 && alignof(Header_) == 8);
-  Payload& payload_ = instance_->export_payload();
-  auto* header_ =
-      static_cast<Header_*>(payload_.AllocateHeader(sizeof(Header_)));
-  header_->frames = frames;
-  header_->dropped = dropped;
-  header_->position = position;
-  header_->rate = rate;
-  header_->stalled = stalled;
-  header_->bitrate = bitrate;
-  raw::cobalt_runtime_run_vi(*instance_, id_, payload_.size());
+  raw::cobalt_app_on_suspend(*instance_, will_resume ? 1 : 0);
 }
-
-}  // namespace
-
-namespace raw {
-
-// MODULE_IMPORT uint32_t get_name(uint32_t item, ARRAY(uint8_t)* name);
-uint32_t cobalt_demo_get_name(WasmEnv& env,
-                              uint32_t item,
-                              uint32_t name,
-                              uint32_t name_count) {
-  auto import_scope_ = env.BeginImport();
-  base::span<uint8_t> name_;
-  if (!GuestArray(env, name, name_count, &name_)) {
-    return 0;
-  }
-  return cobalt::wasm::cobalt_demo_get_name(env.GetWeakPtr(), item, name_);
-}
-
-// MODULE_IMPORT void set_tags(ARRAY(string) tags);
-void cobalt_demo_set_tags(WasmEnv& env, uint32_t tags, uint32_t tags_count) {
-  auto import_scope_ = env.BeginImport();
-  base::span<const wire::Pair> tags_wire_;
-  if (!GuestArray(env, tags, tags_count, &tags_wire_)) {
-    return;
-  }
-  auto* tags_data_ = static_cast<std::string_view*>(
-      env.import_arena().Allocate(tags_wire_.size() *
-                                  sizeof(std::string_view)));
-  base::span<std::string_view> tags_ = UNSAFE_BUFFERS(
-      base::span<std::string_view>(tags_data_, tags_wire_.size()));
-  for (size_t i0_ = 0; i0_ < tags_wire_.size(); ++i0_) {
-    if (!GuestString(env, tags_wire_[i0_].address, tags_wire_[i0_].count,
-                     &tags_[i0_])) {
-      return;
-    }
-  }
-  cobalt::wasm::cobalt_demo_set_tags(env.GetWeakPtr(), tags_);
-}
-
-// MODULE_IMPORT void set_playlist(Playlist playlist);
-void cobalt_demo_set_playlist(WasmEnv& env, uint32_t playlist) {
-  auto import_scope_ = env.BeginImport();
-  CobaltDemoPlaylist playlist_;
-  if (!GuestValue(env, playlist, &playlist_)) {
-    return;
-  }
-  cobalt::wasm::cobalt_demo_set_playlist(env.GetWeakPtr(), playlist_);
-}
-
-// MODULE_IMPORT void set_library(Library library);
-void cobalt_demo_set_library(WasmEnv& env, uint32_t library) {
-  auto import_scope_ = env.BeginImport();
-  CobaltDemoLibrary library_;
-  if (!GuestValue(env, library, &library_)) {
-    return;
-  }
-  cobalt::wasm::cobalt_demo_set_library(env.GetWeakPtr(), library_);
-}
-
-// MODULE_IMPORT void watch(ReadyCallback on_ready, StatsCallback on_stats);
-void cobalt_demo_watch(WasmEnv& env, uint32_t on_ready, uint32_t on_stats) {
-  auto import_scope_ = env.BeginImport();
-  cobalt::wasm::cobalt_demo_watch(
-      env.GetWeakPtr(),
-      base::BindRepeating(&RunCobaltDemoReadyCallback, env.GetWeakPtr(),
-                          on_ready),
-      base::BindRepeating(&RunCobaltDemoStatsCallback, env.GetWeakPtr(),
-                          on_stats));
-}
-
-}  // namespace raw
 
 // MODULE_EXPORT bool on_deep_link(string url);
-bool cobalt_demo_on_deep_link(const WasmEnvPtr& env, std::string_view url) {
+bool cobalt_app_on_deep_link(const WasmEnvPtr& env, std::string_view url) {
   WasmEnv* instance_ = env.get();
   if (!instance_) {
     return false;
@@ -2192,158 +1893,79 @@ bool cobalt_demo_on_deep_link(const WasmEnvPtr& env, std::string_view url) {
   auto* header_ =
       static_cast<Header_*>(payload_.AllocateHeader(sizeof(Header_)));
   header_->url = payload_.AppendString(url);
-  return raw::cobalt_demo_on_deep_link(*instance_, payload_.size()) != 0;
+  return raw::cobalt_app_on_deep_link(*instance_, payload_.size()) != 0;
 }
-
-// MODULE_EXPORT void on_tags(ARRAY(string) tags);
-void cobalt_demo_on_tags(const WasmEnvPtr& env,
-                         base::span<const std::string_view> tags) {
-  WasmEnv* instance_ = env.get();
-  if (!instance_) {
-    return;
-  }
-  auto export_scope_ = instance_->BeginExport();
-  struct Header_ {
-    wire::Pair tags;
-  };
-  static_assert(sizeof(Header_) == 8 && alignof(Header_) == 4);
-  Payload& payload_ = instance_->export_payload();
-  auto* header_ =
-      static_cast<Header_*>(payload_.AllocateHeader(sizeof(Header_)));
-  auto* tags_ = static_cast<wire::Pair*>(payload_.AllocateArray(
-      tags.size(), sizeof(wire::Pair), &header_->tags));
-  for (size_t i0_ = 0; i0_ < tags.size(); ++i0_) {
-    UNSAFE_BUFFERS(tags_[i0_]) = payload_.AppendString(tags[i0_]);
-  }
-  raw::cobalt_demo_on_tags(*instance_, payload_.size());
-}
-
-// MODULE_EXPORT uint32_t on_message(uint32_t channel, string text, double time,
-//                                   player::Subsample range);
-uint32_t cobalt_demo_on_message(const WasmEnvPtr& env,
-                                uint32_t channel,
-                                std::string_view text,
-                                double time,
-                                const CobaltPlayerSubsample& range) {
-  WasmEnv* instance_ = env.get();
-  if (!instance_) {
-    return 0;
-  }
-  auto export_scope_ = instance_->BeginExport();
-  struct Header_ {
-    uint32_t channel;
-    wire::Pair text;
-    alignas(8) double time;
-    CobaltPlayerSubsample range;
-  };
-  static_assert(sizeof(Header_) == 32 && alignof(Header_) == 8);
-  Payload& payload_ = instance_->export_payload();
-  auto* header_ =
-      static_cast<Header_*>(payload_.AllocateHeader(sizeof(Header_)));
-  header_->channel = channel;
-  header_->text = payload_.AppendString(text);
-  header_->time = time;
-  header_->range = range;
-  return raw::cobalt_demo_on_message(*instance_, payload_.size());
-}
-
-// MODULE_EXPORT void on_sample(player::Sample sample);
-void cobalt_demo_on_sample(const WasmEnvPtr& env,
-                           const CobaltPlayerSample& sample) {
-  WasmEnv* instance_ = env.get();
-  if (!instance_) {
-    return;
-  }
-  auto export_scope_ = instance_->BeginExport();
-  struct Header_ {
-    wire::CobaltPlayerSample sample;
-  };
-  static_assert(sizeof(Header_) == 40 && alignof(Header_) == 8);
-  Payload& payload_ = instance_->export_payload();
-  auto* header_ =
-      static_cast<Header_*>(payload_.AllocateHeader(sizeof(Header_)));
-  header_->sample = ToWire(payload_, sample);
-  raw::cobalt_demo_on_sample(*instance_, payload_.size());
-}
-
-// MODULE_EXPORT void on_library(Library library);
-void cobalt_demo_on_library(const WasmEnvPtr& env,
-                            const CobaltDemoLibrary& library) {
-  WasmEnv* instance_ = env.get();
-  if (!instance_) {
-    return;
-  }
-  auto export_scope_ = instance_->BeginExport();
-  struct Header_ {
-    wire::CobaltDemoLibrary library;
-  };
-  static_assert(sizeof(Header_) == 32 && alignof(Header_) == 4);
-  Payload& payload_ = instance_->export_payload();
-  auto* header_ =
-      static_cast<Header_*>(payload_.AllocateHeader(sizeof(Header_)));
-  header_->library = ToWire(payload_, library);
-  raw::cobalt_demo_on_library(*instance_, payload_.size());
-}
-
-}  // namespace cobalt::wasm
 ```
 
-### 16.11 Resources
+### 16.10 Resources
 Host code often keeps something for an instance that the guest names by a number: a timer, a player. Such a thing is a *resource*, and the number is its *handle*. The env of the instance owns the resources of the instance, so that they end with it.
 
+From `cobalt/wasm/host/core/wasm_resource.h`:
 ```cpp
-// wasm_resource.h
 enum class WasmResourceType : uint16_t {
-  kUnknown = 0,  // No resource has it.
+  kUnknown = 0,  // Not the type of a class: no resource has it.
   kSystemTimer = 1,
 };
 
+// ...
 class WasmResource {
  public:
+  // ...
   virtual ~WasmResource();
-  uint32_t handle() const;
-  WasmResourceType type() const;
+
+  // The handle that the env gave it. 0 until the env has it.
+  uint32_t handle() const { return handle_; }
+
+  WasmResourceType type() const { return type_; }
 
  protected:
+  // `type` is the value of the class. It is not kUnknown.
   explicit WasmResource(WasmResourceType type);
 
  private:
+  // ...
   virtual void OnWasmEnvShutdown() {}
+  // ...
 };
-
-// wasm_env.h, in WasmEnv
-uint32_t AddResource(std::unique_ptr<WasmResource> resource);
-WasmResource* GetResource(uint32_t handle, WasmResourceType type);
-void RemoveResource(uint32_t handle, WasmResourceType type);
+```
+From `cobalt/wasm/host/core/wasm_env.h`, in the class `WasmEnv`. Each of the three has a comment there:
+```cpp
+  uint32_t AddResource(std::unique_ptr<WasmResource> resource);
+  // ...
+  WasmResource* GetResource(uint32_t handle, WasmResourceType type);
+  // ...
+  void RemoveResource(uint32_t handle, WasmResourceType type);
 ```
 
-- **R16.43** A resource is an object of a class that is derived from `WasmResource`. Each such class has one value of the enum `WasmResourceType`, and gives it to the constructor of `WasmResource`. A new class of resources adds its value to the enum.
-- **R16.44** `AddResource` gives a resource to the env, which owns it from then on, and returns the resource's handle. A handle is a `uint32_t` that is not 0, and no two resources of an instance have the same handle at the same time. Host code passes the handle to the guest as a value of the IDL: in the source tree, as the typedef `Handle` of `runtime.widl`. An instance has at most 65,536 resources at a time. Adding one more is a fault (15.1), and the result is 0.
-- **R16.45** `GetResource(handle, type)` returns the resource with that handle, or null if the instance has no such resource, or if the resource is of another type. A handle comes from the guest, so it can be any number. Host code MUST get a resource from a handle with `GetResource`, and MUST cast the result only to the class of `type`. What an import does with a handle that names no resource of its type is its own choice: nothing, or a fault.
+- **R16.43** A resource is an object of a class that is derived from `WasmResource`. Each such class has one value of the enum `WasmResourceType`, and gives it to the constructor of `WasmResource`. A new class of resources adds its value to the enum. No class has the value `kUnknown`: the constructor of `WasmResource` treats it as a fatal error of the host.
+- **R16.44** `AddResource` gives a resource to the env, which owns it from then on, and returns the resource's handle. A handle is a `uint32_t` that is not 0, and no two resources of an instance have the same handle at the same time. Host code passes the handle to the guest as a value of the IDL: in the source tree, as the typedef `Handle` of `runtime.widl`. An instance has at most 65,536 resources at a time. Adding one more is a fault (15.1), and the result is 0. On a dead instance the result is 0 too. In both cases `AddResource` destroys the resource. `AddResource` treats a null pointer, and a resource that has a handle already, as a fatal error of the host.
+- **R16.45** `GetResource(handle, type)` returns the resource with that handle, or null if the instance has no such resource, or if the resource is of another type. A `type` of `kUnknown` is a fatal error of the host, here and in `RemoveResource`. A handle comes from the guest, so it can be any number. Host code MUST get a resource from a handle with `GetResource`, and MUST cast the result only to the class of `type`. What an import does with a handle that names no resource of its type is its own choice: nothing, or a fault.
 - **R16.46** `RemoveResource(handle, type)` destroys the resource with that handle. Where `GetResource` returns null, it does nothing. From then on the handle names no resource. A resource MAY remove itself: it is destroyed before `RemoveResource` returns.
 - **R16.47** When the instance ends, the env calls `OnWasmEnvShutdown()` of every resource that it still has, and then destroys them (R15.7). The function is private: only the env calls it, and a class of resources overrides it. Every resource is told before one is destroyed, and the order among the resources is not defined: a resource that uses another one lets go of it in `OnWasmEnvShutdown()`. A resource that host code removes is not told: it is only destroyed.
 - **R16.48** A resource is created, used and destroyed on the instance's thread. It MUST NOT keep a `WasmEnv*` or a `WasmEnv&` (R16.6): it keeps a `WasmEnvPtr`, which is null when `OnWasmEnvShutdown()` or its destructor runs at the end of the instance.
 
 *Informative.* A handle has the index of a slot of the env in its low 16 bits, and the generation of that slot in its high 16 bits, as a callback id of the guest binding has (R17.40). The env reuses the slot of a resource that is gone, with the next generation. So a handle of an earlier resource finds nothing, until its slot has been used 65,534 more times. Adding, getting and removing a resource each take constant time.
 
-*Example.* A class of resources, and how an import gets one from a handle of the guest:
+*Example.* A class of resources, and how the imports of `system` use it. The source tree has the value `kSystemTimer`, and no class for it: `cobalt/wasm/host/stub/system_stub.cc` stands in for the host code of `system`, and makes no timer. So the example is written for this document. It leaves out what makes the timer run:
 ```cpp
 class SystemTimer final : public WasmResource {
  public:
   static constexpr WasmResourceType kType = WasmResourceType::kSystemTimer;
 
-  // The timer with `handle`, or null if the handle is not one of a timer.
-  static SystemTimer* FromHandle(WasmEnv& env, uint32_t handle) {
-    return static_cast<SystemTimer*>(env.GetResource(handle, kType));
-  }
-
-  SystemTimer() : WasmResource(kType) {}
+  explicit SystemTimer(CobaltSystemTimerCallback callback)
+      : WasmResource(kType), callback_(std::move(callback)) {}
+  // ...
 };
 
-// In an import that makes a timer:
-//   return env->AddResource(std::make_unique<SystemTimer>());
-// In an import that cancels one:
-//   env->RemoveResource(timer, SystemTimer::kType);
+// In cobalt_system_set_timer(), which returns the handle of the timer:
+return env->AddResource(std::make_unique<SystemTimer>(std::move(callback)));
+
+// In cobalt_system_cancel_timer():
+env->RemoveResource(timer, SystemTimer::kType);
+
+// To use a timer: null if `timer` is not the handle of one (R16.45).
+auto* found = static_cast<SystemTimer*>(
+    env->GetResource(timer, SystemTimer::kType));
 ```
 
 ---
@@ -2355,13 +1977,17 @@ Part V defines the Rust code that the IDL generator writes for the guest. The na
 ## 17. The Rust guest binding
 
 ### 17.1 Generated files
-- **R17.1** For each interface that has declarations (R4.9), `runtime` included, the IDL generator writes three Rust source files, named after the interface. A file has nothing but its first comment if the interface has nothing for it. The first comment says which IDL file the file is generated from, and what it is. It can end with a paragraph that tells how the file is made again, such as "To change this file, change the IDL file and run cobalt/wasm/tools/regen.py.", and a file can have a licence comment before it. The examples of this document leave those two out. As in chapter 16, the examples show the generated code, with comments that are written for this document, and their lines can be broken in other places.
+- **R17.1** For each interface that has declarations (R4.9), `runtime` included, the IDL generator writes three Rust source files, named after the interface. A file has nothing but its first comment if the interface has nothing for it. The first comment says which IDL file the file is generated from, and what it is. It can end with a paragraph that tells how the file is made again, such as "To change this file, change the IDL file and run cobalt/wasm/tools/regen.py.", and a file can have a licence comment before it.
 
 | File | Content | Used by |
 |---|---|---|
-| `<interface>.rs` | the API: the interface's constants, types and callback types (17.3, 17.5); a function for each import (17.4); the trait for the exports (17.6). Every function body is one line, which calls the glue. | app code |
+| `<interface>.rs` | the API: the interface's constants, types and callback types (17.3, 17.5); a function for each import (17.4); the trait for the exports (17.6). Every function body is one call of the glue. | app code |
 | `<interface>_raw.rs` | the raw ABI (17.7), which is Wasm values and layouts only: the declaration of each Wasm import, the definition of each Wasm export, and the layout checks of every struct and enum | the glue |
 | `<interface>_glue.rs` | the glue (17.8): the code between the two | the two other files |
+
+  `<interface>.rs` is the file that people read, so it has the comment that the IDL file has for each thing that is in it. Above the code for an import, an export or a callback type, `<interface>.rs` and `<interface>_glue.rs` also have the IDL declaration itself as a comment; the run functions of `runtime` have none. `<interface>_raw.rs` has none of these comments.
+
+  The examples of generated Rust code in this document are parts of generated files, as the IDL generator writes them, with their comments and their line breaks: the files of the source tree, in `cobalt/wasm/gen/guest/`, and the files of `app` and of the `runtime` of 10.2, which are not in the source tree. An example leaves out the licence comment and the first comment of a file, and a line `// ...` stands for lines that it leaves out. The examples of app code are written for this document.
 
 *Informative.* These are the three layers of the C++ files of 16.1. Rust needs no engine binding: the Rust compiler makes the Wasm imports and exports itself. An import, an export, a callback type and a struct each use the files like this:
 
@@ -2372,15 +1998,12 @@ Part V defines the Rust code that the IDL generator writes for the guest. The na
 | a callback type | the struct, and its function `new` | nothing: a callback runs through a run function of `runtime` (R13.7) | what `new` does, what dropping the struct does, and what the callback does when the host runs it |
 | a struct | the struct | its layout checks | for an indirect struct, the function that resolves one in a payload |
 
-A function has the same name in all three files. They are three modules, so the names do not clash: `player::cobalt_player_create`, `player_glue::cobalt_player_create` and `player_raw::cobalt_player_create`.
+A function has the same name in all three files. They are three modules, so the names do not clash: `system::cobalt_system_set_timer`, `system_glue::cobalt_system_set_timer` and `system_raw::cobalt_system_set_timer`.
 
-- **R17.2** The IDL generator also writes `lib.rs`, the root of the binding crate, once for all IDL files. It has `#![no_std]` and `extern crate alloc;` (R17.6). It declares the support files (17.2) and the three files of every interface that has declarations (R17.1) as modules. Only the `<interface>` modules are public. The support modules have `#[allow(dead_code)]`, because the interfaces of a build need not use all of the support code. The binding crate holds nothing else: app code is in another crate, which uses it. The support files MAY be in another directory than `lib.rs`. `lib.rs` then names each of them with a `#[path]` attribute above its `mod` line, such as `#[path = "../wire.rs"]` above `mod wire;`. The modules keep their names in the crate, so nothing else changes.
+- **R17.2** The IDL generator also writes `lib.rs`, the root of the binding crate, once for all IDL files. It has `#![no_std]` and `extern crate alloc;` (R17.6). It declares the support files (17.2) and the three files of every interface that has declarations (R17.1) as modules. Only the `<interface>` modules are public. The support modules have `#[allow(dead_code)]`, because the interfaces of a build need not use all of the support code. The binding crate holds nothing else: app code is in another crate, which uses it. The support files MAY be in another directory than `lib.rs`. `lib.rs` then names each of them with a `#[path]` attribute above its `mod` line. In the source tree, the generated files are in `cobalt/wasm/gen/guest/` and the support files in `cobalt/wasm/guest/`, so `lib.rs` has `#[path = "../../guest/wire.rs"]` above `mod wire;`. The modules keep their names in the crate, so nothing else changes.
 
-*Example.* `lib.rs` for the interfaces `runtime`, `player` and `demo`:
+*Example.* From `cobalt/wasm/gen/guest/lib.rs`: its attribute, the first of the four support modules, and the modules of the first and of the last interface:
 ```rust
-//! Generated, once for all IDL files. The crate of the guest binding: the
-//! support code and the generated files of every interface. It uses `core`
-//! and `alloc` only, so it builds with or without the standard library.
 #![no_std]
 
 extern crate alloc;
@@ -2388,32 +2011,26 @@ extern crate alloc;
 // Support code. App code can't use it (R17.6). The interfaces of a build need
 // not use all of it.
 #[allow(dead_code)]
+#[path = "../../guest/callbacks.rs"]
 mod callbacks;
-#[allow(dead_code)]
-mod panics;
-#[allow(dead_code)]
-mod payload;
-#[allow(dead_code)]
-mod wire;
+// ...
 
 // Generated, three files for each interface. App code sees `<interface>.rs`
 // only: `<interface>_raw.rs` and `<interface>_glue.rs` are private.
-pub mod demo;
-mod demo_glue;
-mod demo_raw;
-pub mod player;
-mod player_glue;
-mod player_raw;
-pub mod runtime;
-mod runtime_glue;
-mod runtime_raw;
+pub mod drm;
+mod drm_glue;
+mod drm_raw;
+// ...
+pub mod system;
+mod system_glue;
+mod system_raw;
 ```
 - **R17.3** Every generated name follows 5.5. Every declaration of 17.3 to 17.6 in `<interface>.rs` is public. The names differ across interfaces (R5.14), so the items of all interfaces can be brought into one scope. The items of `<interface>_raw.rs` and `<interface>_glue.rs` are visible inside the binding crate only, except the macro of R17.23. A generated file has a `use` line for each thing of another file that it uses, and for nothing else.
 - **R17.4** No field or parameter name is a Rust keyword (R5.15), so the generated code writes each name as it is, and has no raw identifier.
 - **R17.5** App code uses the `<interface>` modules only. It can't use a raw item (17.7), a glue function (17.8) or the support code (17.2).
 
 ### 17.2 Support code
-The generated code builds on a small amount of hand-written code, which is the same for every interface. It is four files of the binding crate, in `cobalt/wasm/guest/`. `lib.rs`, which the IDL generator writes, is in 17.1.
+The generated code builds on a small amount of hand-written code, which is the same for every interface. It is four files of the binding crate, in `cobalt/wasm/guest/`. The generated files are in `cobalt/wasm/gen/guest/`, and `lib.rs` (17.1), which is one of them, names each support file with `#[path = "../../guest/<module>.rs"]` (R17.2).
 
 | File | What it is for |
 |---|---|
@@ -2430,7 +2047,7 @@ The generated code builds on a small amount of hand-written code, which is the s
 
 | IDL declaration | Rust |
 |---|---|
-| constant | a `pub const` of the matching type; `&str` for a `string` constant |
+| constant | a `pub const` of the matching type; `&str` for a `string` constant. A constant whose type is a typedef has the built-in type that the typedef names, and not the alias (R6.19). |
 | enum | a `#[repr(u32)]` enum. Its variants have the names of 5.5. It derives `Clone`, `Copy`, `PartialEq`, `Eq` and `Debug`. |
 | typedef of a number type, `bool` or `ARRAY(T, N)`, or of another such typedef | a type alias (`pub type`) |
 | typedef of `ARRAY(T)`, or of another such typedef | no type of its own: wherever it is used, the generated code writes the type it names |
@@ -2453,6 +2070,34 @@ The generated code builds on a small amount of hand-written code, which is the s
 - **R17.11** No two enumerators of an enum have the same value (R6.8), so every enumerator is a variant of the Rust enum.
 - **R17.12** The binding panics if the host sends an enum value that the enum does not declare (R6.10), as the result of an import or as a scalar argument of an export or a callback. It does not check an enum inside a struct, an array or a `*` value that the guest receives (R17.35).
 
+*Example.* An indirect struct, an enum and a plain struct, from `cobalt/wasm/gen/guest/drm.rs`. `drm.widl` has `typedef ARRAY(uint8_t) KeyId;`, which gets no type of its own: the field `KeyId key_id` of `KeyInfo` is a `&'a [u8]`.
+```rust
+// A key of a session, and its status.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct CobaltDrmKeyInfo<'a> {
+    pub key_id: &'a [u8],
+    pub status: CobaltDrmKeyStatus,
+}
+
+// The encryption scheme of a sample, as ISO/IEC 23001 part 7 defines it.
+#[repr(u32)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CobaltDrmEncryptionScheme {
+    AesCtr = 0,
+    AesCbc = 1,
+}
+
+// The encryption pattern of a sample, as ISO/IEC 23001 part 7 defines it.
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct CobaltDrmEncryptionPattern {
+    pub crypt_byte_block: u32,
+    pub skip_byte_block: u32,
+}
+```
+A typedef of a number type is an alias: `typedef int64_t Timestamp;` of `system` (10.1) is `pub type CobaltSystemTimestamp = i64;` in `system.rs`. A constant whose type is a typedef does not have the alias as its type: `const Handle INVALID_HANDLE = 0;` of `runtime` (4.7) is `pub const COBALT_RUNTIME_INVALID_HANDLE: u32 = 0;` in `runtime.rs`. A fixed-size array is in the struct itself: the field `ARRAY(float, 12) custom_primary_matrix` of `ColorMetadata` in `media.widl` is `pub custom_primary_matrix: [f32; 12]` in `media.rs`.
+
 ### 17.4 Imports
 - **R17.13** For each import of an interface other than `runtime`, `<interface>.rs` has a public function with the import's generated name. It has one parameter for each IDL parameter, with the same name and this type:
 
@@ -2470,15 +2115,37 @@ The generated code builds on a small amount of hand-written code, which is the s
 | `T*`, a value (R6.38) | `&mut T` |
 | `ARRAY(T)*`, a buffer (R6.39) | `&mut [T]` |
 
-  A typedef is written as its generated alias, where it has one (R17.8): a parameter of the type `KeyId` is `&CobaltPlayerKeyId`. A lifetime is not written in a parameter: `ARRAY(string)` is `&[&str]`, and an array of an indirect struct `S` is `&[S<'_>]`. The result is `()`, or the Rust type of the IDL result.
+  A typedef is written as its generated alias, where it has one (R17.8): a parameter of the type `Handle` is `CobaltRuntimeHandle`, and one of the type `Timestamp*` is `&mut CobaltSystemTimestamp`. A lifetime is not written in a parameter: `ARRAY(string)` is `&[&str]`, and an array of an indirect struct `S` is `&[S<'_>]`. The result is `()`, or the Rust type of the IDL result.
 - **R17.14** The function is safe to call. It passes its arguments as chapter 12 says, and calls the Wasm import (R17.36).
 - **R17.15** For an `ARRAY(T)*` parameter, the buffer is the slice that the caller passes. When the import returns, the slice holds what the host left. Its length does not change.
 - **R17.16** The Wasm import itself is declared in `<interface>_raw.rs` (R17.26), with the import namespace and name of R12.1. App code can't call it.
 
+*Example.* The function of `MODULE_IMPORT Handle set_timer(uint32_t delay_ms, bool repeat, TimerCallback callback);` of `system` (10.1), from `cobalt/wasm/gen/guest/system.rs`:
+```rust
+pub fn cobalt_system_set_timer(
+    delay_ms: u32,
+    repeat: bool,
+    callback: &CobaltSystemTimerCallback,
+) -> CobaltRuntimeHandle {
+    system_glue::cobalt_system_set_timer(delay_ms, repeat, callback)
+}
+```
+The other types of parameters are in these functions. In the same file, `cobalt_system_monotonic_time` takes `time: &mut CobaltSystemTimestamp` for `Timestamp* time`. In `player.rs`, `cobalt_player_get_preferred_output_mode` takes an indirect struct, `creation_param: &CobaltPlayerCreationParam<'_>`, and returns the enum `CobaltPlayerOutputMode`, and `cobalt_player_write_audio_samples` takes an array of indirect structs, `samples: &[CobaltPlayerAudioSample<'_>]`. In `drm.rs`, `cobalt_drm_get_metrics` takes a buffer, `metrics: &mut [u8]`. In `app.rs`, the generated API of `app` (10.2), `cobalt_app_set_tags` takes an array of strings, `tags: &[&str]`.
+
 ### 17.5 Callbacks
-- **R17.17** For each callback type, `<interface>.rs` has a public struct with the type's generated name, and a function `new` that makes one from a closure:
+- **R17.17** For each callback type, `<interface>.rs` has a public struct with the type's generated name, and a function `new` that makes one from a closure. For `typedef void ErrorCallback(Handle player, Error error, string message);`, from `cobalt/wasm/gen/guest/player.rs`:
   ```rust
-  pub fn new(f: impl FnMut(u32, &str) + 'static) -> CobaltPlayerErrorCallback
+  pub struct CobaltPlayerErrorCallback {
+      pub(crate) id: u32,
+  }
+
+  impl CobaltPlayerErrorCallback {
+      pub fn new(
+          f: impl FnMut(CobaltRuntimeHandle, CobaltPlayerError, &str) + 'static,
+      ) -> CobaltPlayerErrorCallback {
+          player_glue::new_cobalt_player_error_callback(f)
+      }
+  }
   ```
   The closure's parameters are those of the callback type, with the types of 17.6, and its result is the callback type's result.
 - **R17.18** `new` registers the closure. The callback is *in use* (13.2) from then until the struct is dropped. Dropping the struct drops the closure. If the closure is running (R17.20), it is dropped when its call returns.
@@ -2487,6 +2154,8 @@ The generated code builds on a small amount of hand-written code, which is the s
 - **R17.21** The closure's `&str`, slice, array and struct arguments, and what they refer to, are valid only during the call (R7.13).
 
 *Informative.* The host never runs a callback or calls an export while the guest is inside a call to an import (R7.15). So a closure, or an export function, never starts while other app code is in the middle of its work.
+
+*Example.* `CobaltSystemTimerCallback` in `system.rs` is the struct of a callback type with no parameters and no result. `CobaltAppReadyCallback` in `app.rs`, the generated API of `app` (10.2), is that of one with a result: its `new` takes `f: impl FnMut() -> bool + 'static`. The app code in 17.6 makes a callback and keeps it.
 
 ### 17.6 Exports
 - **R17.22** For each interface that declares exports, other than `runtime`, `<interface>.rs` has a trait named `Cobalt<Interface>Exports`. It has one function for each export, with the export's generated name and no `self` parameter. Its parameters have the names of the IDL parameters and these types:
@@ -2502,10 +2171,41 @@ The generated code builds on a small amount of hand-written code, which is the s
 | a plain struct `S` | `&S` |
 | an indirect struct `S` | `&S<'_>` |
 
-  A typedef is written as its generated alias, where it has one (R17.8): a parameter of the type `KeyId` is `&CobaltPlayerKeyId`. A lifetime is not written in a parameter: `ARRAY(string)` is `&[&str]`, and an array of an indirect struct `S` is `&[S<'_>]`. The result is `()`, or the Rust type of the IDL result.
+  A typedef is written as its generated alias, where it has one (R17.8): a parameter of the type `Handle` is `CobaltRuntimeHandle`. A lifetime is not written in a parameter: `ARRAY(string)` is `&[&str]`, and an array of an indirect struct `S` is `&[S<'_>]`. The result is `()`, or the Rust type of the IDL result.
 - **R17.23** For each interface that declares exports, other than `runtime`, `<interface>_glue.rs` defines a macro, `cobalt_<interface>_exports!`, with `#[macro_export]`, and `<interface>.rs` makes it public: `pub use crate::cobalt_<interface>_exports;`. The app implements the trait for a type of its own, and invokes the macro once with that type. The macro connects the trait's functions of that type to the Wasm exports of the interface (R13.1), which are always defined (R17.27, R17.38). The app MUST invoke the macro of every interface in the binding crate that has exports: a guest module in which one is not invoked can't be instantiated.
 - **R17.24** The `&str`, slice, array and struct arguments, and what they refer to, are valid only during the call (R7.13).
 - **R17.25** `take` and the run functions are internal to the binding. The generated files of `runtime` define the run functions (R17.43), and the support code calls `take` (4.7). App code does neither: `runtime.rs` has the interface's constants and types, and no function.
+
+*Example.* No interface of the source tree declares an export other than the run functions of `runtime`, so the example is `app` (10.2). The trait, from `app.rs`, the generated API of `app`:
+```rust
+pub trait CobaltAppExports {
+    // The host is about to suspend the app. `will_resume` says whether the host
+    // expects to resume it.
+    // MODULE_EXPORT void on_suspend(bool will_resume);
+    fn cobalt_app_on_suspend(will_resume: bool);
+    // The app was opened with the link `url`. The result says whether the app
+    // has taken the link.
+    // MODULE_EXPORT bool on_deep_link(string url);
+    fn cobalt_app_on_deep_link(url: &str) -> bool;
+}
+```
+App code that implements the trait, and that sets a timer of `system` (10.1) with a callback (17.5). It is in another crate than the binding, and has brought the items of the modules `app`, `runtime` and `system` into scope:
+```rust
+struct App;
+impl CobaltAppExports for App {
+    fn cobalt_app_on_suspend(_will_resume: bool) {}
+    fn cobalt_app_on_deep_link(url: &str) -> bool {
+        url.starts_with("https://") // `url` is valid only during the call (R17.24).
+    }
+}
+cobalt_app_exports!(App);
+
+// The caller keeps the callback until it has cancelled the timer (R17.19).
+fn start_timer() -> (CobaltRuntimeHandle, CobaltSystemTimerCallback) {
+    let on_tick = CobaltSystemTimerCallback::new(|| { /* Runs on the instance's thread. */ });
+    (cobalt_system_set_timer(500, true, &on_tick), on_tick)
+}
+```
 
 ### 17.7 Raw items
 `<interface>_raw.rs` has the raw ABI of the interface (Part III): Wasm values and layouts only.
@@ -2524,98 +2224,65 @@ The generated code builds on a small amount of hand-written code, which is the s
 
 *Informative.* The size and the alignment alone would not find two fields of the same size in the wrong order. The checks add nothing to the guest module: the compiler evaluates them and keeps no code for them.
 
-*Example.* `player_raw.rs` for the file in chapter 10:
+*Example.* `cobalt/wasm/gen/guest/system_raw.rs`, the raw ABI of `system` (10.1), whole, without its licence comment and its first comment. `system` has imports only, and no struct and no enum:
 ```rust
-//! Generated from player.widl. The raw ABI of the interface `player`
-//! (Part III): Wasm values and layouts only.
-
-use core::mem::offset_of;
-
-use crate::player::{
-    CobaltPlayerInfo, CobaltPlayerInfoFlag, CobaltPlayerSample, CobaltPlayerState, CobaltPlayerSubsample,
-};
-use crate::player_glue;
-use crate::wire::assert_slice_layout;
-
-// Layouts of the structs: the size, the alignment, where each field is, and
-// that an array of the struct is passed as an address and a count (`wire.rs`).
-const _: () = {
-    assert!(size_of::<CobaltPlayerSubsample>() == 8 && align_of::<CobaltPlayerSubsample>() == 4);
-    assert!(offset_of!(CobaltPlayerSubsample, clear_bytes) == 0);
-    assert!(offset_of!(CobaltPlayerSubsample, encrypted_bytes) == 4);
-    assert_slice_layout::<CobaltPlayerSubsample>(&[]);
-};
-const _: () = {
-    assert!(size_of::<CobaltPlayerInfo>() == 24 && align_of::<CobaltPlayerInfo>() == 8);
-    assert!(offset_of!(CobaltPlayerInfo, position) == 0);
-    assert!(offset_of!(CobaltPlayerInfo, volume) == 8);
-    assert!(offset_of!(CobaltPlayerInfo, flags) == 16);
-    assert_slice_layout::<CobaltPlayerInfo>(&[]);
-};
-const _: () = {
-    assert!(size_of::<CobaltPlayerSample>() == 40 && align_of::<CobaltPlayerSample>() == 8);
-    assert!(offset_of!(CobaltPlayerSample, timestamp) == 0);
-    assert!(offset_of!(CobaltPlayerSample, data) == 8);
-    assert!(offset_of!(CobaltPlayerSample, key_id) == 16);
-    assert!(offset_of!(CobaltPlayerSample, subsamples) == 32);
-    assert_slice_layout::<CobaltPlayerSample>(&[]);
-};
-
-// The enums: an array of the enum is passed as an address and a count too.
-const _: () = assert_slice_layout::<CobaltPlayerState>(&[]);
-const _: () = assert_slice_layout::<CobaltPlayerInfoFlag>(&[]);
-
 // Imports: the Wasm imports of the guest module.
-#[link(wasm_import_module = "cobalt_player")]
+#[link(wasm_import_module = "cobalt_system")]
 unsafe extern "C" {
-    #[link_name = "create"]
-    pub(crate) fn cobalt_player_create(surface_token: u32, surface_token_len: u32, on_error: u32) -> u32;
-    #[link_name = "destroy"]
-    pub(crate) fn cobalt_player_destroy(player: u32);
-    #[link_name = "write_sample"]
-    pub(crate) fn cobalt_player_write_sample(player: u32, sample: u32) -> u32;
-    #[link_name = "get_info"]
-    pub(crate) fn cobalt_player_get_info(player: u32, info: u32) -> u32;
-    #[link_name = "get_video_size"]
-    pub(crate) fn cobalt_player_get_video_size(player: u32, video_size: u32) -> u32;
-    #[link_name = "get_state"]
-    pub(crate) fn cobalt_player_get_state(player: u32) -> u32;
+    #[link_name = "monotonic_time"]
+    pub(crate) fn cobalt_system_monotonic_time(time: u32);
+    #[link_name = "wall_time"]
+    pub(crate) fn cobalt_system_wall_time(time: u32);
+    #[link_name = "set_timer"]
+    pub(crate) fn cobalt_system_set_timer(delay_ms: u32, repeat: u32, callback: u32) -> u32;
+    #[link_name = "cancel_timer"]
+    pub(crate) fn cobalt_system_cancel_timer(timer: u32);
 }
-
-// Exports: the Wasm exports of the guest module. They are always defined.
+```
+The layout check of the indirect struct `KeyInfo` of `drm` (17.3), from `cobalt/wasm/gen/guest/drm_raw.rs`. Its field `key_id`, a `&'a [u8]`, is in the place of the pair of 11.3 and has 8 bytes, so `status` is at 8:
+```rust
+const _: () = {
+    assert!(size_of::<CobaltDrmKeyInfo>() == 12 && align_of::<CobaltDrmKeyInfo>() == 4);
+    assert!(offset_of!(CobaltDrmKeyInfo, key_id) == 0);
+    assert!(offset_of!(CobaltDrmKeyInfo, status) == 8);
+    assert_slice_layout::<CobaltDrmKeyInfo>(&[]);
+};
+```
+The same file has `const _: () = assert_slice_layout::<CobaltDrmKeyStatus>(&[]);` for the enum `KeyStatus`, and its `cobalt_drm_get_metrics` has two Wasm parameters for the buffer, `metrics: u32, metrics_count: u32`. In `player_raw.rs`, `cobalt_player_seek` has `seek_to_timestamp: u64` for an `int64_t`, and `cobalt_player_set_volume` has `volume: f64` for a `double`. A Wasm export of `app` (10.2), from `app_raw.rs`, the generated raw ABI of `app`:
+```rust
 #[unsafe(no_mangle)]
-pub extern "C" fn cobalt_player_on_suspend(will_resume: u32) {
-    player_glue::cobalt_player_on_suspend(will_resume)
+pub extern "C" fn cobalt_app_on_deep_link(payload_size: u32) -> u32 {
+    app_glue::cobalt_app_on_deep_link(payload_size)
 }
 ```
 
 ### 17.8 The glue
-The glue is the generated code between the API (17.3 to 17.6) and the raw items (17.7). It is built on the support code of 17.2. The examples of this section name a file and a function; 17.7 and 17.10 show the files whole.
+The glue is the generated code between the API (17.3 to 17.6) and the raw items (17.7). It is built on the support code of 17.2. The examples of this section are parts of the generated files in `cobalt/wasm/gen/guest/`, and, for what no interface of the source tree has, of the generated files of `app` and of the `runtime` of 10.2.
 
-*Informative.* An import, `cobalt_player_create`, where the guest calls the host:
-
-| Step | File | Function |
-|---|---|---|
-| 1. The app calls the API function. | app code | `cobalt_player_create("token", &on_error)` |
-| 2. The API function calls the glue, with the same arguments. | `player.rs` | `player::cobalt_player_create(surface_token: &str, on_error: &CobaltPlayerErrorCallback) -> CobaltPlayerHandle` |
-| 3. The glue turns the arguments into Wasm values. | `player_glue.rs` | `player_glue::cobalt_player_create(…)`, with the same parameters |
-| 4. It calls the raw import, which is the Wasm import `cobalt_player.create`. | `player_raw.rs` | `player_raw::cobalt_player_create(surface_token: u32, surface_token_len: u32, on_error: u32) -> u32` |
-
-An export, `cobalt_player_on_suspend`, where the host calls the guest:
+*Informative.* An import, `cobalt_system_set_timer`, where the guest calls the host:
 
 | Step | File | Function |
 |---|---|---|
-| 1. The host calls the Wasm export, which is always defined. | `player_raw.rs` | `cobalt_player_on_suspend(will_resume: u32)` |
-| 2. It calls the glue, which turns the Wasm values into Rust types. | `player_glue.rs` | `player_glue::cobalt_player_on_suspend(will_resume: u32)` |
-| 3. The glue calls the app's function. It is a link symbol, which the glue declares and the macro defines. | `player_glue.rs` | `__cobalt_player_on_suspend(will_resume: bool)` |
-| 4. That calls the app's implementation of the trait. | app code | `CobaltPlayerExports::cobalt_player_on_suspend(will_resume: bool)` |
+| 1. The app calls the API function. | app code | `cobalt_system_set_timer(500, true, &on_tick)` |
+| 2. The API function calls the glue, with the same arguments. | `system.rs` | `system::cobalt_system_set_timer(delay_ms: u32, repeat: bool, callback: &CobaltSystemTimerCallback) -> CobaltRuntimeHandle` |
+| 3. The glue turns the arguments into Wasm values. | `system_glue.rs` | `system_glue::cobalt_system_set_timer(…)`, with the same parameters |
+| 4. It calls the raw import, which is the Wasm import `cobalt_system.set_timer`. | `system_raw.rs` | `system_raw::cobalt_system_set_timer(delay_ms: u32, repeat: u32, callback: u32) -> u32` |
+
+An export, `cobalt_app_on_suspend` of `app` (10.2), where the host calls the guest:
+
+| Step | File | Function |
+|---|---|---|
+| 1. The host calls the Wasm export, which is always defined. | `app_raw.rs` | `cobalt_app_on_suspend(will_resume: u32)` |
+| 2. It calls the glue, which turns the Wasm values into Rust types. | `app_glue.rs` | `app_glue::cobalt_app_on_suspend(will_resume: u32)` |
+| 3. The glue calls the app's function. It is a link symbol, which the glue declares and the macro defines. | `app_glue.rs` | `__cobalt_app_on_suspend(will_resume: bool)` |
+| 4. That calls the app's implementation of the trait. | app code | `CobaltAppExports::cobalt_app_on_suspend(will_resume: bool)` |
 
 - **R17.29** `<interface>_glue.rs` has: the glue function of each import (R17.36) and of each export (R17.37); for each callback type, the function that makes a callback, and what dropping one does (R17.39); for each indirect struct, its function `resolve` (R17.41); for each enum, its function `from_raw` (R17.42); and the declarations of the app's functions, with the macro that defines them (R17.38).
 - **R17.30** The glue uses these names:
-  - Everything that the glue adds inside a function has a name that ends in an underscore: `payload_`, `header_`, `at_`, `element_`, `result_`, and `f_` for the closure of a callback (R17.39). No IDL name ends in one (R5.1), so none clashes with a parameter. This is the rule of the C++ glue (R16.33).
+  - Everything that the glue adds inside a function has a name that ends in an underscore: `payload_`, `header_`, `at_`, `element_`, `result_`, and `f_` for the closure of a callback (R17.39). No IDL name ends in one (R5.1), so none clashes with a parameter. This is the rule of the C++ glue (R16.33). The size of a payload is a Wasm parameter, not a name that the glue adds: it is `payload_size`, as in the raw function (R16.28).
   - The glue function of an import or an export has the generated name of the import or export (5.5), as the API function and the raw function have.
-  - The glue function that makes a callback is named `new_cobalt_<interface>_<name>`, where `<name>` is the callback type's declared name: `new_cobalt_player_error_callback`. No generated name starts with `new_`.
-  - The link symbol of the app's function for an export (R17.38) is `__` and then the export's generated name: `__cobalt_player_on_suspend`. It does not start with `cobalt_`, so R14.5 does not apply to it, and no generated name starts with `__`. App code never writes it.
+  - The glue function that makes a callback is named `new_cobalt_<interface>_<name>`, where `<name>` is the words of the callback type's declared name in lower case, joined by underscores (R5.13): `new_cobalt_player_error_callback` for `ErrorCallback` of `player`. No generated name starts with `new_`.
+  - The link symbol of the app's function for an export (R17.38) is `__` and then the export's generated name: `__cobalt_app_on_suspend`. It does not start with `cobalt_`, so R14.5 does not apply to it, and no generated name starts with `__`. App code never writes it.
 
 **How data is passed**
 
@@ -2641,7 +2308,7 @@ An export, `cobalt_player_on_suspend`, where the host calls the guest:
 
 **Imports**
 
-- **R17.36** The function of an import in `<interface>.rs` (R17.13) has one line: it calls the glue function of the same name, with the same arguments. The glue function calls the Wasm import (R17.26) with the raw arguments of this table, and returns the result: `result_ != 0` for `bool`, `E::from_raw(result_)` for an enum `E` (R17.42), `result_ as i32` or `result_ as i64` for a signed number, whose raw type differs, and the number itself otherwise.
+- **R17.36** The body of the function of an import in `<interface>.rs` (R17.13) is one call: it calls the glue function of the same name, with the same arguments. The glue function calls the Wasm import (R17.26) with the raw arguments of this table, and returns the result: `result_ != 0` for `bool`, `E::from_raw(result_)` for an enum `E` (R17.42), `result_ as i32` or `result_ as i64` for a signed number, whose raw type differs, and the number itself otherwise.
 
 | IDL parameter `p` | Raw arguments |
 |---|---|
@@ -2655,7 +2322,17 @@ An export, `cobalt_player_on_suspend`, where the host calls the guest:
 | `T*`, a value | `p as *mut T as u32` |
 | `ARRAY(T)*`, a buffer | `p.as_mut_ptr() as u32, p.len() as u32` |
 
-*Example.* In `player_glue.rs` (17.10), `cobalt_player_create` passes a string and a callback, `cobalt_player_write_sample` passes an indirect struct at its own address, and `cobalt_player_get_state` checks an enum result. Their API functions are in `player.rs` (17.10), and their Wasm imports in `player_raw.rs` (17.7). In `demo_glue.rs` (17.10), `cobalt_demo_set_tags` passes an array of strings, which the host reads as pairs, and `cobalt_demo_set_library` passes a struct that holds a struct and an array of structs.
+*Example.* The glue function of `set_timer` of `system` (17.4), from `cobalt/wasm/gen/guest/system_glue.rs`. It passes the number as it is, the `bool` as `repeat as u32` and the callback as `callback.id`, and its result needs no conversion:
+```rust
+pub(crate) fn cobalt_system_set_timer(
+    delay_ms: u32,
+    repeat: bool,
+    callback: &CobaltSystemTimerCallback,
+) -> CobaltRuntimeHandle {
+    unsafe { system_raw::cobalt_system_set_timer(delay_ms, repeat as u32, callback.id) }
+}
+```
+In the same file, `cobalt_system_monotonic_time` passes its `T*` value as `time as *mut CobaltSystemTimestamp as u32`. In `player_glue.rs`, `cobalt_player_get_preferred_output_mode` passes an indirect struct at its own address and returns `CobaltPlayerOutputMode::from_raw(result_)`, and `cobalt_player_seek` passes `seek_to_timestamp as u64` and `ticket as u32`. In `drm_glue.rs`, `cobalt_drm_get_metrics` passes its buffer as `metrics.as_mut_ptr() as u32` and `metrics.len() as u32`, and returns `result_ as i32`. In `app_glue.rs`, the generated glue of `app` (10.2), `cobalt_app_set_tags` passes an array of strings as any other array, as `tags.as_ptr() as u32` and `tags.len() as u32`.
 
 **Exports**
 
@@ -2694,693 +2371,20 @@ An export, `cobalt_player_on_suspend`, where the host calls the guest:
 
 The last row holds for every interface in the binding crate that has exports, also one that the app does not otherwise use (R17.23). The app's functions also appear among the exports of the guest module, under their link symbols. The host ignores them, as it ignores any export that it does not know.
 
-*Example.* The export `on_suspend` of `player` has no payload. Its Wasm export is in `player_raw.rs` (17.7). The declaration of the app's function, the glue function and the macro are at the end of `player_glue.rs` (17.10), and the trait is at the end of `player.rs`. The app code at the end of 17.10 implements the trait and invokes the macro. In `demo_glue.rs` (17.10), `cobalt_demo_on_tags` resolves an array of strings, `cobalt_demo_on_library` a struct that holds a struct and an array of structs, and `cobalt_demo_on_message` a string between scalar values.
-
-**Callbacks**
-
-- **R17.39** The struct of a callback type (R17.17) holds the callback's id, in a field that is visible in the binding crate only: `pub(crate) id: u32`. Its function `new` calls the glue function of the callback type (R17.30), which takes the closure as its parameter `f_`, and does this:
-  - It wraps the closure in a function `run_`. The one parameter of `run_` is a tuple of the Wasm parameters that the callback type has after the id (13.3): `(payload_size,)` for a callback type with a payload, and `()` for one with no parameters. `run_` does the steps of an export's glue function (R17.37), with `f_` in the place of the app's function. `f_` ends in an underscore, as every name that the glue adds: `run_` binds the scalar parameters of the callback type by their IDL names, and one of them can be named `f`.
-  - It registers `run_` in the registry of the callback type's signature (R17.43), which gives the id: `runtime_glue::CALLBACKS_<SIGNATURE>.register(run_)`.
-
-  Dropping the struct takes the callback out of that registry (R17.18): the glue file implements `Drop` for the struct, as a call of `runtime_glue::CALLBACKS_<SIGNATURE>.unregister(self.id)`.
-- **R17.40** A callback id is not 0 (R13.2), and no two callbacks that are in use have the same id, whatever their types (R13.3). An id that is not in use in the registry of a signature does nothing there (R13.8): that covers an id of another signature, and the id of a callback that was dropped. The binding gives the id of a dropped callback to a later callback only after at least 65,534 other callbacks have been made and dropped in between. At most 65,536 callbacks can be in use at once.
-
-*Informative.* The support code makes an id from the index of a slot in one table, and the slot's generation, 16 bits each (`callbacks.rs`). A slot is used again when its callback is dropped, with the next generation, and after generation 65,535 comes 1 again. So if the host still has the id of a dropped callback, and runs it when the same slot is in its 65,535th use after that one, it runs the later callback. If that one has another callback type of the same signature, its glue reads the payload as the wrong header. A correct app does not let that happen: it keeps a callback for as long as the host may run it (R17.19).
-
-*Example.* The callback type `ErrorCallback` of `player` has the signature `vi`. Its struct and `new` are in `player.rs`, and `new_cobalt_player_error_callback` and the `Drop` are in `player_glue.rs` (17.10). In `demo_glue.rs` (17.10), `ReadyCallback` has no parameters and the signature `i`, and `StatsCallback` has six scalar parameters, which are in a payload (R13.9).
-
-**Indirect structs**
-
-- **R17.41** For each indirect struct `S`, `<interface>_glue.rs` gives the struct a function that is visible in the binding crate only: `unsafe fn resolve(at_: *mut Self, payload_: &mut Payload)`. It resolves a struct that is in a payload, in place (R17.34). In one `unsafe` block, it has one line for each field that is a string, a variable-length array or an indirect struct, with the code of the table of R17.37, with `(*at_).<field>` in the place of `(*at_).p`, and `payload_` in the place of `&mut payload_`. After it, the bytes at `at_` are an `S`. It is generated for every indirect struct, also when no export uses it, with `#[allow(dead_code)]`, and the glue of another interface can call it.
-
-*Informative.* One struct serves in both directions, with no wire struct: an import passes the app's struct at its own address (R17.31), and an export or a callback gets the struct in the payload, where the host wrote it. The C++ side needs wire structs (R16.31), because the host can't use the guest's bytes as its own types: a host pointer has 64 bits and a wire address 32.
-
-*Example.* The struct `Library` of `demo`: the struct is in `demo.rs`, its layout check in `demo_raw.rs`, and `CobaltDemoLibrary::resolve` in `demo_glue.rs` (17.10). It calls `CobaltDemoPlaylist::resolve`, which resolves an array of strings.
-
-**Enums**
-
-- **R17.42** For each enum, `<interface>_glue.rs` gives the enum a function that is visible in the binding crate only: `from_raw(u32)`. It gives the enumerator. If the enum declares no enumerator with that value, it calls `undeclared_enum_value` of the support code, with the enum's generated name and the value, which panics (R17.12). The `match` has one arm for each enumerator. If nothing in the generated code calls `from_raw`, it has `#[allow(dead_code)]`.
-
-*Informative.* One support function has the panic for every enum, so the text of the message and the code that formats it are in the guest module once, and not once for each enum.
-
-*Example.* `CobaltPlayerState::from_raw`, at the start of `player_glue.rs` (17.10).
-
-**`runtime`**
-
-- **R17.43** `runtime` has the same three files:
-  - `runtime.rs` has the constants and types of the interface, and no function (R17.25).
-  - `runtime_raw.rs` has the declaration of the Wasm import `take`, which only the support code calls, and the definition of each run function that `runtime` declares (R4.25), as a Wasm export (R17.27). For a struct or an enum that `runtime` declares (R4.26), it also has the layout checks that the raw file of any interface has (R17.28).
-  - `runtime_glue.rs` has, for each run function `run_<signature>`, a registry of the callbacks of that signature, `pub(crate) static CALLBACKS_<SIGNATURE>: Registry<A, R>`, and the glue function of the run function. `A` is a tuple of the run function's parameters after the id, and `R` is its result, with the Rust types of R17.26; `R` is `()` if it has none. The glue function is one call of the registry's `run`, with the id and a tuple of the other parameters. If the id is not in use for that signature, `run` does nothing and returns the zero value (R13.8, R17.40). For an enum, an indirect struct or a callback type that `runtime` declares (R4.26), it also has what the glue file of any interface has (R17.29): `from_raw`, `resolve`, and the glue of the callback type.
-
-*Example.* The files of a `runtime` interface (4.7) that declares `take` and the run functions `run_i` and `run_vi`.
-
-**`runtime.rs`: the API.**
+*Example.* The exports of `app` (10.2): `on_suspend` has no payload, and `on_deep_link` has one, with a string in it, and a `bool` result. Their Wasm exports are in `app_raw.rs` (17.7), and the trait is in `app.rs` (17.6), with app code that implements it and invokes the macro. The declarations of the app's functions, the two glue functions and the macro, from `app_glue.rs`, the generated glue of `app`:
 ```rust
-//! Generated from runtime.widl. The API of the interface `runtime`, for app
-//! code.
-
-pub const COBALT_RUNTIME_ABI_VERSION_MAJOR: u32 = 1;
-pub const COBALT_RUNTIME_ABI_VERSION_MINOR: u32 = 0;
-pub const COBALT_RUNTIME_MAX_CALLBACK_PARAMS: u32 = 5;
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct CobaltRuntimeSize {
-    pub width: u32,
-    pub height: u32,
-}
-```
-**`runtime_raw.rs`: the raw ABI.**
-```rust
-//! Generated from runtime.widl. The raw ABI of the interface `runtime`
-//! (Part III): Wasm values and layouts only.
-
-use core::mem::offset_of;
-
-use crate::runtime::CobaltRuntimeSize;
-use crate::runtime_glue;
-use crate::wire::assert_slice_layout;
-
-// Layouts of the structs: the size, the alignment, where each field is, and
-// that an array of the struct is passed as an address and a count (`wire.rs`).
-const _: () = {
-    assert!(size_of::<CobaltRuntimeSize>() == 8 && align_of::<CobaltRuntimeSize>() == 4);
-    assert!(offset_of!(CobaltRuntimeSize, width) == 0);
-    assert!(offset_of!(CobaltRuntimeSize, height) == 4);
-    assert_slice_layout::<CobaltRuntimeSize>(&[]);
-};
-
-// Imports: the Wasm imports of the guest module.
-#[link(wasm_import_module = "cobalt_runtime")]
-unsafe extern "C" {
-    #[link_name = "take"]
-    pub(crate) fn cobalt_runtime_take(dst: u32, size: u32) -> u32;
-}
-
-// Exports: the Wasm exports of the guest module. These are the run functions
-// (R13.6).
-#[unsafe(no_mangle)]
-pub extern "C" fn cobalt_runtime_run_i(id: u32) -> u32 {
-    runtime_glue::cobalt_runtime_run_i(id)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn cobalt_runtime_run_vi(id: u32, a0: u32) {
-    runtime_glue::cobalt_runtime_run_vi(id, a0)
-}
-```
-**`runtime_glue.rs`: the glue.**
-```rust
-//! Generated from runtime.widl. The glue of the interface `runtime`: the
-//! callbacks in use, and what the run functions do.
-
-use crate::callbacks::Registry;
-
-// The callbacks in use, by signature (R13.5). The first type is a tuple of
-// the run function's parameters after the id, and the second is its result.
-pub(crate) static CALLBACKS_I: Registry<(), u32> = Registry::new();
-pub(crate) static CALLBACKS_VI: Registry<(u32,), ()> = Registry::new();
-
-// The run functions (R13.6). An id that is not in use for the signature does
-// nothing (R13.8).
-pub(crate) fn cobalt_runtime_run_i(id: u32) -> u32 {
-    CALLBACKS_I.run(id, ())
-}
-
-pub(crate) fn cobalt_runtime_run_vi(id: u32, a0: u32) {
-    CALLBACKS_VI.run(id, (a0,))
-}
-```
-
-### 17.9 Panics
-- **R17.44** A panic in guest code ends as a Wasm trap. During a call from the host, that is a fault (chapter 15).
-- **R17.45** The binding panics in these cases: an undeclared enum value where it checks one (R17.12); a `take` that returns 0; a second payload while one is in the support code's static buffer, which does not happen when the host keeps R7.15; more callbacks in use at once than R17.40 allows; and callbacks of more than 65,535 signatures, which needs a `MAX_CALLBACK_PARAMS` (R4.22) of 7 or more.
-
-### 17.10 Example (informative)
-The generated files for the file in chapter 10, `player`, and for the interface `demo` of 16.10. `player_raw.rs` is in 17.7, and the files of `runtime` are in 17.8. The examples of 17.8 refer to these files.
-
-`player.rs`:
-```rust
-//! Generated from player.widl. The API of the interface `player`, for app
-//! code.
-
-use crate::player_glue;
-use crate::runtime::CobaltRuntimeSize;
-
-pub const COBALT_PLAYER_KEY_ID_SIZE: u32 = 16;
-
-pub type CobaltPlayerHandle = u32;
-pub type CobaltPlayerKeyId = [u8; 16];
-
-#[repr(u32)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum CobaltPlayerState {
-    Initialized = 0,
-    Prerolling = 1,
-    Presenting = 2,
-}
-
-#[repr(u32)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum CobaltPlayerInfoFlag {
-    Paused = 1,
-    Muted = 2,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct CobaltPlayerSubsample {
-    pub clear_bytes: u32,
-    pub encrypted_bytes: u32,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct CobaltPlayerInfo {
-    pub position: i64,
-    pub volume: f64,
-    pub flags: u32,
-}
-
-// An indirect struct: `data` and `subsamples` are borrowed.
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct CobaltPlayerSample<'a> {
-    pub timestamp: i64,
-    pub data: &'a [u8],
-    pub key_id: CobaltPlayerKeyId,
-    pub subsamples: &'a [CobaltPlayerSubsample],
-}
-
-// typedef void ErrorCallback(uint32_t code, string message);
-pub struct CobaltPlayerErrorCallback {
-    pub(crate) id: u32,
-}
-
-impl CobaltPlayerErrorCallback {
-    pub fn new(f: impl FnMut(u32, &str) + 'static) -> CobaltPlayerErrorCallback {
-        player_glue::new_cobalt_player_error_callback(f)
-    }
-}
-
-// Imports: app code calls these.
-
-// MODULE_IMPORT Handle create(string surface_token, ErrorCallback on_error);
-pub fn cobalt_player_create(surface_token: &str, on_error: &CobaltPlayerErrorCallback) -> CobaltPlayerHandle {
-    player_glue::cobalt_player_create(surface_token, on_error)
-}
-
-// MODULE_IMPORT void destroy(Handle player);
-pub fn cobalt_player_destroy(player: CobaltPlayerHandle) {
-    player_glue::cobalt_player_destroy(player)
-}
-
-// MODULE_IMPORT bool write_sample(Handle player, Sample sample);
-pub fn cobalt_player_write_sample(player: CobaltPlayerHandle, sample: &CobaltPlayerSample<'_>) -> bool {
-    player_glue::cobalt_player_write_sample(player, sample)
-}
-
-// MODULE_IMPORT bool get_info(Handle player, Info* info);
-pub fn cobalt_player_get_info(player: CobaltPlayerHandle, info: &mut CobaltPlayerInfo) -> bool {
-    player_glue::cobalt_player_get_info(player, info)
-}
-
-// MODULE_IMPORT bool get_video_size(Handle player, Size* video_size);
-pub fn cobalt_player_get_video_size(player: CobaltPlayerHandle, video_size: &mut CobaltRuntimeSize) -> bool {
-    player_glue::cobalt_player_get_video_size(player, video_size)
-}
-
-// MODULE_IMPORT State get_state(Handle player);
-pub fn cobalt_player_get_state(player: CobaltPlayerHandle) -> CobaltPlayerState {
-    player_glue::cobalt_player_get_state(player)
-}
-
-// Exports: the app implements this trait for a type of its own, and invokes
-// `cobalt_player_exports!` once with that type.
-pub trait CobaltPlayerExports {
-    // MODULE_EXPORT void on_suspend(bool will_resume);
-    fn cobalt_player_on_suspend(will_resume: bool);
-}
-
-pub use crate::cobalt_player_exports;
-```
-`player_glue.rs`:
-```rust
-//! Generated from player.widl. The glue of the interface `player`: the code
-//! between the API (`player.rs`) and the raw ABI (`player_raw.rs`).
-
-use crate::panics::undeclared_enum_value;
-use crate::payload::Payload;
-use crate::player::{
-    CobaltPlayerErrorCallback, CobaltPlayerHandle, CobaltPlayerInfo, CobaltPlayerInfoFlag, CobaltPlayerSample,
-    CobaltPlayerState,
-};
-use crate::player_raw;
-use crate::runtime::CobaltRuntimeSize;
-use crate::runtime_glue;
-
-// ---- Enums: a value that the host sent (R17.12) ----
-
-impl CobaltPlayerState {
-    pub(crate) fn from_raw(value_: u32) -> CobaltPlayerState {
-        match value_ {
-            0 => CobaltPlayerState::Initialized,
-            1 => CobaltPlayerState::Prerolling,
-            2 => CobaltPlayerState::Presenting,
-            _ => undeclared_enum_value("CobaltPlayerState", value_),
-        }
-    }
-}
-
-impl CobaltPlayerInfoFlag {
-    #[allow(dead_code)]
-    pub(crate) fn from_raw(value_: u32) -> CobaltPlayerInfoFlag {
-        match value_ {
-            1 => CobaltPlayerInfoFlag::Paused,
-            2 => CobaltPlayerInfoFlag::Muted,
-            _ => undeclared_enum_value("CobaltPlayerInfoFlag", value_),
-        }
-    }
-}
-
-// ---- Indirect structs: resolved in a payload ----
-
-impl CobaltPlayerSample<'_> {
-    /// Resolves the struct at `at_`, in place.
-    ///
-    /// # Safety
-    /// `at_` is in `payload_`, and holds the struct as the host wrote it
-    /// (R13.11): it is not resolved yet.
-    #[allow(dead_code)]
-    pub(crate) unsafe fn resolve(at_: *mut Self, payload_: &mut Payload) {
-        // SAFETY: the caller's condition: each field is in the payload.
-        unsafe {
-            payload_.resolve_slice(&raw mut (*at_).data);
-            payload_.resolve_slice(&raw mut (*at_).subsamples);
-        }
-    }
-}
-
-// ---- Callback types ----
-
-// typedef void ErrorCallback(uint32_t code, string message);
-pub(crate) fn new_cobalt_player_error_callback(mut f_: impl FnMut(u32, &str) + 'static) -> CobaltPlayerErrorCallback {
-    let run_ = move |(payload_size,): (u32,)| {
-        #[repr(C)]
-        struct Header_<'a> {
-            code: u32,
-            message: &'a str,
-        }
-        const _: () = assert!(size_of::<Header_<'_>>() == 12 && align_of::<Header_<'_>>() == 4);
-        let mut payload_ = Payload::take(payload_size);
-        // SAFETY: `Header_` is the header of this callback type (R13.11).
-        // Each string and array of it is resolved, once, before it is used.
-        let header_ = unsafe {
-            let at_ = payload_.header_ptr::<Header_<'_>>();
-            payload_.resolve_str(&raw mut (*at_).message);
-            payload_.header::<Header_<'_>>()
-        };
-        f_(header_.code, header_.message)
-    };
-    CobaltPlayerErrorCallback { id: runtime_glue::CALLBACKS_VI.register(run_) }
-}
-
-impl Drop for CobaltPlayerErrorCallback {
-    fn drop(&mut self) {
-        runtime_glue::CALLBACKS_VI.unregister(self.id);
-    }
-}
-
-// ---- Imports ----
-
-// MODULE_IMPORT Handle create(string surface_token, ErrorCallback on_error);
-pub(crate) fn cobalt_player_create(surface_token: &str, on_error: &CobaltPlayerErrorCallback) -> CobaltPlayerHandle {
-    // SAFETY: the addresses are valid for the call (R12.4, R12.5).
-    unsafe {
-        player_raw::cobalt_player_create(surface_token.as_ptr() as u32, surface_token.len() as u32, on_error.id)
-    }
-}
-
-// MODULE_IMPORT void destroy(Handle player);
-pub(crate) fn cobalt_player_destroy(player: CobaltPlayerHandle) {
-    unsafe { player_raw::cobalt_player_destroy(player) }
-}
-
-// MODULE_IMPORT bool write_sample(Handle player, Sample sample);
-pub(crate) fn cobalt_player_write_sample(player: CobaltPlayerHandle, sample: &CobaltPlayerSample<'_>) -> bool {
-    // SAFETY: the addresses are valid for the call (R12.4, R12.5).
-    let result_ =
-        unsafe { player_raw::cobalt_player_write_sample(player, sample as *const CobaltPlayerSample<'_> as u32) };
-    result_ != 0
-}
-
-// MODULE_IMPORT bool get_info(Handle player, Info* info);
-pub(crate) fn cobalt_player_get_info(player: CobaltPlayerHandle, info: &mut CobaltPlayerInfo) -> bool {
-    // SAFETY: the addresses are valid for the call (R12.5, R12.6).
-    let result_ = unsafe { player_raw::cobalt_player_get_info(player, info as *mut CobaltPlayerInfo as u32) };
-    result_ != 0
-}
-
-// MODULE_IMPORT bool get_video_size(Handle player, Size* video_size);
-pub(crate) fn cobalt_player_get_video_size(player: CobaltPlayerHandle, video_size: &mut CobaltRuntimeSize) -> bool {
-    // SAFETY: the addresses are valid for the call (R12.5, R12.6).
-    let result_ =
-        unsafe { player_raw::cobalt_player_get_video_size(player, video_size as *mut CobaltRuntimeSize as u32) };
-    result_ != 0
-}
-
-// MODULE_IMPORT State get_state(Handle player);
-pub(crate) fn cobalt_player_get_state(player: CobaltPlayerHandle) -> CobaltPlayerState {
-    let result_ = unsafe { player_raw::cobalt_player_get_state(player) };
-    CobaltPlayerState::from_raw(result_)
-}
-
-// ---- Exports ----
-
-// The app's functions, one for each export. `cobalt_player_exports!` defines
-// them, with these signatures.
 unsafe extern "Rust" {
-    safe fn __cobalt_player_on_suspend(will_resume: bool);
+    safe fn __cobalt_app_on_suspend(will_resume: bool);
+    safe fn __cobalt_app_on_deep_link(url: &str) -> bool;
 }
 
 // MODULE_EXPORT void on_suspend(bool will_resume);
-pub(crate) fn cobalt_player_on_suspend(will_resume: u32) {
-    __cobalt_player_on_suspend(will_resume != 0)
-}
-
-/// Connects the exports of `player` to the app's implementation. The app
-/// invokes it once, with the type that implements `CobaltPlayerExports`.
-#[macro_export]
-macro_rules! cobalt_player_exports {
-    ($app:ty) => {
-        const _: () = {
-            #[unsafe(no_mangle)]
-            fn __cobalt_player_on_suspend(will_resume_: bool) {
-                <$app as $crate::player::CobaltPlayerExports>::cobalt_player_on_suspend(will_resume_)
-            }
-        };
-    };
-}
-```
-`demo.rs`:
-```rust
-//! Generated from demo.widl. The API of the interface `demo`, for app code.
-
-use crate::demo_glue;
-use crate::player::{CobaltPlayerSample, CobaltPlayerSubsample};
-
-// Indirect structs: the strings and arrays are borrowed.
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct CobaltDemoPlaylist<'a> {
-    pub name: &'a str,
-    pub urls: &'a [&'a str],
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct CobaltDemoLibrary<'a> {
-    pub owner: &'a str,
-    pub favorite: CobaltDemoPlaylist<'a>,
-    pub all: &'a [CobaltDemoPlaylist<'a>],
-}
-
-// typedef bool ReadyCallback();
-pub struct CobaltDemoReadyCallback {
-    pub(crate) id: u32,
-}
-
-impl CobaltDemoReadyCallback {
-    pub fn new(f: impl FnMut() -> bool + 'static) -> CobaltDemoReadyCallback {
-        demo_glue::new_cobalt_demo_ready_callback(f)
-    }
-}
-
-// typedef void StatsCallback(uint32_t frames, uint32_t dropped, int64_t position,
-//                            double rate, bool stalled, uint32_t bitrate);
-pub struct CobaltDemoStatsCallback {
-    pub(crate) id: u32,
-}
-
-impl CobaltDemoStatsCallback {
-    pub fn new(f: impl FnMut(u32, u32, i64, f64, bool, u32) + 'static) -> CobaltDemoStatsCallback {
-        demo_glue::new_cobalt_demo_stats_callback(f)
-    }
-}
-
-// Imports: app code calls these.
-
-// MODULE_IMPORT uint32_t get_name(uint32_t item, ARRAY(uint8_t)* name);
-pub fn cobalt_demo_get_name(item: u32, name: &mut [u8]) -> u32 {
-    demo_glue::cobalt_demo_get_name(item, name)
-}
-
-// MODULE_IMPORT void set_tags(ARRAY(string) tags);
-pub fn cobalt_demo_set_tags(tags: &[&str]) {
-    demo_glue::cobalt_demo_set_tags(tags)
-}
-
-// MODULE_IMPORT void set_playlist(Playlist playlist);
-pub fn cobalt_demo_set_playlist(playlist: &CobaltDemoPlaylist<'_>) {
-    demo_glue::cobalt_demo_set_playlist(playlist)
-}
-
-// MODULE_IMPORT void set_library(Library library);
-pub fn cobalt_demo_set_library(library: &CobaltDemoLibrary<'_>) {
-    demo_glue::cobalt_demo_set_library(library)
-}
-
-// MODULE_IMPORT void watch(ReadyCallback on_ready, StatsCallback on_stats);
-pub fn cobalt_demo_watch(on_ready: &CobaltDemoReadyCallback, on_stats: &CobaltDemoStatsCallback) {
-    demo_glue::cobalt_demo_watch(on_ready, on_stats)
-}
-
-// Exports: the app implements this trait for a type of its own, and invokes
-// `cobalt_demo_exports!` once with that type.
-pub trait CobaltDemoExports {
-    // MODULE_EXPORT bool on_deep_link(string url);
-    fn cobalt_demo_on_deep_link(url: &str) -> bool;
-    // MODULE_EXPORT void on_tags(ARRAY(string) tags);
-    fn cobalt_demo_on_tags(tags: &[&str]);
-    // MODULE_EXPORT uint32_t on_message(uint32_t channel, string text, double time,
-    //                                   player::Subsample range);
-    fn cobalt_demo_on_message(channel: u32, text: &str, time: f64, range: &CobaltPlayerSubsample) -> u32;
-    // MODULE_EXPORT void on_sample(player::Sample sample);
-    fn cobalt_demo_on_sample(sample: &CobaltPlayerSample<'_>);
-    // MODULE_EXPORT void on_library(Library library);
-    fn cobalt_demo_on_library(library: &CobaltDemoLibrary<'_>);
-}
-
-pub use crate::cobalt_demo_exports;
-```
-`demo_raw.rs`:
-```rust
-//! Generated from demo.widl. The raw ABI of the interface `demo` (Part III):
-//! Wasm values and layouts only.
-
-use core::mem::offset_of;
-
-use crate::demo::{CobaltDemoLibrary, CobaltDemoPlaylist};
-use crate::demo_glue;
-use crate::wire::assert_slice_layout;
-
-// Layouts of the structs: the size, the alignment, where each field is, and
-// that an array of the struct is passed as an address and a count (`wire.rs`).
-const _: () = {
-    assert!(size_of::<CobaltDemoPlaylist>() == 16 && align_of::<CobaltDemoPlaylist>() == 4);
-    assert!(offset_of!(CobaltDemoPlaylist, name) == 0);
-    assert!(offset_of!(CobaltDemoPlaylist, urls) == 8);
-    assert_slice_layout::<CobaltDemoPlaylist>(&[]);
-};
-const _: () = {
-    assert!(size_of::<CobaltDemoLibrary>() == 32 && align_of::<CobaltDemoLibrary>() == 4);
-    assert!(offset_of!(CobaltDemoLibrary, owner) == 0);
-    assert!(offset_of!(CobaltDemoLibrary, favorite) == 8);
-    assert!(offset_of!(CobaltDemoLibrary, all) == 24);
-    assert_slice_layout::<CobaltDemoLibrary>(&[]);
-};
-
-// Imports: the Wasm imports of the guest module.
-#[link(wasm_import_module = "cobalt_demo")]
-unsafe extern "C" {
-    #[link_name = "get_name"]
-    pub(crate) fn cobalt_demo_get_name(item: u32, name: u32, name_count: u32) -> u32;
-    #[link_name = "set_tags"]
-    pub(crate) fn cobalt_demo_set_tags(tags: u32, tags_count: u32);
-    #[link_name = "set_playlist"]
-    pub(crate) fn cobalt_demo_set_playlist(playlist: u32);
-    #[link_name = "set_library"]
-    pub(crate) fn cobalt_demo_set_library(library: u32);
-    #[link_name = "watch"]
-    pub(crate) fn cobalt_demo_watch(on_ready: u32, on_stats: u32);
-}
-
-// Exports: the Wasm exports of the guest module. They are always defined.
-#[unsafe(no_mangle)]
-pub extern "C" fn cobalt_demo_on_deep_link(payload_size: u32) -> u32 {
-    demo_glue::cobalt_demo_on_deep_link(payload_size)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn cobalt_demo_on_tags(payload_size: u32) {
-    demo_glue::cobalt_demo_on_tags(payload_size)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn cobalt_demo_on_message(payload_size: u32) -> u32 {
-    demo_glue::cobalt_demo_on_message(payload_size)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn cobalt_demo_on_sample(payload_size: u32) {
-    demo_glue::cobalt_demo_on_sample(payload_size)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn cobalt_demo_on_library(payload_size: u32) {
-    demo_glue::cobalt_demo_on_library(payload_size)
-}
-```
-`demo_glue.rs`:
-```rust
-//! Generated from demo.widl. The glue of the interface `demo`: the code
-//! between the API (`demo.rs`) and the raw ABI (`demo_raw.rs`).
-
-use crate::demo::{CobaltDemoLibrary, CobaltDemoPlaylist, CobaltDemoReadyCallback, CobaltDemoStatsCallback};
-use crate::demo_raw;
-use crate::payload::Payload;
-use crate::player::{CobaltPlayerSample, CobaltPlayerSubsample};
-use crate::runtime_glue;
-
-// ---- Indirect structs: resolved in a payload ----
-
-impl CobaltDemoPlaylist<'_> {
-    /// Resolves the struct at `at_`, in place.
-    ///
-    /// # Safety
-    /// `at_` is in `payload_`, and holds the struct as the host wrote it
-    /// (R13.11): it is not resolved yet.
-    #[allow(dead_code)]
-    pub(crate) unsafe fn resolve(at_: *mut Self, payload_: &mut Payload) {
-        // SAFETY: the caller's condition: each field is in the payload.
-        unsafe {
-            payload_.resolve_str(&raw mut (*at_).name);
-            payload_.resolve_slice_with(&raw mut (*at_).urls, |payload_, element_| payload_.resolve_str(element_));
-        }
-    }
-}
-
-impl CobaltDemoLibrary<'_> {
-    /// Resolves the struct at `at_`, in place.
-    ///
-    /// # Safety
-    /// `at_` is in `payload_`, and holds the struct as the host wrote it
-    /// (R13.11): it is not resolved yet.
-    #[allow(dead_code)]
-    pub(crate) unsafe fn resolve(at_: *mut Self, payload_: &mut Payload) {
-        // SAFETY: the caller's condition: each field is in the payload.
-        unsafe {
-            payload_.resolve_str(&raw mut (*at_).owner);
-            CobaltDemoPlaylist::resolve(&raw mut (*at_).favorite, payload_);
-            payload_.resolve_slice_with(&raw mut (*at_).all, |payload_, element_| {
-                CobaltDemoPlaylist::resolve(element_, payload_)
-            });
-        }
-    }
-}
-
-// ---- Callback types ----
-
-// typedef bool ReadyCallback();
-pub(crate) fn new_cobalt_demo_ready_callback(mut f_: impl FnMut() -> bool + 'static) -> CobaltDemoReadyCallback {
-    let run_ = move |()| -> u32 {
-        let result_ = f_();
-        result_ as u32
-    };
-    CobaltDemoReadyCallback { id: runtime_glue::CALLBACKS_I.register(run_) }
-}
-
-impl Drop for CobaltDemoReadyCallback {
-    fn drop(&mut self) {
-        runtime_glue::CALLBACKS_I.unregister(self.id);
-    }
-}
-
-// typedef void StatsCallback(uint32_t frames, uint32_t dropped, int64_t position,
-//                            double rate, bool stalled, uint32_t bitrate);
-pub(crate) fn new_cobalt_demo_stats_callback(
-    mut f_: impl FnMut(u32, u32, i64, f64, bool, u32) + 'static,
-) -> CobaltDemoStatsCallback {
-    let run_ = move |(payload_size,): (u32,)| {
-        #[repr(C)]
-        struct Header_ {
-            frames: u32,
-            dropped: u32,
-            position: i64,
-            rate: f64,
-            stalled: bool,
-            bitrate: u32,
-        }
-        const _: () = assert!(size_of::<Header_>() == 32 && align_of::<Header_>() == 8);
-        let payload_ = Payload::take(payload_size);
-        // SAFETY: `Header_` is the header of this callback type (R13.11).
-        let header_ = unsafe { payload_.header::<Header_>() };
-        f_(header_.frames, header_.dropped, header_.position, header_.rate, header_.stalled, header_.bitrate)
-    };
-    CobaltDemoStatsCallback { id: runtime_glue::CALLBACKS_VI.register(run_) }
-}
-
-impl Drop for CobaltDemoStatsCallback {
-    fn drop(&mut self) {
-        runtime_glue::CALLBACKS_VI.unregister(self.id);
-    }
-}
-
-// ---- Imports ----
-
-// MODULE_IMPORT uint32_t get_name(uint32_t item, ARRAY(uint8_t)* name);
-pub(crate) fn cobalt_demo_get_name(item: u32, name: &mut [u8]) -> u32 {
-    // SAFETY: the addresses are valid for the call (R12.5, R12.7).
-    unsafe { demo_raw::cobalt_demo_get_name(item, name.as_mut_ptr() as u32, name.len() as u32) }
-}
-
-// MODULE_IMPORT void set_tags(ARRAY(string) tags);
-pub(crate) fn cobalt_demo_set_tags(tags: &[&str]) {
-    // SAFETY: the addresses are valid for the call (R12.4, R12.5).
-    unsafe { demo_raw::cobalt_demo_set_tags(tags.as_ptr() as u32, tags.len() as u32) }
-}
-
-// MODULE_IMPORT void set_playlist(Playlist playlist);
-pub(crate) fn cobalt_demo_set_playlist(playlist: &CobaltDemoPlaylist<'_>) {
-    // SAFETY: the addresses are valid for the call (R12.4, R12.5).
-    unsafe { demo_raw::cobalt_demo_set_playlist(playlist as *const CobaltDemoPlaylist<'_> as u32) }
-}
-
-// MODULE_IMPORT void set_library(Library library);
-pub(crate) fn cobalt_demo_set_library(library: &CobaltDemoLibrary<'_>) {
-    // SAFETY: the addresses are valid for the call (R12.4, R12.5).
-    unsafe { demo_raw::cobalt_demo_set_library(library as *const CobaltDemoLibrary<'_> as u32) }
-}
-
-// MODULE_IMPORT void watch(ReadyCallback on_ready, StatsCallback on_stats);
-pub(crate) fn cobalt_demo_watch(on_ready: &CobaltDemoReadyCallback, on_stats: &CobaltDemoStatsCallback) {
-    unsafe { demo_raw::cobalt_demo_watch(on_ready.id, on_stats.id) }
-}
-
-// ---- Exports ----
-
-// The app's functions, one for each export. `cobalt_demo_exports!` defines
-// them, with these signatures.
-unsafe extern "Rust" {
-    safe fn __cobalt_demo_on_deep_link(url: &str) -> bool;
-    safe fn __cobalt_demo_on_tags(tags: &[&str]);
-    safe fn __cobalt_demo_on_message(channel: u32, text: &str, time: f64, range: &CobaltPlayerSubsample) -> u32;
-    safe fn __cobalt_demo_on_sample(sample: &CobaltPlayerSample<'_>);
-    safe fn __cobalt_demo_on_library(library: &CobaltDemoLibrary<'_>);
+pub(crate) fn cobalt_app_on_suspend(will_resume: u32) {
+    __cobalt_app_on_suspend(will_resume != 0)
 }
 
 // MODULE_EXPORT bool on_deep_link(string url);
-pub(crate) fn cobalt_demo_on_deep_link(payload_size: u32) -> u32 {
+pub(crate) fn cobalt_app_on_deep_link(payload_size: u32) -> u32 {
     #[repr(C)]
     struct Header_<'a> {
         url: &'a str,
@@ -3394,155 +2398,142 @@ pub(crate) fn cobalt_demo_on_deep_link(payload_size: u32) -> u32 {
         payload_.resolve_str(&raw mut (*at_).url);
         payload_.header::<Header_<'_>>()
     };
-    let result_ = __cobalt_demo_on_deep_link(header_.url);
+    let result_ = __cobalt_app_on_deep_link(header_.url);
     result_ as u32
 }
 
-// MODULE_EXPORT void on_tags(ARRAY(string) tags);
-pub(crate) fn cobalt_demo_on_tags(payload_size: u32) {
-    #[repr(C)]
-    struct Header_<'a> {
-        tags: &'a [&'a str],
-    }
-    const _: () = assert!(size_of::<Header_<'_>>() == 8 && align_of::<Header_<'_>>() == 4);
-    let mut payload_ = Payload::take(payload_size);
-    // SAFETY: `Header_` is the header of this export (R13.11). Each string and
-    // array of it is resolved, once, before it is used.
-    let header_ = unsafe {
-        let at_ = payload_.header_ptr::<Header_<'_>>();
-        payload_.resolve_slice_with(&raw mut (*at_).tags, |payload_, element_| payload_.resolve_str(element_));
-        payload_.header::<Header_<'_>>()
-    };
-    __cobalt_demo_on_tags(header_.tags)
-}
-
-// MODULE_EXPORT uint32_t on_message(uint32_t channel, string text, double time,
-//                                   player::Subsample range);
-pub(crate) fn cobalt_demo_on_message(payload_size: u32) -> u32 {
-    #[repr(C)]
-    struct Header_<'a> {
-        channel: u32,
-        text: &'a str,
-        time: f64,
-        range: CobaltPlayerSubsample,
-    }
-    const _: () = assert!(size_of::<Header_<'_>>() == 32 && align_of::<Header_<'_>>() == 8);
-    let mut payload_ = Payload::take(payload_size);
-    // SAFETY: `Header_` is the header of this export (R13.11). Each string and
-    // array of it is resolved, once, before it is used.
-    let header_ = unsafe {
-        let at_ = payload_.header_ptr::<Header_<'_>>();
-        payload_.resolve_str(&raw mut (*at_).text);
-        payload_.header::<Header_<'_>>()
-    };
-    __cobalt_demo_on_message(header_.channel, header_.text, header_.time, &header_.range)
-}
-
-// MODULE_EXPORT void on_sample(player::Sample sample);
-pub(crate) fn cobalt_demo_on_sample(payload_size: u32) {
-    #[repr(C)]
-    struct Header_<'a> {
-        sample: CobaltPlayerSample<'a>,
-    }
-    const _: () = assert!(size_of::<Header_<'_>>() == 40 && align_of::<Header_<'_>>() == 8);
-    let mut payload_ = Payload::take(payload_size);
-    // SAFETY: `Header_` is the header of this export (R13.11). Each string and
-    // array of it is resolved, once, before it is used.
-    let header_ = unsafe {
-        let at_ = payload_.header_ptr::<Header_<'_>>();
-        CobaltPlayerSample::resolve(&raw mut (*at_).sample, &mut payload_);
-        payload_.header::<Header_<'_>>()
-    };
-    __cobalt_demo_on_sample(&header_.sample)
-}
-
-// MODULE_EXPORT void on_library(Library library);
-pub(crate) fn cobalt_demo_on_library(payload_size: u32) {
-    #[repr(C)]
-    struct Header_<'a> {
-        library: CobaltDemoLibrary<'a>,
-    }
-    const _: () = assert!(size_of::<Header_<'_>>() == 32 && align_of::<Header_<'_>>() == 4);
-    let mut payload_ = Payload::take(payload_size);
-    // SAFETY: `Header_` is the header of this export (R13.11). Each string and
-    // array of it is resolved, once, before it is used.
-    let header_ = unsafe {
-        let at_ = payload_.header_ptr::<Header_<'_>>();
-        CobaltDemoLibrary::resolve(&raw mut (*at_).library, &mut payload_);
-        payload_.header::<Header_<'_>>()
-    };
-    __cobalt_demo_on_library(&header_.library)
-}
-
-/// Connects the exports of `demo` to the app's implementation. The app
-/// invokes it once, with the type that implements `CobaltDemoExports`.
+/// Connects the exports of `app` to the app's implementation. The app
+/// invokes it once, with the type that implements `CobaltAppExports`.
 #[macro_export]
-macro_rules! cobalt_demo_exports {
+macro_rules! cobalt_app_exports {
     ($app:ty) => {
         const _: () = {
             #[unsafe(no_mangle)]
-            fn __cobalt_demo_on_deep_link(url_: &str) -> bool {
-                <$app as $crate::demo::CobaltDemoExports>::cobalt_demo_on_deep_link(url_)
+            fn __cobalt_app_on_suspend(will_resume_: bool) {
+                <$app as $crate::app::CobaltAppExports>::cobalt_app_on_suspend(will_resume_)
             }
-
-            #[unsafe(no_mangle)]
-            fn __cobalt_demo_on_tags(tags_: &[&str]) {
-                <$app as $crate::demo::CobaltDemoExports>::cobalt_demo_on_tags(tags_)
-            }
-
-            #[unsafe(no_mangle)]
-            fn __cobalt_demo_on_message(
-                channel_: u32,
-                text_: &str,
-                time_: f64,
-                range_: &$crate::player::CobaltPlayerSubsample,
-            ) -> u32 {
-                <$app as $crate::demo::CobaltDemoExports>::cobalt_demo_on_message(channel_, text_, time_, range_)
-            }
-
-            #[unsafe(no_mangle)]
-            fn __cobalt_demo_on_sample(sample_: &$crate::player::CobaltPlayerSample<'_>) {
-                <$app as $crate::demo::CobaltDemoExports>::cobalt_demo_on_sample(sample_)
-            }
-
-            #[unsafe(no_mangle)]
-            fn __cobalt_demo_on_library(library_: &$crate::demo::CobaltDemoLibrary<'_>) {
-                <$app as $crate::demo::CobaltDemoExports>::cobalt_demo_on_library(library_)
-            }
+            // ...
         };
     };
 }
 ```
-And app code that uses `player`. It is in another crate than the binding, and has brought the items of the module `player` into scope:
+
+**Callbacks**
+
+- **R17.39** The struct of a callback type (R17.17) holds the callback's id, in a field that is visible in the binding crate only: `pub(crate) id: u32`. Its function `new` calls the glue function of the callback type (R17.30), which takes the closure as its parameter `f_`, and does this:
+  - It wraps the closure in a function `run_`. The one parameter of `run_` is a tuple of the Wasm parameters that the callback type has after the id (13.3): `(payload_size,)` for a callback type with a payload, and `()` for one with no parameters. `run_` does the steps of an export's glue function (R17.37), with `f_` in the place of the app's function. `f_` ends in an underscore, as every name that the glue adds: `run_` binds the scalar parameters of the callback type by their IDL names, and one of them can be named `f`.
+  - It registers `run_` in the registry of the callback type's signature (R17.43), which gives the id: `runtime_glue::CALLBACKS_<SIGNATURE>.register(run_)`.
+
+  Dropping the struct takes the callback out of that registry (R17.18): the glue file implements `Drop` for the struct, as a call of `runtime_glue::CALLBACKS_<SIGNATURE>.unregister(self.id)`.
+- **R17.40** A callback id is not 0 (R13.2), and no two callbacks that are in use have the same id, whatever their types (R13.3). An id that is not in use in the registry of a signature does nothing there (R13.8): that covers an id of another signature, and the id of a callback that was dropped. The binding gives the id of a dropped callback to a later callback only after at least 65,534 other callbacks have been made and dropped in between. At most 65,536 callbacks can be in use at once.
+
+*Informative.* The support code makes an id from the index of a slot in one table, and the slot's generation, 16 bits each (`callbacks.rs`). A slot is used again when its callback is dropped, with the next generation, and after generation 65,535 comes 1 again. So if the host still has the id of a dropped callback, and runs it when the same slot is in its 65,535th use after that one, it runs the later callback. If that one has another callback type of the same signature, its glue reads the payload as the wrong header. A correct app does not let that happen: it keeps a callback for as long as the host may run it (R17.19).
+
+*Example.* `StatusCallback` of `player` has scalar parameters only and the signature `viii`, so `run_` binds them by their IDL names. From `cobalt/wasm/gen/guest/player_glue.rs`:
 ```rust
-struct App;
-
-impl CobaltPlayerExports for App {
-    fn cobalt_player_on_suspend(will_resume: bool) {
-        // …
-    }
+pub(crate) fn new_cobalt_player_status_callback(
+    mut f_: impl FnMut(CobaltRuntimeHandle, CobaltPlayerState, i32) + 'static,
+) -> CobaltPlayerStatusCallback {
+    let run_ = move |(player, state, ticket): (u32, u32, u32)| {
+        f_(player, CobaltPlayerState::from_raw(state), ticket as i32)
+    };
+    CobaltPlayerStatusCallback { id: runtime_glue::CALLBACKS_VIII.register(run_) }
 }
-cobalt_player_exports!(App);
 
-fn start() {
-    let on_error = CobaltPlayerErrorCallback::new(|code, message| {
-        // `message` is valid only inside this closure.
-    });
-    let player = cobalt_player_create("token", &on_error);
-
-    let mut info = CobaltPlayerInfo { position: 0, volume: 0.0, flags: 0 };
-    if cobalt_player_get_info(player, &mut info) {
-        let paused = info.flags & CobaltPlayerInfoFlag::Paused as u32 != 0;
+impl Drop for CobaltPlayerStatusCallback {
+    fn drop(&mut self) {
+        runtime_glue::CALLBACKS_VIII.unregister(self.id);
     }
-    // `on_error` must be kept for as long as the player may report errors.
 }
 ```
+In the same file, `new_cobalt_player_error_callback` is the glue of `ErrorCallback`, which has a string: its `run_` takes `(payload_size,)`, does the steps of R17.37, and is registered in `CALLBACKS_VI`. In `system_glue.rs`, `new_cobalt_system_timer_callback` has `let run_ = move |()| f_();`, which is registered in `CALLBACKS_V`. A callback type with a result is `ReadyCallback` of `app` (10.2): in `app_glue.rs`, its `run_` returns `result_ as u32`, and its registry, `CALLBACKS_I`, is that of the run function `run_i`, which the `runtime` of 10.2 declares, and the one of the source tree does not.
+
+**Indirect structs**
+
+- **R17.41** For each indirect struct `S`, `<interface>_glue.rs` gives the struct a function that is visible in the binding crate only: `unsafe fn resolve(at_: *mut Self, payload_: &mut Payload)`. It resolves a struct that is in a payload, in place (R17.34). In one `unsafe` block, it has one statement for each field that is a string, a variable-length array or an indirect struct, with the code of the table of R17.37, with `(*at_).<field>` in the place of `(*at_).p`, and `payload_` in the place of `&mut payload_`. After it, the bytes at `at_` are an `S`. It is generated for every indirect struct, also when no export uses it, with `#[allow(dead_code)]`, and the glue of another interface can call it.
+
+*Informative.* One struct serves in both directions, with no wire struct: an import passes the app's struct at its own address (R17.31), and an export or a callback gets the struct in the payload, where the host wrote it. The C++ side needs wire structs (R16.31), because the host can't use the guest's bytes as its own types: a host pointer has 64 bits and a wire address 32.
+
+*Example.* `AudioSample` of `player` has an array of bytes, an `AudioSampleInfo` of `media` and an array of `SampleInfo` of `drm`, so its `resolve` has the three kinds of statement, and calls the `resolve` of two other interfaces. From `cobalt/wasm/gen/guest/player_glue.rs`:
+```rust
+impl CobaltPlayerAudioSample<'_> {
+    // ...
+    #[allow(dead_code)]
+    pub(crate) unsafe fn resolve(at_: *mut Self, payload_: &mut Payload) {
+        // SAFETY: the caller's condition: each field is in the payload.
+        unsafe {
+            payload_.resolve_slice(&raw mut (*at_).buffer);
+            CobaltMediaAudioSampleInfo::resolve(&raw mut (*at_).info, payload_);
+            payload_.resolve_slice_with(&raw mut (*at_).drm_info, |payload_, element_| {
+                CobaltDrmSampleInfo::resolve(element_, payload_)
+            });
+        }
+    }
+}
+```
+The struct itself is in `player.rs`, and its layout check in `player_raw.rs`. In `drm_glue.rs`, the glue of `SessionKeyStatusesChangedCallback`, which has a parameter `ARRAY(KeyInfo) keys`, calls `CobaltDrmKeyInfo::resolve` for each element in the same way.
+
+**Enums**
+
+- **R17.42** For each enum, `<interface>_glue.rs` gives the enum a function that is visible in the binding crate only: `from_raw(u32)`. It gives the enumerator. If the enum declares no enumerator with that value, it calls `undeclared_enum_value` of the support code, with the enum's generated name and the value, which panics (R17.12). The `match` has one arm for each enumerator. If nothing in the generated code calls `from_raw`, it has `#[allow(dead_code)]`.
+
+*Informative.* One support function has the panic for every enum, so the text of the message and the code that formats it are in the guest module once, and not once for each enum.
+
+*Example.* `from_raw` of the enum `EncryptionScheme` of `drm` (17.3), from `cobalt/wasm/gen/guest/drm_glue.rs`. Nothing in the generated code calls it, so it has `#[allow(dead_code)]`:
+```rust
+impl CobaltDrmEncryptionScheme {
+    #[allow(dead_code)]
+    pub(crate) fn from_raw(value_: u32) -> CobaltDrmEncryptionScheme {
+        match value_ {
+            0 => CobaltDrmEncryptionScheme::AesCtr,
+            1 => CobaltDrmEncryptionScheme::AesCbc,
+            _ => undeclared_enum_value("CobaltDrmEncryptionScheme", value_),
+        }
+    }
+}
+```
+`CobaltPlayerState::from_raw` in `player_glue.rs` has no such attribute: the glue of `StatusCallback` calls it (above).
+
+**`runtime`**
+
+- **R17.43** `runtime` has the same three files:
+  - `runtime.rs` has the constants and types of the interface, and no function (R17.25).
+  - `runtime_raw.rs` has the declaration of the Wasm import `take`, which only the support code calls, and the definition of each run function that `runtime` declares (R4.25), as a Wasm export (R17.27). For a struct or an enum that `runtime` declares (R4.26), it also has the layout checks that the raw file of any interface has (R17.28).
+  - `runtime_glue.rs` has, for each run function `run_<signature>`, a registry of the callbacks of that signature, `pub(crate) static CALLBACKS_<SIGNATURE>: Registry<A, R>`, and the glue function of the run function. `A` is a tuple of the run function's parameters after the id, and `R` is its result, with the Rust types of R17.26; `R` is `()` if it has none. The glue function is one call of the registry's `run`, with the id and a tuple of the other parameters. If the id is not in use for that signature, `run` does nothing and returns the zero value (R13.8, R17.40). For an enum, an indirect struct or a callback type that `runtime` declares (R4.26), it also has what the glue file of any interface has (R17.29): `from_raw`, `resolve`, and the glue of the callback type.
+
+*Example.* The registries of `runtime` (4.7) and the glue function of one run function, from `cobalt/wasm/gen/guest/runtime_glue.rs`:
+```rust
+// The callbacks in use, by signature (R13.5). The first type is a tuple of
+// the run function's parameters after the id, and the second is its result.
+pub(crate) static CALLBACKS_V: Registry<(), ()> = Registry::new();
+pub(crate) static CALLBACKS_VI: Registry<(u32,), ()> = Registry::new();
+pub(crate) static CALLBACKS_VIII: Registry<(u32, u32, u32), ()> = Registry::new();
+pub(crate) static CALLBACKS_VIIII: Registry<(u32, u32, u32, u32), ()> = Registry::new();
+
+// The run functions (R13.6). An id that is not in use for the signature does
+// nothing (R13.8).
+pub(crate) fn cobalt_runtime_run_v(id: u32) {
+    CALLBACKS_V.run(id, ())
+}
+```
+`runtime_raw.rs` there declares `cobalt_runtime_take`, and defines the four Wasm exports, each as one call of its glue function, such as `runtime_glue::cobalt_runtime_run_v(id)`. `runtime.rs` has the constants of `runtime` and the alias `CobaltRuntimeHandle`. A run function with a result is `run_i`, which the `runtime` of 10.2 declares for `app`, and the one of the source tree does not. For it, `runtime_glue.rs` has a registry whose second type is `u32`, and a glue function that returns the result of `run`:
+```rust
+pub(crate) static CALLBACKS_I: Registry<(), u32> = Registry::new();
+// ...
+pub(crate) fn cobalt_runtime_run_i(id: u32) -> u32 {
+    CALLBACKS_I.run(id, ())
+}
+```
+
+### 17.9 Panics
+- **R17.44** A panic in guest code ends as a Wasm trap. During a call from the host, that is a fault (chapter 15).
+- **R17.45** The binding panics in these cases: an undeclared enum value where it checks one (R17.12); a `take` that returns 0; a second payload while one is in the support code's static buffer, which does not happen when the host keeps R7.15; more callbacks in use at once than R17.40 allows; and callbacks of more than 65,535 signatures, which needs a `MAX_CALLBACK_PARAMS` (R4.22) of 7 or more.
 
 ---
 
 # Appendix A. Grammar
 
-The grammar is in EBNF: `{ x }` is zero or more, `[ x ]` is optional, `|` separates alternatives, and quoted text is literal. White space and comments separate tokens and are otherwise ignored, except that an `#include` ends at the end of its line. Chapters 4 to 8 give the rules the grammar doesn't express, such as which type may appear where.
+The grammar is in EBNF: `{ x }` is zero or more, `[ x ]` is optional, `|` separates alternatives, and quoted text is literal. White space and comments separate tokens and are otherwise ignored, except that an `#include` ends at the end of its line. White space is spaces, tabs and the ends of lines: a file has no other control character, in a comment or outside (R4.1). Chapters 4 to 8 give the rules the grammar doesn't express, such as which type may appear where.
 
 ```ebnf
 file              = { include } interface { interface } ;
@@ -3610,13 +2601,14 @@ int-literal       = decimal ;
 decimal           = "0" | nonzero-digit { digit } ;
 number            = decimal [ "." digit { digit } ] ;
 string-literal    = '"' { string-char } '"' ;
-comment           = "//" { any character except end-of-line } ;
+comment           = "//" { comment-char } ;
 
 lower-letter      = "a" | … | "z" ;
 upper-letter      = "A" | … | "Z" ;
 digit             = "0" | … | "9" ;
 nonzero-digit     = "1" | … | "9" ;
 string-char       = any printable ASCII character except '"' and "\" ;
+comment-char      = a tab, or any character that is not a control character ;
 ```
 
 After `typedef` come a type, or `void`, and a name. If `(` follows the name, the declaration is a callback type. If `;` follows, it is a typedef.
@@ -3628,9 +2620,9 @@ Chapter 5 says what a name refers to. In brief:
 | Written | Refers to |
 |---|---|
 | `Handle` | a type of the current interface, or else of `runtime` |
-| `player::Handle` | a type of the interface `player` |
-| `KEY_ID_SIZE` | a constant of the current interface, or else of `runtime`. Inside an enum, it can also be an earlier enumerator of that enum. |
-| `player::KEY_ID_SIZE` | a constant of the interface `player` |
+| `media::AudioStreamInfo` | a type of the interface `media` |
+| `KEY_ID_MAX_SIZE` | a constant of the current interface, or else of `runtime`. Inside an enum, it can also be an earlier enumerator of that enum. |
+| `drm::KEY_ID_MAX_SIZE` | a constant of the interface `drm` |
 | `State::PRESENTING` | an enumerator of the enum `State`, which is in the current interface or else in `runtime` |
 | `player::State::PRESENTING` | an enumerator of the enum `State` in the interface `player` |
 

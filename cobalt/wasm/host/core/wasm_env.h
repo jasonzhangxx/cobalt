@@ -84,7 +84,7 @@ class WasmEnv {
   // dead, with MarkDead().
   void Fault();
 
-  // Takes `resource`, and gives its handle, which is not 0 (16.11). A handle
+  // Takes `resource`, and gives its handle, which is not 0 (16.10). A handle
   // has the index of a slot in its low 16 bits and the generation of the slot
   // in its high 16 bits, as a callback id of the guest binding has. If the
   // instance has 65,536 resources already, this is a fault. On a dead

@@ -117,7 +117,8 @@ class V8WasmEnv final : public WasmEnv {
     //   - a call that the guest made was a fault;
     //   - the env was destroyed during the call;
     //   - the result is not of the Wasm type that the IDL files give the
-    //     export, which is reported as a fault here too.
+    //     export, which is reported as a fault here too. Run() does not look
+    //     at what the guest returned.
     void Run(base::span<v8::Local<v8::Value>> args);
     uint32_t RunI32(base::span<v8::Local<v8::Value>> args);
     uint64_t RunI64(base::span<v8::Local<v8::Value>> args);

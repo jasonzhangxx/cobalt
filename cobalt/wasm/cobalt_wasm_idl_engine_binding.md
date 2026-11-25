@@ -101,7 +101,7 @@ This document uses the terms of the specification (2.2 of the specification), am
 
 | Member | Content |
 |---|---|
-| `name` | its Wasm name: for an import its name in the namespace (R12.1), such as `create`; for an export its whole name (R13.1), such as `cobalt_player_on_suspend` |
+| `name` | its Wasm name: for an import its name in the namespace (R12.1), such as `create`; for an export its whole name (R13.1), such as `cobalt_runtime_run_vi` |
 | `raw_function` | the name of its raw function (R16.27), which is in the namespace `cobalt::wasm::raw` |
 | `params` | the Wasm types of its parameters, in order (R12.2, R13.9): a list of `"i32"`, `"i64"`, `"f32"` and `"f64"` |
 | `results` | the Wasm type of its result (R11.9): a list with one type, or an empty list |
@@ -134,7 +134,7 @@ This document uses the terms of the specification (2.2 of the specification), am
   2. It calls the guest's export with the Wasm arguments, each as it is.
   3. If the instance is dead or gone when the call has returned, it returns the zero value, whatever the guest returned (R15.3). This covers a fault in an import that the guest called, and host code that shut the instance down or destroyed its env during the call. The raw function MUST NOT use the env after the call until it knows that the env still exists.
   4. If the guest trapped, it reports a fault (E4.5), and returns the zero value.
-  5. If the result is not of the Wasm type that the IDL files give the export, it reports a fault, and returns the zero value. An engine layer that checks the Wasm types when it instantiates a guest module (R14.6) need not look.
+  5. If the export has a result (R11.9), and what the guest returned is not of the Wasm type that the IDL files give the export, it reports a fault, and returns the zero value. An engine layer that checks the Wasm types when it instantiates a guest module (R14.6) need not look. For an export with no result, the raw function need not look at what the guest returned.
   6. Otherwise it returns the result of the guest's export, as it is.
 - **E6.3** From the moment a raw export function is called to the moment it returns, only guest code runs, and the imports that it calls. In an engine that also runs scripts, the raw function MUST NOT run a script itself then, and MUST NOT let a pending microtask run: for the support code a call from host to guest is still in progress, and a script could start another one (R16.25). An import outside the `cobalt_` namespaces is not part of the engine binding (E7.5): what it runs when the guest calls it is up to whoever gave it.
 - **E6.4** A raw export function has no check of its own before the call: it is called only as R16.27 says, for an instance that is ready and not dead.
@@ -152,25 +152,35 @@ This document uses the terms of the specification (2.2 of the specification), am
 
 # Part II. The V8 binding *(informative)*
 
-This part shows the binding for V8: what V8 offers, the files, what the engine generator for V8 writes, and the engine layer that the generated code is built on. The examples are for the interfaces `runtime`, `player` and `demo`.
+This part shows the binding for V8: what V8 offers, the files, what the engine generator for V8 writes, and the engine layer that the generated code is built on.
+
+The examples are parts of the files of the source tree: the engine binding for V8, in `cobalt/wasm/gen/v8/`, and the binding description, `cobalt/wasm/gen/host/binding_description.json`. Both are generated from the IDL files of `cobalt/wasm/idl/`, which declare the interfaces `runtime`, `drm`, `media`, `player` and `system` (4.7 and 10.1 of the specification show `runtime.widl` and `system.widl`). Two more interfaces show what these five do not have:
+
+| Interface | What it is | What it shows |
+|---|---|---|
+| `app` | the example interface of 10.2 of the specification. It is not in the source tree. Its files are generated with a `runtime` that also declares the run function `run_i`. | an export that is not a run function, and a run function with a result |
+| `zeta` | test data of the engine generator for V8: an interface of `cobalt/wasm/tools/v8_binding/testdata/matrix_description.json`, a binding description that is written for the tests. No IDL file declares it. | a function with every Wasm type, and parameters that have the names of the binding's own variables |
 
 ## 8. What V8 offers
 
 - **Imports.** V8 has no C++ function type for a Wasm import. An import is a JavaScript function, here one made from a `v8::FunctionTemplate`. Such a function can have two C++ entry points. The *slow* one, a `v8::FunctionCallback`, gets JavaScript values. The *fast* one, a `v8::CFunction`, gets C++ values, and V8 calls it straight from the guest's compiled code, with no JavaScript in between. V8 uses the fast one for an import if the function has no `v8::Signature`, accepts any receiver, and has C++ parameter types that match the Wasm type that the module declares, with 64-bit integers declared as `kBigInt`. In every other case it uses the slow one: when the flag `--turbo-fast-api-calls` is off, when a script calls the function, or when this build of V8 can't pass a type of the signature to C++ directly (the warning at the end of chapter 10).
 - **Exports.** An export is a JavaScript function too. C++ calls it with `v8::Function::Call`, with JavaScript values: an `i32` as a Number, an `i64` as a BigInt, an `f32` and an `f64` as a Number.
-- **Instantiation.** V8 can compile a module from C++ (`v8::WasmModuleObject::Compile`), but has no C++ function that instantiates one. The engine layer calls the JavaScript constructor `WebAssembly.Instance`.
+- **Instantiation.** V8 can compile a module from C++ (`v8::WasmModuleObject::Compile`), but has no C++ function that instantiates one. An embedder instantiates a module with a function of JavaScript: Blink calls `WebAssembly.instantiate` (chapter 15). The engine layer has the steps before and after that call (chapter 12).
 - **Types.** V8 does not compare the Wasm type that a module declares for an import with the function it is given: any JavaScript function is accepted for any type, and the values are converted. It has no C++ function that tells the type of an import or an export. So this binding does not check the types (chapter 13).
 
 ## 9. Files
 
 | File | Written by | Lines | Content |
 |---|---|---|---|
-| `cobalt/wasm/v8/v8_wasm_env.h`, `.cc` | hand | 197 and 348 | `V8WasmEnv`, the env class, with the steps of an instantiation (`Create`, `AddImports`, `Attach`), and with `FromOptions` and `FromV8Info` for the import binding; `V8WasmEnv::ExportCall`, for the export binding |
+| `cobalt/wasm/v8/v8_wasm_env.h`, `.cc` | hand | 197 and 349 | `V8WasmEnv`, the env class, with the steps of an instantiation (`Create`, `AddImports`, `Attach`), with `FromOptions` and `FromV8Info` for the import binding, and with `trap_message()`; `V8WasmEnv::ExportCall`, for the export binding |
 | `cobalt/wasm/v8/v8_wasm_values.h` | hand | 146 | how each Wasm type crosses: four overloaded functions for each direction |
 | `v8/include/v8-wasm.h`, `v8/src/api/api.cc` | hand: a patch for V8 | 21 added | `WasmMemoryObject::IsAtMaximum()`, which tells whether a memory can grow |
-| `cobalt/wasm/gen/v8/v8_binding_table.h` | the engine generator for V8 | Appendix A.2 | the binding table: the imports and the exports, as the engine layer needs them (below) |
-| `cobalt/wasm/gen/v8/v8_import_binding.cc` | the engine generator for V8 | 443 for the 12 imports of the examples | the fast and the slow function of each import, and the definition of `GetV8Imports()` |
-| `cobalt/wasm/gen/v8/v8_export_binding.cc` | the engine generator for V8 | 96 for the 8 exports of the examples | the definition of each raw export function |
+| `cobalt/wasm/gen/v8/v8_binding_table.h` | the engine generator for V8 | 70 | the binding table: the imports and the exports, as the engine layer needs them (below, and Appendix A.2) |
+| `cobalt/wasm/gen/v8/v8_import_binding.cc` | the engine generator for V8 | 1374 | the fast and the slow function of each import, and the definition of `GetV8Imports()` |
+| `cobalt/wasm/gen/v8/v8_export_binding.cc` | the engine generator for V8 | 89 | the definition of each raw export function |
+| `cobalt/wasm/gen/v8/sources.gni` | the engine generator for V8 | 25 | the list of the three generated files above, for the build (`cobalt/wasm/BUILD.gn`) |
+
+The line counts are those of the whole files, as they are checked in. The generated files have theirs for the five interfaces of `cobalt/wasm/idl/`: 36 imports, of which `take` is one, and 4 exports, which are the run functions of `runtime`.
 
 This engine layer has what every embedder of V8 needs. What Blink adds to it, so that a page can instantiate a guest module, is in Part III.
 
@@ -180,44 +190,44 @@ This engine layer has what every embedder of V8 needs. What Blink adds to it, so
 |---|---|
 | `V8Import` | a struct for one import: its Wasm namespace, its name, and its two binding functions (chapter 10) |
 | `GetV8Imports()` | every import, as a list of `V8Import`. `v8_import_binding.cc` defines it. |
-| `V8Export` | an `enum class` with an enumerator for each export, which has the export's Wasm name, such as `V8Export::cobalt_player_on_suspend`. Its value is the index of the export. |
+| `V8Export` | an `enum class` with an enumerator for each export, which has the export's Wasm name, such as `V8Export::cobalt_runtime_run_vi`. Its value is the index of the export. |
 | `kV8ExportNames` | the Wasm name of each export, at the index of the export |
 
 The exports are in the order of the binding description. The engine layer looks each export up by its name, and keeps the function that it finds at the index of the export (chapter 12). A raw export function gets the function back with the enumerator of its export (chapter 11).
 
-A generated file starts with a comment that says what it is (Appendix A.2). It can have a licence comment before it, and the first comment can end with a paragraph that tells how the file is made again, as R16.1 says for the files of the IDL generator. The examples of this document leave those two out.
+Each of the three generated C++ files starts with three comments: a licence comment, a comment that says that the engine generator for V8 has written the file, and how the file is made again, and a comment that says what the file is. Appendix A.2 shows a file with the last two. Every other example of generated code in this document is a part of a file, and starts after them.
 
 ## 10. The import binding
 
-For each import the engine generator writes two functions, which do the steps of E5.2. Each has the name of the import's raw function, in the namespace `fast` or `slow`. These are the two of `cobalt_player.create`, in `v8_import_binding.cc`:
+For each import the engine generator writes two functions, which do the steps of E5.2. Each has the name of the import's raw function, in the namespace `fast` or `slow`. These are the two of `cobalt_system.set_timer`, the import `set_timer` of `system` (10.1 of the specification). From the namespace `fast` of `cobalt/wasm/gen/v8/v8_import_binding.cc`:
 
 ```cpp
-// In the namespace `fast`:
-// cobalt_player.create: [i32 i32 i32] -> [i32]
-uint32_t cobalt_player_create(v8::Local<v8::Object> receiver_,
-                              uint32_t surface_token,
-                              uint32_t surface_token_len,
-                              uint32_t on_error,
-                              v8::FastApiCallbackOptions& options_) {
+// cobalt_system.set_timer: [i32 i32 i32] -> [i32]
+uint32_t cobalt_system_set_timer(v8::Local<v8::Object> receiver_,
+                                 uint32_t delay_ms,
+                                 uint32_t repeat,
+                                 uint32_t callback,
+                                 v8::FastApiCallbackOptions& options_) {
   V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
   if (!env_) {
     return 0;
   }
-  return raw::cobalt_player_create(
-      *env_, surface_token, surface_token_len, on_error);
+  return raw::cobalt_system_set_timer(*env_, delay_ms, repeat, callback);
 }
+```
 
-// In the namespace `slow`:
-// cobalt_player.create: [i32 i32 i32] -> [i32]
-void cobalt_player_create(const v8::FunctionCallbackInfo<v8::Value>& info_) {
-  v8::Local<v8::Context> context_ =
-      info_.GetIsolate()->GetCurrentContext();
-  uint32_t surface_token;
-  uint32_t surface_token_len;
-  uint32_t on_error;
-  if (!ArgFromV8(context_, info_[0], &surface_token) ||
-      !ArgFromV8(context_, info_[1], &surface_token_len) ||
-      !ArgFromV8(context_, info_[2], &on_error)) {
+From the namespace `slow` of the same file:
+
+```cpp
+// cobalt_system.set_timer: [i32 i32 i32] -> [i32]
+void cobalt_system_set_timer(const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t delay_ms;
+  uint32_t repeat;
+  uint32_t callback;
+  if (!ArgFromV8(context_, info_[0], &delay_ms) ||
+      !ArgFromV8(context_, info_[1], &repeat) ||
+      !ArgFromV8(context_, info_[2], &callback)) {
     return;  // The conversion has thrown.
   }
   // After the conversions: they can run a script, which can shut the
@@ -227,19 +237,39 @@ void cobalt_player_create(const v8::FunctionCallbackInfo<v8::Value>& info_) {
     SetResult(info_, uint32_t{0});
     return;
   }
-  SetResult(info_, raw::cobalt_player_create(
-      *env_, surface_token, surface_token_len, on_error));
+  SetResult(info_,
+            raw::cobalt_system_set_timer(*env_, delay_ms, repeat, callback));
 }
 ```
 
 `V8WasmEnv::FromOptions` and `V8WasmEnv::FromV8Info` are hand-written (`v8_wasm_env.cc`): the first is for the fast function, the second for the slow one. Each does steps 1 to 3 of E5.2: it takes the env of the thread, and returns null if there is none, if the instance is dead, or if it is not ready (chapter 12).
 
-- **The parameters have the names of the raw function's parameters** (R16.28), which the binding description carries. Every name that the binding adds ends in an underscore: `receiver_`, `options_`, `info_`, `context_`, `env_` (E3.3). No IDL name ends in one, so the two can't clash. Without the underscores, the import `get_info(Handle player, Info* info)` of `player` would not compile: its parameter `info` would clash with the `info` of the slow function.
-- **The slow function finds the env after it has converted the arguments.** A conversion of a value that does not come from Wasm can run a script, which can shut the instance down.
-- **A function with no result** returns nothing in both forms:
+- **The parameters have the names of the raw function's parameters** (R16.28), which the binding description carries. Every name that the binding adds ends in an underscore: `receiver_`, `options_`, `info_`, `context_`, `env_` (E3.3). No IDL name ends in one, so the two can't clash. The import `get_info(Handle player, Info* info)` of `player` (`cobalt/wasm/idl/player.widl`) has a parameter `info`. Without the underscores it would clash with the `info` of the slow function, and the function would not compile. From the namespace `slow` of `cobalt/wasm/gen/v8/v8_import_binding.cc`:
 
 ```cpp
-// In the namespace `fast`:
+// cobalt_player.get_info: [i32 i32] -> []
+void cobalt_player_get_info(const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
+  uint32_t player;
+  uint32_t info;
+  if (!ArgFromV8(context_, info_[0], &player) ||
+      !ArgFromV8(context_, info_[1], &info)) {
+    return;  // The conversion has thrown.
+  }
+  // After the conversions: they can run a script, which can shut the
+  // instance down.
+  V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_get_info(*env_, player, info);
+}
+```
+
+- **The slow function finds the env after it has converted the arguments.** A conversion of a value that does not come from Wasm can run a script, which can shut the instance down.
+- **A function with no result** returns nothing in both forms. The two functions of `cobalt_player.destroy`, from the namespace `fast` and from the namespace `slow` of the same file:
+
+```cpp
 // cobalt_player.destroy: [i32] -> []
 void cobalt_player_destroy(v8::Local<v8::Object> receiver_,
                            uint32_t player,
@@ -250,12 +280,12 @@ void cobalt_player_destroy(v8::Local<v8::Object> receiver_,
   }
   raw::cobalt_player_destroy(*env_, player);
 }
+```
 
-// In the namespace `slow`:
+```cpp
 // cobalt_player.destroy: [i32] -> []
 void cobalt_player_destroy(const v8::FunctionCallbackInfo<v8::Value>& info_) {
-  v8::Local<v8::Context> context_ =
-      info_.GetIsolate()->GetCurrentContext();
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
   uint32_t player;
   if (!ArgFromV8(context_, info_[0], &player)) {
     return;  // The conversion has thrown.
@@ -270,29 +300,47 @@ void cobalt_player_destroy(const v8::FunctionCallbackInfo<v8::Value>& info_) {
 }
 ```
 
-- **Every Wasm type**, from `scalars`, an interface that exists for tests only. An `i64` is a `uint64_t` in the fast function and a BigInt in the slow one. The parameters of `scalars` are named after things that the binding uses itself, `info`, `v8`, `options` and `receiver` here, to show that they do not clash. A parameter named `v8` does not hide the namespace `v8`: C++ looks only for namespaces and types in front of `::`.
+- **A 64-bit integer.** An `i64` is a `uint64_t` in the fast function and a BigInt in the slow one. The import `seek(Handle player, int64_t seek_to_timestamp, int32_t ticket)` of `player` has one. Its slow function converts the argument with the `ArgFromV8` for a `uint64_t`, which takes a BigInt (chapter 11). Its fast function, from the namespace `fast` of the same file:
 
 ```cpp
-// In the namespace `fast`:
-// cobalt_scalars.mix: [i32 i64 f32 f64] -> [i64]
-uint64_t cobalt_scalars_mix(v8::Local<v8::Object> receiver_,
-                            uint32_t info,
-                            uint64_t v8,
-                            float options,
-                            double receiver,
-                            v8::FastApiCallbackOptions& options_) {
+// cobalt_player.seek: [i32 i64 i32] -> []
+void cobalt_player_seek(v8::Local<v8::Object> receiver_,
+                        uint32_t player,
+                        uint64_t seek_to_timestamp,
+                        uint32_t ticket,
+                        v8::FastApiCallbackOptions& options_) {
+  V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
+  if (!env_) {
+    return;
+  }
+  raw::cobalt_player_seek(*env_, player, seek_to_timestamp, ticket);
+}
+```
+
+- **Every Wasm type**, from `zeta`, the interface of the test data (`cobalt/wasm/tools/v8_binding/testdata/matrix_description.json`). Its import `mix_i64` has a parameter of each Wasm type, and its result is an `i64`. The parameters are named after things that the binding uses itself, `info`, `v8`, `options` and `receiver`, to show that they do not clash. A parameter named `v8` does not hide the namespace `v8`: C++ looks only for namespaces and types in front of `::`. The test data gives the raw function of `mix_i64` the name `cobalt_zeta_raw_mix_i64`, and the binding functions have that name (E3.2). From the import binding that the engine generator writes for the test data, the function in the namespace `fast`:
+
+```cpp
+// cobalt_zeta.mix_i64: [i32 i64 f32 f64] -> [i64]
+uint64_t cobalt_zeta_raw_mix_i64(v8::Local<v8::Object> receiver_,
+                                 uint32_t info,
+                                 uint64_t v8,
+                                 float options,
+                                 double receiver,
+                                 v8::FastApiCallbackOptions& options_) {
   V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
   if (!env_) {
     return 0;
   }
-  return raw::cobalt_scalars_mix(*env_, info, v8, options, receiver);
+  return raw::cobalt_zeta_raw_mix_i64(*env_, info, v8, options, receiver);
 }
+```
 
-// In the namespace `slow`:
-// cobalt_scalars.mix: [i32 i64 f32 f64] -> [i64]
-void cobalt_scalars_mix(const v8::FunctionCallbackInfo<v8::Value>& info_) {
-  v8::Local<v8::Context> context_ =
-      info_.GetIsolate()->GetCurrentContext();
+And the function in the namespace `slow`:
+
+```cpp
+// cobalt_zeta.mix_i64: [i32 i64 f32 f64] -> [i64]
+void cobalt_zeta_raw_mix_i64(const v8::FunctionCallbackInfo<v8::Value>& info_) {
+  v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
   uint32_t info;
   uint64_t v8;
   float options;
@@ -310,11 +358,12 @@ void cobalt_scalars_mix(const v8::FunctionCallbackInfo<v8::Value>& info_) {
     SetResult(info_, uint64_t{0});
     return;
   }
-  SetResult(info_, raw::cobalt_scalars_mix(*env_, info, v8, options, receiver));
+  SetResult(info_,
+            raw::cobalt_zeta_raw_mix_i64(*env_, info, v8, options, receiver));
 }
 ```
 
-The table of the imports, with the fast function of each import declared to V8. `v8_binding_table.h` declares `GetV8Imports()`, and `v8_import_binding.cc` defines it, because the binding functions are there. It is a function, and not a constant: V8 makes a `v8::CFunction` when the program runs (`v8::CFunction::Make` is not `constexpr`).
+The table of the imports, with the fast function of each import declared to V8. `v8_binding_table.h` declares `GetV8Imports()`, and `v8_import_binding.cc` defines it, because the binding functions are there. It is a function, and not a constant: V8 makes a `v8::CFunction` when the program runs (`v8::CFunction::Make` is not `constexpr`). From `cobalt/wasm/gen/v8/v8_import_binding.cc`, with the first two and the last four of its 36 rows:
 
 ```cpp
 base::span<const V8Import> GetV8Imports() {
@@ -324,28 +373,17 @@ base::span<const V8Import> GetV8Imports() {
   static const V8Import kImports[] = {
       {"cobalt_runtime", "take", &slow::cobalt_runtime_take,
        v8::CFunction::Make(&fast::cobalt_runtime_take, kBigInt)},
-      {"cobalt_player", "create", &slow::cobalt_player_create,
-       v8::CFunction::Make(&fast::cobalt_player_create, kBigInt)},
-      {"cobalt_player", "destroy", &slow::cobalt_player_destroy,
-       v8::CFunction::Make(&fast::cobalt_player_destroy, kBigInt)},
-      {"cobalt_player", "write_sample", &slow::cobalt_player_write_sample,
-       v8::CFunction::Make(&fast::cobalt_player_write_sample, kBigInt)},
-      {"cobalt_player", "get_info", &slow::cobalt_player_get_info,
-       v8::CFunction::Make(&fast::cobalt_player_get_info, kBigInt)},
-      {"cobalt_player", "get_video_size", &slow::cobalt_player_get_video_size,
-       v8::CFunction::Make(&fast::cobalt_player_get_video_size, kBigInt)},
-      {"cobalt_player", "get_state", &slow::cobalt_player_get_state,
-       v8::CFunction::Make(&fast::cobalt_player_get_state, kBigInt)},
-      {"cobalt_demo", "get_name", &slow::cobalt_demo_get_name,
-       v8::CFunction::Make(&fast::cobalt_demo_get_name, kBigInt)},
-      {"cobalt_demo", "set_tags", &slow::cobalt_demo_set_tags,
-       v8::CFunction::Make(&fast::cobalt_demo_set_tags, kBigInt)},
-      {"cobalt_demo", "set_playlist", &slow::cobalt_demo_set_playlist,
-       v8::CFunction::Make(&fast::cobalt_demo_set_playlist, kBigInt)},
-      {"cobalt_demo", "set_library", &slow::cobalt_demo_set_library,
-       v8::CFunction::Make(&fast::cobalt_demo_set_library, kBigInt)},
-      {"cobalt_demo", "watch", &slow::cobalt_demo_watch,
-       v8::CFunction::Make(&fast::cobalt_demo_watch, kBigInt)},
+      {"cobalt_drm", "create_system", &slow::cobalt_drm_create_system,
+       v8::CFunction::Make(&fast::cobalt_drm_create_system, kBigInt)},
+      // ...
+      {"cobalt_system", "monotonic_time", &slow::cobalt_system_monotonic_time,
+       v8::CFunction::Make(&fast::cobalt_system_monotonic_time, kBigInt)},
+      {"cobalt_system", "wall_time", &slow::cobalt_system_wall_time,
+       v8::CFunction::Make(&fast::cobalt_system_wall_time, kBigInt)},
+      {"cobalt_system", "set_timer", &slow::cobalt_system_set_timer,
+       v8::CFunction::Make(&fast::cobalt_system_set_timer, kBigInt)},
+      {"cobalt_system", "cancel_timer", &slow::cobalt_system_cancel_timer,
+       v8::CFunction::Make(&fast::cobalt_system_cancel_timer, kBigInt)},
   };
   return kImports;
 }
@@ -361,24 +399,24 @@ base::span<const V8Import> GetV8Imports() {
 | 32-bit (arm, x86), such as `android-arm` and `android-x86` | an import whose parameters and result are all `i32`. If one of them is an `i64`, an `f32` or an `f64`, V8 calls the slow function, every time. The slow function converts each value, and an `i64` is a BigInt there, which V8 allocates. |
 | without V8's optimizing compiler, as on tvOS | none |
 
-The binding is correct on every build: the two functions of an import do the same (E5.2), and only the cost of a call differs. In the IDL, a parameter or a result of the type `int64_t` or `uint64_t` is an `i64`, a `float` is an `f32`, and a `double` is an `f64`. A string, an array, a struct, and any parameter with `*` are passed as `i32` values. So an import that the guest calls often on 32-bit devices takes its 64-bit and floating-point values in a struct, or with `*`: `write_sample(Handle player, Sample sample)` is fast there, and an import with an `int64_t` parameter is not.
+The binding is correct on every build: the two functions of an import do the same (E5.2), and only the cost of a call differs. In the IDL, a parameter or a result of the type `int64_t` or `uint64_t` is an `i64`, a `float` is an `f32`, and a `double` is an `f64`. A string, an array, a struct, and any parameter with `*` are passed as `i32` values. So an import that the guest calls often on 32-bit devices takes its 64-bit and floating-point values in a struct, or with `*`. Of the 36 imports of the source tree, four are not fast there: `seek` of `player`, which has an `int64_t` parameter, `set_volume` and `set_playback_rate` of `player`, which have a `double` parameter, and `get_buffer_garbage_collection_duration_threshold` of `media`, whose result is an `int64_t`. `write_audio_samples(Handle player, ARRAY(AudioSample) samples)` of `player` is fast there: the 64-bit timestamp of a sample is inside the struct `AudioSample`. So is `monotonic_time(Timestamp* time)` of `system`, which gives its 64-bit time with `*`.
 
 This is what V8 does in the Chrobalt tree: `CanOptimizeFastSignature` in `v8/src/compiler/fast-api-calls.cc`, with `V8_TARGET_ARCH_64_BIT` and `V8_ENABLE_FP_PARAMS_IN_C_LINKAGE`, and `V8_ENABLE_TURBOFAN` in `v8/src/wasm/module-instantiate.cc`.
 
 ## 11. The export binding
 
-For each export the engine generator defines the raw function. It does the steps of E6.2 with `V8WasmEnv::ExportCall`, which is hand-written (`v8_wasm_env.cc`). The start of `v8_export_binding.cc`, with the two run functions of the examples:
+For each export the engine generator defines the raw function. It does the steps of E6.2 with `V8WasmEnv::ExportCall`, which is hand-written (`v8_wasm_env.cc`). The start of the code of `cobalt/wasm/gen/v8/v8_export_binding.cc`, with the first two run functions of `runtime` (4.7 of the specification):
 
 ```cpp
 namespace cobalt::wasm::raw {
 
-// cobalt_runtime_run_i: [i32] -> [i32]
-uint32_t cobalt_runtime_run_i(WasmEnv& env, uint32_t id) {
-  V8WasmEnv::ExportCall call_(env, V8Export::cobalt_runtime_run_i);
+// cobalt_runtime_run_v: [i32] -> []
+void cobalt_runtime_run_v(WasmEnv& env, uint32_t id) {
+  V8WasmEnv::ExportCall call_(env, V8Export::cobalt_runtime_run_v);
   v8::Local<v8::Value> args_[] = {
       ArgToV8(call_.isolate(), id),
   };
-  return call_.RunI32(args_);
+  call_.Run(args_);
 }
 
 // cobalt_runtime_run_vi: [i32 i32] -> []
@@ -392,12 +430,34 @@ void cobalt_runtime_run_vi(WasmEnv& env, uint32_t id, uint32_t a0) {
 }
 ```
 
-An export with a payload has one Wasm parameter, the payload size:
+A run function with a result ends with the `Run` function of its Wasm type. No callback type of the source tree has a result, so its `runtime` has no such run function. `ReadyCallback` of `app` has the signature `i`, and the `runtime` of 10.2 of the specification declares `run_i` for it. From `v8_export_binding.cc` as it is generated with `app` and with that `runtime`:
 
 ```cpp
-// cobalt_demo_on_message: [i32] -> [i32]
-uint32_t cobalt_demo_on_message(WasmEnv& env, uint32_t payload_size) {
-  V8WasmEnv::ExportCall call_(env, V8Export::cobalt_demo_on_message);
+// cobalt_runtime_run_i: [i32] -> [i32]
+uint32_t cobalt_runtime_run_i(WasmEnv& env, uint32_t id) {
+  V8WasmEnv::ExportCall call_(env, V8Export::cobalt_runtime_run_i);
+  v8::Local<v8::Value> args_[] = {
+      ArgToV8(call_.isolate(), id),
+  };
+  return call_.RunI32(args_);
+}
+```
+
+An export that is not a run function is bound in the same way. An export without a payload has its parameters as Wasm values. An export with a payload has one Wasm parameter, the payload size. These are `on_suspend` and `on_deep_link` of `app`, from the same file:
+
+```cpp
+// cobalt_app_on_suspend: [i32] -> []
+void cobalt_app_on_suspend(WasmEnv& env, uint32_t will_resume) {
+  V8WasmEnv::ExportCall call_(env, V8Export::cobalt_app_on_suspend);
+  v8::Local<v8::Value> args_[] = {
+      ArgToV8(call_.isolate(), will_resume),
+  };
+  call_.Run(args_);
+}
+
+// cobalt_app_on_deep_link: [i32] -> [i32]
+uint32_t cobalt_app_on_deep_link(WasmEnv& env, uint32_t payload_size) {
+  V8WasmEnv::ExportCall call_(env, V8Export::cobalt_app_on_deep_link);
   v8::Local<v8::Value> args_[] = {
       ArgToV8(call_.isolate(), payload_size),
   };
@@ -405,16 +465,16 @@ uint32_t cobalt_demo_on_message(WasmEnv& env, uint32_t payload_size) {
 }
 ```
 
-Every Wasm type, and a function with no parameters, from the interface `scalars`. The locals of a raw export function are `call_`, `args_` and `result_`; the parameters of `scalars` are named `call`, `args`, `result` and `v8`:
+Every Wasm type, and a function with no parameters, from `zeta`, the interface of the test data (chapter 10). The locals of a raw export function are `call_` and `args_`; the parameters of the export of `zeta` are named `call`, `args`, `result` and `v8`. The test data gives that export the Wasm name `zeta_sum_f64`, and its raw function the name `cobalt_zeta_custom_sum`: the enumerator of `V8Export` has the first, and the function has the second (E3.2). From the export binding that the engine generator writes for the test data:
 
 ```cpp
-// cobalt_scalars_sum: [i32 i64 f32 f64] -> [f64]
-double cobalt_scalars_sum(WasmEnv& env,
-                          uint32_t call,
-                          uint64_t args,
-                          float result,
-                          double v8) {
-  V8WasmEnv::ExportCall call_(env, V8Export::cobalt_scalars_sum);
+// zeta_sum_f64: [i32 i64 f32 f64] -> [f64]
+double cobalt_zeta_custom_sum(WasmEnv& env,
+                              uint32_t call,
+                              uint64_t args,
+                              float result,
+                              double v8) {
+  V8WasmEnv::ExportCall call_(env, V8Export::zeta_sum_f64);
   v8::Local<v8::Value> args_[] = {
       ArgToV8(call_.isolate(), call),
       ArgToV8(call_.isolate(), args),
@@ -424,14 +484,16 @@ double cobalt_scalars_sum(WasmEnv& env,
   return call_.RunF64(args_);
 }
 
-// cobalt_scalars_ping: [] -> []
-void cobalt_scalars_ping(WasmEnv& env) {
-  V8WasmEnv::ExportCall call_(env, V8Export::cobalt_scalars_ping);
+// zeta_ping: [] -> []
+void cobalt_zeta_ping(WasmEnv& env) {
+  V8WasmEnv::ExportCall call_(env, V8Export::zeta_ping);
   call_.Run({});
 }
 ```
 
-`V8WasmEnv::ExportCall` holds what one call needs: a handle scope, the context of the instance, the function that was looked up for the export, and a weak pointer to the env. It is a class inside `V8WasmEnv`, so the env gives out none of its V8 objects. `Run` is for an export with no result; `RunI32`, `RunI64`, `RunF32` and `RunF64` give a result of that Wasm type. Each makes the call and does steps 3 to 6 of E6.2: it gives the zero value if the instance is dead or gone after the call, if the guest trapped, or if the result is not of the expected kind. During the call a `v8::MicrotasksScope` with `kDoNotRunMicrotasks` is open (E6.3). The text of a trap is read from the `v8::Message` of the exception: turning the exception itself into text would run a script.
+`V8WasmEnv::ExportCall` holds what one call needs: a handle scope, the context of the instance, the function that was looked up for the export, and a weak pointer to the env. It is a class inside `V8WasmEnv`, so the env gives out none of its V8 objects. `Run` is for an export with no result; `RunI32`, `RunI64`, `RunF32` and `RunF64` give a result of that Wasm type. Each makes the call and does steps 3 and 4 of E6.2: it gives the zero value if the instance is dead or gone after the call, or if the guest trapped. The four with a result then do steps 5 and 6: if the result is not of the expected kind, they report a fault, and give the zero value. `Run` does not look at what the export returned (chapter 13). During the call a `v8::MicrotasksScope` with `kDoNotRunMicrotasks` is open (E6.3). The text of a trap is read from the `v8::Message` of the exception: turning the exception itself into text would run a script.
+
+`V8WasmEnv::trap_message()` gives what ended the instance, if a call of an export did: the text of the exception that ended the call, which is a trap of the guest or an argument that V8 could not convert (chapter 13), or, for a result of another kind, a text that says so. It is empty after any other fault, and when V8 has collected the instance.
 
 How each Wasm value crosses (`v8_wasm_values.h`):
 
@@ -442,7 +504,7 @@ How each Wasm value crosses (`v8_wasm_values.h`):
 | `f32` | `float` | `v8::Number::New` | the Number, as a `float` | `NumberValue`, as a `float` | a Number |
 | `f64` | `double` | `v8::Number::New` | the Number | `NumberValue` | a Number |
 
-In the fast function of an import no value is converted: V8 passes the C++ types. The result of an export is looked at before it is read: an `i32` has to be a 32-bit integer, an `i64` a BigInt, and an `f32` or an `f64` a Number (chapter 13).
+In the fast function of an import no value is converted: V8 passes the C++ types. The result of an export is looked at before it is read: an `i32` has to be a 32-bit integer, an `i64` a BigInt, and an `f32` or an `f64` a Number (chapter 13). What an export with no result returns is not looked at.
 
 ## 12. Instantiation, and the env
 
@@ -469,9 +531,13 @@ The host and the guest are built from the same IDL files (R9.1), so a guest modu
 | An export | When it shows | How |
 |---|---|---|
 | is missing | at instantiation | The lookup by name finds nothing, and the instantiation fails. |
-| has `i64` where another type is expected, or the reverse | at the first call | V8 can't convert the argument, and the call fails. The raw export function reports a fault. |
-| has a result of another kind: none, a number, or an `i64` | at the first call | The raw export function looks at the result before it reads it, and reports a fault. |
-| has `i32` where `f32` or `f64` is expected, or the reverse | never | V8 converts the value. |
+| has an `i64` parameter where another type is expected, or the reverse | at the first call | V8 can't convert the argument, and the call fails. The raw export function reports a fault. |
+| has no result, or an `i64` result, where an `i32`, an `f32` or an `f64` is expected | at the first call | The raw export function looks at the result before it reads it, and reports a fault. |
+| has no result, or an `i32`, an `f32` or an `f64` result, where an `i64` is expected | at the first call | The same. |
+| has an `f32` or an `f64` result where an `i32` is expected | at the first call that returns a number that is not a 32-bit integer | The same. A number that is a 32-bit integer is read as the `i32`. |
+| has an `i32` result where an `f32` or an `f64` is expected | never | The result is a Number either way. |
+| has a result where the IDL files give none | never | The raw export function does not look at what such an export returns. |
+| has an `i32` parameter where an `f32` or an `f64` is expected, or the reverse | never | V8 converts the argument. |
 | has another number of parameters | never | V8 drops arguments that are too many, and passes 0 for missing ones. |
 
 | An import | When it shows | How |
@@ -522,15 +588,15 @@ Cobalt keeps the rules of this document for the imports of the `cobalt_` namespa
 ## 15. What `instantiate()` does
 
 1. It copies the imports of the page from `importObject` into a new import object. It rejects the promise with a `TypeError` if one of them has a name that starts with `cobalt_`.
-2. It creates the env, with `V8WasmEnv::Create` (E7.1, step 1). The `CobaltWasmContext` of the context owns it. It rejects the promise with an `InvalidStateError` if the thread has an env, or has had one, also one whose instantiation is in progress or has failed (chapter 16).
+2. It creates the env, with `V8WasmEnv::Create` (E7.1, step 1). The `CobaltWasmContext` of the context owns it. If the thread has an env, or has had one, also one whose instantiation is in progress or has failed (chapter 16), it creates none, and rejects the promise with an `InvalidStateError`, whose message is "A thread has one Cobalt Wasm instance in its life, and this thread has its instance, or has had it." The env that the thread has, and its instance, stay as they are.
 3. It adds the import binding to the import object, with `AddImports`: one object for each `cobalt_` namespace, with a function for each row of `GetV8Imports()` (chapter 9).
 4. It calls `WebAssembly.instantiate(source, imports)` of V8, which compiles and instantiates the module (E7.1, step 2). A start function runs here. If it calls an import of a `cobalt_` namespace, the instantiation fails in the next step (E7.4).
-5. When V8 is done, it attaches the instance, with `Attach`: the env takes the memory, and the function of each name of `kV8ExportNames`, from the exports of the instance, starts to watch the instance, and marks it ready (E7.1, steps 3 and 4). If an export is missing, it rejects the promise with a `WebAssembly.LinkError`.
+5. When V8 is done, it attaches the instance, with `Attach`: the env takes the memory, and the function of each name of `kV8ExportNames`, from the exports of the instance, starts to watch the instance, and marks it ready (E7.1, steps 3 and 4). If the memory or an export is missing, or if a start function has called an import of a `cobalt_` namespace, it rejects the promise with a `WebAssembly.LinkError`.
 6. It resolves the promise with what V8 gave. Script gets the instance only now, so script can't call the guest before step 5.
 
 If the instantiation fails, the env is destroyed, and the promise is rejected. If the env was created by then, the thread has had its instance.
 
-Cobalt trusts the script of the page, as it trusts the guest. `instantiate()` calls `WebAssembly.instantiate` of the context, and reads the `exports` of the instance, and script can replace both. The host stays safe either way: it checks every address that the guest passes (R12.9), and the kind of every result (E6.2).
+Cobalt trusts the script of the page, as it trusts the guest. `instantiate()` calls `WebAssembly.instantiate` of the context, and reads the `exports` of the instance, and script can replace both. The host stays safe either way: it checks every address that the guest passes (R12.9), and the kind of every result that it reads (E6.2).
 
 ## 16. One instance for each thread
 
@@ -609,9 +675,9 @@ From then on Cobalt calls the exports that the IDL files declare, and the callba
 
 # Appendix A. Example files *(informative)*
 
-## A.1 `binding_description.json`, for `runtime`, `player` and `demo`
+## A.1 `binding_description.json`
 
-Written by hand here, as the IDL generator would write it. Each function is on one line.
+From `cobalt/wasm/gen/host/binding_description.json`, which the IDL generator writes for the IDL files of `cobalt/wasm/idl/`: the object of `runtime`, which is the first of its five interface objects, and the object of `system`, which is the last. Each function is on one line.
 
 ```json
 {
@@ -625,54 +691,63 @@ Written by hand here, as the IDL generator would write it. Each function is on o
         {"name": "take", "raw_function": "cobalt_runtime_take", "params": ["i32", "i32"], "results": ["i32"], "raw_params": ["dst", "size"]}
       ],
       "exports": [
-        {"name": "cobalt_runtime_run_i", "raw_function": "cobalt_runtime_run_i", "params": ["i32"], "results": ["i32"], "raw_params": ["id"]},
-        {"name": "cobalt_runtime_run_vi", "raw_function": "cobalt_runtime_run_vi", "params": ["i32", "i32"], "results": [], "raw_params": ["id", "a0"]}
+        {"name": "cobalt_runtime_run_v", "raw_function": "cobalt_runtime_run_v", "params": ["i32"], "results": [], "raw_params": ["id"]},
+        {"name": "cobalt_runtime_run_vi", "raw_function": "cobalt_runtime_run_vi", "params": ["i32", "i32"], "results": [], "raw_params": ["id", "a0"]},
+        {"name": "cobalt_runtime_run_viii", "raw_function": "cobalt_runtime_run_viii", "params": ["i32", "i32", "i32", "i32"], "results": [], "raw_params": ["id", "a0", "a1", "a2"]},
+        {"name": "cobalt_runtime_run_viiii", "raw_function": "cobalt_runtime_run_viiii", "params": ["i32", "i32", "i32", "i32", "i32"], "results": [], "raw_params": ["id", "a0", "a1", "a2", "a3"]}
       ]
     },
+    ...
     {
-      "name": "player",
-      "namespace": "cobalt_player",
-      "raw_header": "cobalt/wasm/gen/host/player_raw.h",
+      "name": "system",
+      "namespace": "cobalt_system",
+      "raw_header": "cobalt/wasm/gen/host/system_raw.h",
       "imports": [
-        {"name": "create", "raw_function": "cobalt_player_create", "params": ["i32", "i32", "i32"], "results": ["i32"], "raw_params": ["surface_token", "surface_token_len", "on_error"]},
-        {"name": "destroy", "raw_function": "cobalt_player_destroy", "params": ["i32"], "results": [], "raw_params": ["player"]},
-        {"name": "write_sample", "raw_function": "cobalt_player_write_sample", "params": ["i32", "i32"], "results": ["i32"], "raw_params": ["player", "sample"]},
-        {"name": "get_info", "raw_function": "cobalt_player_get_info", "params": ["i32", "i32"], "results": ["i32"], "raw_params": ["player", "info"]},
-        {"name": "get_video_size", "raw_function": "cobalt_player_get_video_size", "params": ["i32", "i32"], "results": ["i32"], "raw_params": ["player", "video_size"]},
-        {"name": "get_state", "raw_function": "cobalt_player_get_state", "params": ["i32"], "results": ["i32"], "raw_params": ["player"]}
+        {"name": "monotonic_time", "raw_function": "cobalt_system_monotonic_time", "params": ["i32"], "results": [], "raw_params": ["time"]},
+        {"name": "wall_time", "raw_function": "cobalt_system_wall_time", "params": ["i32"], "results": [], "raw_params": ["time"]},
+        {"name": "set_timer", "raw_function": "cobalt_system_set_timer", "params": ["i32", "i32", "i32"], "results": ["i32"], "raw_params": ["delay_ms", "repeat", "callback"]},
+        {"name": "cancel_timer", "raw_function": "cobalt_system_cancel_timer", "params": ["i32"], "results": [], "raw_params": ["timer"]}
       ],
-      "exports": [
-        {"name": "cobalt_player_on_suspend", "raw_function": "cobalt_player_on_suspend", "params": ["i32"], "results": [], "raw_params": ["will_resume"]}
-      ]
-    },
-    {
-      "name": "demo",
-      "namespace": "cobalt_demo",
-      "raw_header": "cobalt/wasm/gen/host/demo_raw.h",
-      "imports": [
-        {"name": "get_name", "raw_function": "cobalt_demo_get_name", "params": ["i32", "i32", "i32"], "results": ["i32"], "raw_params": ["item", "name", "name_count"]},
-        {"name": "set_tags", "raw_function": "cobalt_demo_set_tags", "params": ["i32", "i32"], "results": [], "raw_params": ["tags", "tags_count"]},
-        {"name": "set_playlist", "raw_function": "cobalt_demo_set_playlist", "params": ["i32"], "results": [], "raw_params": ["playlist"]},
-        {"name": "set_library", "raw_function": "cobalt_demo_set_library", "params": ["i32"], "results": [], "raw_params": ["library"]},
-        {"name": "watch", "raw_function": "cobalt_demo_watch", "params": ["i32", "i32"], "results": [], "raw_params": ["on_ready", "on_stats"]}
-      ],
-      "exports": [
-        {"name": "cobalt_demo_on_deep_link", "raw_function": "cobalt_demo_on_deep_link", "params": ["i32"], "results": ["i32"], "raw_params": ["payload_size"]},
-        {"name": "cobalt_demo_on_tags", "raw_function": "cobalt_demo_on_tags", "params": ["i32"], "results": [], "raw_params": ["payload_size"]},
-        {"name": "cobalt_demo_on_message", "raw_function": "cobalt_demo_on_message", "params": ["i32"], "results": ["i32"], "raw_params": ["payload_size"]},
-        {"name": "cobalt_demo_on_sample", "raw_function": "cobalt_demo_on_sample", "params": ["i32"], "results": [], "raw_params": ["payload_size"]},
-        {"name": "cobalt_demo_on_library", "raw_function": "cobalt_demo_on_library", "params": ["i32"], "results": [], "raw_params": ["payload_size"]}
-      ]
+      "exports": []
     }
   ]
 }
 ```
 
+From `binding_description.json` as it is generated with `app` (10.2 of the specification), the object of `app`:
+
+```json
+    {
+      "name": "app",
+      "namespace": "cobalt_app",
+      "raw_header": "cobalt/wasm/gen/host/app_raw.h",
+      "imports": [
+        {"name": "set_tags", "raw_function": "cobalt_app_set_tags", "params": ["i32", "i32"], "results": [], "raw_params": ["tags", "tags_count"]},
+        {"name": "when_ready", "raw_function": "cobalt_app_when_ready", "params": ["i32"], "results": [], "raw_params": ["callback"]}
+      ],
+      "exports": [
+        {"name": "cobalt_app_on_suspend", "raw_function": "cobalt_app_on_suspend", "params": ["i32"], "results": [], "raw_params": ["will_resume"]},
+        {"name": "cobalt_app_on_deep_link", "raw_function": "cobalt_app_on_deep_link", "params": ["i32"], "results": ["i32"], "raw_params": ["payload_size"]}
+      ]
+    },
+```
+
+In that file, the `exports` of `runtime` start with the run function that the `runtime` of 10.2 of the specification adds:
+
+```json
+        {"name": "cobalt_runtime_run_i", "raw_function": "cobalt_runtime_run_i", "params": ["i32"], "results": ["i32"], "raw_params": ["id"]},
+```
+
 ## A.2 `v8_binding_table.h`, which the engine generator for V8 writes from it
+
+`cobalt/wasm/gen/v8/v8_binding_table.h`, whole, without its licence comment:
 
 ```cpp
 // Generated by the engine generator for V8 from the binding description. Do
 // not edit.
+//
+// To change this file, change the IDL files and run
+// cobalt/wasm/tools/regen.py.
 
 // The binding table for V8: the imports and the exports of the IDL files,
 // as the engine layer for V8 needs them to instantiate a guest module.
@@ -707,31 +782,48 @@ base::span<const V8Import> GetV8Imports();
 // The engine layer keeps what it has looked up for an export at the index
 // of the export.
 enum class V8Export : size_t {
-  cobalt_runtime_run_i,
+  cobalt_runtime_run_v,
   cobalt_runtime_run_vi,
-  cobalt_player_on_suspend,
-  cobalt_demo_on_deep_link,
-  cobalt_demo_on_tags,
-  cobalt_demo_on_message,
-  cobalt_demo_on_sample,
-  cobalt_demo_on_library,
+  cobalt_runtime_run_viii,
+  cobalt_runtime_run_viiii,
 };
 
 // The Wasm name of each export, at the index of the export.
 inline constexpr auto kV8ExportNames = std::to_array<const char*>({
-    "cobalt_runtime_run_i",
+    "cobalt_runtime_run_v",
     "cobalt_runtime_run_vi",
-    "cobalt_player_on_suspend",
-    "cobalt_demo_on_deep_link",
-    "cobalt_demo_on_tags",
-    "cobalt_demo_on_message",
-    "cobalt_demo_on_sample",
-    "cobalt_demo_on_library",
+    "cobalt_runtime_run_viii",
+    "cobalt_runtime_run_viiii",
 });
 
 }  // namespace cobalt::wasm
 
 #endif  // COBALT_WASM_GEN_V8_V8_BINDING_TABLE_H_
+```
+
+With `app`, and with the `runtime` of 10.2 of the specification, the file has three more exports. From `v8_binding_table.h` as it is generated with them:
+
+```cpp
+enum class V8Export : size_t {
+  cobalt_runtime_run_i,
+  cobalt_runtime_run_v,
+  cobalt_runtime_run_vi,
+  cobalt_runtime_run_viii,
+  cobalt_runtime_run_viiii,
+  cobalt_app_on_suspend,
+  cobalt_app_on_deep_link,
+};
+
+// The Wasm name of each export, at the index of the export.
+inline constexpr auto kV8ExportNames = std::to_array<const char*>({
+    "cobalt_runtime_run_i",
+    "cobalt_runtime_run_v",
+    "cobalt_runtime_run_vi",
+    "cobalt_runtime_run_viii",
+    "cobalt_runtime_run_viiii",
+    "cobalt_app_on_suspend",
+    "cobalt_app_on_deep_link",
+});
 ```
 
 # Appendix B. Files and folders *(informative)*
@@ -784,16 +876,16 @@ v8/                                  a patch                               hand
 | `third_party/blink/renderer/modules/cobalt/wasm/` | Part III |
 | `v8/` | chapter 12 |
 
-The code depends in one direction: Blink on `cobalt/wasm/v8`, that on `cobalt/wasm/host/core`, and the generated files of `gen/host/` on `cobalt/wasm/host/core`; those of `gen/v8/` on `cobalt/wasm/v8`, on `cobalt/wasm/host/core` and on `gen/host/`. `cobalt/wasm/host/core` and `cobalt/wasm/v8` each include one generated header: `runtime_raw.h` and `v8_binding_table.h`. Everything under `cobalt/wasm` is in the namespace `cobalt::wasm`.
+The code depends in one direction: Blink on `cobalt/wasm/v8`, that on `cobalt/wasm/host/core`, and the generated files of `gen/host/` on `cobalt/wasm/host/core`; those of `gen/v8/` on `cobalt/wasm/v8`, on `cobalt/wasm/host/core` and on `gen/host/`. Three hand-written parts each include one generated header: `cobalt/wasm/host/core` includes `runtime_raw.h`, `cobalt/wasm/v8` includes `v8_binding_table.h`, and Blink includes `runtime_host.h` of `gen/host/`, for the version of the ABI (chapter 14). Everything under `cobalt/wasm` is in the namespace `cobalt::wasm`.
 
 What a generator has to know of the paths:
 
 - **The IDL generator** writes the `raw_header` of each interface into the binding description as an `#include` line has it: `cobalt/wasm/gen/host/<interface>_raw.h`.
-- **The engine generator for V8** writes these `#include` lines: each `raw_header`, `cobalt/wasm/gen/v8/v8_binding_table.h`, `cobalt/wasm/v8/v8_wasm_env.h`, `cobalt/wasm/v8/v8_wasm_values.h`, and `cobalt/wasm/host/core/wasm_env.h`.
+- **The engine generator for V8** writes these `#include` lines: each `raw_header`, `cobalt/wasm/gen/v8/v8_binding_table.h`, `cobalt/wasm/v8/v8_wasm_env.h`, `cobalt/wasm/v8/v8_wasm_values.h`, and, in `v8_export_binding.cc`, `cobalt/wasm/host/core/wasm_env.h`.
 
 Not defined by this document or by the specification:
 
-- how the generated files are made again;
+- how a generator is called, and how the generated files are made again: the two generators and `regen.py`, which runs them, are in `cobalt/wasm/tools/`, and the document "Cobalt Wasm IDL: Generators" defines them;
 - where the IDL files are (`cobalt/wasm/idl/`), and where the host's functions of the imports are defined (folders of `cobalt/wasm/host/`, by area; `cobalt/wasm/host/stub/` has stubs of the imports whose host code is not written yet);
-- how a generator is called, and the build targets;
+- the build targets (`cobalt/wasm/BUILD.gn`), and which headers a file under `cobalt/wasm` may include (`cobalt/wasm/DEPS`);
 - the files of the guest binding (`cobalt/wasm/guest/` and `cobalt/wasm/gen/guest/`; Part V of the specification).
