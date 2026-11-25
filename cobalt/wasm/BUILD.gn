@@ -25,11 +25,16 @@ import("//cobalt/wasm/gen/v8/sources.gni")
 # files of every interface.
 source_set("host") {
   sources = [
+    "host/core/arena.cc",
+    "host/core/arena.h",
     "host/core/guest_memory.cc",
     "host/core/guest_memory.h",
+    "host/core/payload.cc",
+    "host/core/payload.h",
     "host/core/runtime_take.cc",
     "host/core/wasm_env.cc",
     "host/core/wasm_env.h",
+    "host/core/wire.h",
 
     # Stubs of the imports whose host code is not written yet.
     "host/stub/system_stub.cc",

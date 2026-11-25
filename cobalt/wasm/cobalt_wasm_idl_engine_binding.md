@@ -21,7 +21,7 @@ The layers, from host code down to the engine:
 |---|---|---|
 | host code | implements the imports, and calls the exports | hand |
 | glue | `<interface>_glue.cc` (16.9 of the specification) | the IDL generator |
-| support code | `wasm_env.h`, `wasm_env.cc`, `guest_memory.h`, `guest_memory.cc`, `runtime_take.cc` (16.2 of the specification) | hand, once |
+| support code | the files of `cobalt/wasm/host/core/`: `wasm_env.h` and the others (16.2 of the specification) | hand, once |
 | binding description | the Wasm name, the Wasm types and the raw function of each import and export (chapter 3) | the IDL generator |
 | engine binding | the import binding and the export binding (chapters 5 and 6) | the engine generator |
 | engine layer | the env class, instantiation, and what the engine binding is built on (chapters 4 and 7) | hand, once for each engine |
@@ -743,7 +743,10 @@ cobalt/wasm/
   host/                              the host binding, for every engine
     core/                              support code                        hand
       wasm_env.h, wasm_env.cc            WasmEnv, WasmEnvPtr, Fault()
+      arena.h, arena.cc                  Arena
+      payload.h, payload.cc              Payload
       guest_memory.h, guest_memory.cc    checked access to the guest's memory
+      wire.h                             wire::Pair
       runtime_take.cc                    the raw function of the import take
   v8/                                engine layer for V8                   hand
     v8_wasm_env.h, v8_wasm_env.cc      V8WasmEnv, V8WasmEnv::ExportCall

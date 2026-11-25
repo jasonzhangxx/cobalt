@@ -97,17 +97,19 @@ class CppFilesIncludesAndOrderTest(unittest.TestCase):
     self.assertNotIn('namespace', cpp['types_glue.cc'])
 
   def test_includes_ignore_strings_comments_and_member_names_g7_1(self):
-    idl_no_fn = (
-        'interface demo {\n'
-        'const string MSG = "GuestValue memset base::span https://a//b";\n'
-        'const uint32_t Y = 1; // WasmEnv offsetof\n'
-        'struct IndirectStruct { string memset; string offsetof; };\n'
-        '}\n')
+    idl_no_fn = ('interface demo {\n'
+                 'const string MSG = '
+                 '"GuestValue Pair Payload memset base::span https://a//b";\n'
+                 'const uint32_t Y = 1; // WasmEnv Pair Payload offsetof\n'
+                 'struct IndirectStruct { string memset; string offsetof; };\n'
+                 '}\n')
     mod1, rep1 = testing_util.analyze_idl(idl_no_fn)
     self.assertIsNotNone(mod1, [d.format() for d in rep1.diagnostics])
-    host_h1 = emit_cpp.CppEmitter(mod1).files()['demo_host.h']
+    cpp1 = emit_cpp.CppEmitter(mod1, 'g/dir', 'c/dir').files()
     self.assertEqual(
-        _extract_includes(host_h1), ['<stdint.h>', '<string_view>'])
+        _extract_includes(cpp1['demo_host.h']), ['<stdint.h>', '<string_view>'])
+    self.assertEqual(
+        _extract_includes(cpp1['demo_raw.h']), ['<stddef.h>', '"c/dir/wire.h"'])
 
     idl_fn = ('interface demo {\n'
               'MODULE_IMPORT void fn_names(bool memset, bool offsetof);\n'
@@ -159,10 +161,17 @@ class CppFilesIncludesAndOrderTest(unittest.TestCase):
             '"cobalt/wasm/gen/host/other_raw.h"',
             '"cobalt/wasm/host/core/wasm_env.h"',
         ])
+    self.assertEqual(
+        _extract_includes(cpp['other_raw.h']), [
+            '<stddef.h>',
+            '"cobalt/wasm/host/core/wire.h"',
+        ])
     # `_glue.cc` includes `<stddef.h>` (offsetof / size_t), `<string.h>`
     # (memset in ToWire), `bind.h` (BindRepeating), `guest_memory.h`,
-    # `wasm_env.h`, `other_raw.h` (wire struct converted), and `runtime_raw.h`
-    # (runs callback), while omitting `_NOT_IN_GLUE` headers.
+    # `payload.h` (`Payload` in `ToWire` and export payload), `wasm_env.h`,
+    # `wire.h` (`wire::Pair` for `ARRAY(string)`), `other_raw.h` (wire struct
+    # converted), and `runtime_raw.h` (runs callback), while omitting
+    # `_NOT_IN_GLUE` headers and `arena.h` (only `env.import_arena()` is used).
     self.assertEqual(
         _extract_includes(cpp['demo_glue.cc']), [
             '<stddef.h>',
@@ -173,8 +182,16 @@ class CppFilesIncludesAndOrderTest(unittest.TestCase):
             '"cobalt/wasm/gen/host/other_raw.h"',
             '"cobalt/wasm/gen/host/runtime_raw.h"',
             '"cobalt/wasm/host/core/guest_memory.h"',
+            '"cobalt/wasm/host/core/payload.h"',
             '"cobalt/wasm/host/core/wasm_env.h"',
+            '"cobalt/wasm/host/core/wire.h"',
         ])
+    self.assertIn('env.import_arena()', cpp['demo_glue.cc'])
+    for text in cpp.values():
+      self.assertNotIn('arena.h', text)
+    custom_glue = emit_cpp.CppEmitter(mod, 'g/dir',
+                                      'c/dir').files()['demo_glue.cc']
+    self.assertIn('"c/dir/payload.h"', _extract_includes(custom_glue))
 
   def test_order_in_host_raw_and_glue_and_runtime_callbacks_g7_2_to_g7_4(self):
     rt = ('interface runtime {\n'
@@ -966,6 +983,8 @@ class CppAlignasAndTestdataTest(unittest.TestCase):
     self.assertIn('cube_wire2_', zoo_cpp['zoo_glue.cc'])
     self.assertIn('for (size_t i2_ = 0;', zoo_cpp['zoo_glue.cc'])
     self.assertIn('RunCobaltShapesSeekCallback', zoo_cpp['zoo_glue.cc'])
+    for text in zoo_cpp.values():
+      self.assertNotIn('arena.h', text)
 
     wide_mod, wide_rep = testing_util.analyze_wide()
     self.assertIsNotNone(wide_mod, [d.format() for d in wide_rep.diagnostics])

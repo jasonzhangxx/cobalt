@@ -17,6 +17,7 @@
 #include "base/containers/span.h"
 #include "cobalt/wasm/gen/host/runtime_raw.h"
 #include "cobalt/wasm/host/core/guest_memory.h"
+#include "cobalt/wasm/host/core/payload.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
 
 namespace cobalt::wasm::raw {

@@ -276,7 +276,9 @@ Chapter 16 of the specification defines the content of the three C++ files of an
   | `memset` | `<string.h>` |
   | `std::array`, `std::string_view` | `<array>`, `<string_view>` |
   | `base::span`, `base::RepeatingCallback`, `base::BindRepeating` | `base/containers/span.h`, `base/functional/callback.h`, `base/functional/bind.h` |
-  | `WasmEnv`, `WasmEnvPtr`, `Payload`, `wire::Pair` | `wasm_env.h` of the support code |
+  | `WasmEnv`, `WasmEnvPtr` | `wasm_env.h` of the support code |
+  | `Payload` | `payload.h` of the support code |
+  | `wire::Pair` | `wire.h` of the support code |
   | `GuestValue`, `GuestArray`, `GuestString` | `guest_memory.h` of the support code |
   | a generated type of another interface | that interface's `_host.h` |
   | a wire struct of another interface | that interface's `_raw.h` |

@@ -52,7 +52,9 @@ _PROJECT_INCLUDES = (
 )
 _CORE_INCLUDES = (
     (r'\bGuest(Value|Array|String)\b', 'guest_memory.h'),
-    (r'\b(WasmEnv|WasmEnvPtr|Payload|Pair)\b', 'wasm_env.h'),
+    (r'\bPayload\b', 'payload.h'),
+    (r'\b(WasmEnv|WasmEnvPtr)\b', 'wasm_env.h'),
+    (r'\bPair\b', 'wire.h'),
 )
 _NOT_IN_GLUE = ('<stdint.h>', '<array>', '<string_view>',
                 'base/containers/span.h', 'base/functional/callback.h')

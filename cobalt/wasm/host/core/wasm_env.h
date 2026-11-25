@@ -15,17 +15,15 @@
 #ifndef COBALT_WASM_HOST_CORE_WASM_ENV_H_
 #define COBALT_WASM_HOST_CORE_WASM_ENV_H_
 
-#include <stddef.h>
 #include <stdint.h>
-
-#include <string_view>
-#include <vector>
 
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/task/single_thread_task_runner.h"
+#include "cobalt/wasm/host/core/arena.h"
+#include "cobalt/wasm/host/core/payload.h"
 
 namespace cobalt::wasm {
 
@@ -35,134 +33,6 @@ class WasmEnv;
 // is dead (chapter 15) or gone. It may be copied, kept and destroyed on any
 // thread, and is dereferenced only on the instance's thread.
 using WasmEnvPtr = base::WeakPtr<WasmEnv>;
-
-namespace wire {
-
-// A string or a variable-length array, as it is stored in memory (11.3).
-struct Pair {
-  uint32_t address;  // In a payload: an offset from the start of the payload.
-  uint32_t count;
-};
-
-}  // namespace wire
-
-// Zeroed pieces of memory, aligned to 8, which stay where they are until
-// Clear(). A WasmEnv has one, for the temporary arrays that the glue builds
-// during an import. A Payload has one, for the arrays that the glue builds
-// in the payload. An arena keeps its memory from one Clear() to the next, so
-// in the long run it allocates nothing.
-//
-// An arena and the header of a payload keep their memory in vectors of
-// uint64_t. That memory is aligned to 8 because `operator new` aligns to 8 or
-// more: on 32-bit x86, alignof(uint64_t) is 4, so the element type alone does
-// not say it.
-static_assert(__STDCPP_DEFAULT_NEW_ALIGNMENT__ >= 8);
-class Arena {
- public:
-  Arena();
-  Arena(const Arena&) = delete;
-  Arena& operator=(const Arena&) = delete;
-  ~Arena();
-
-  // `size` zero bytes, which live until Clear(). Null if `size` is 0.
-  void* Allocate(size_t size);
-
-  // Ends the life of every piece. Keeps memory for the next ones: as much as
-  // the pieces since the last Clear() needed, but not more than
-  // kMaxKeptSize bytes.
-  void Clear();
-
-  static constexpr size_t kMaxKeptSize = 64 * 1024;
-
- private:
-  // The kept memory, in 8-byte units, so that it is aligned for every type.
-  // Allocate() gives out pieces from its start: the first `used_` units are
-  // given out. It changes only in Clear(), so a piece never moves.
-  std::vector<uint64_t> kept_;
-  size_t used_ = 0;
-  // One block for each piece that did not fit in `kept_`, and their size in
-  // 8-byte units. A block does not move when another is added.
-  std::vector<std::vector<uint64_t>> extra_;
-  size_t extra_size_ = 0;
-};
-
-// Builds the payload of a call from host to guest (R13.11): the header at the
-// start, and the data after it. A WasmEnv has one, for the call that is in
-// progress.
-//
-// The payload owns what the glue builds: the header, and the arrays whose
-// elements the glue makes (AllocateArray). The glue fills both in place.
-// The payload borrows what comes from the host: strings and arrays of plain
-// elements (AppendString, AppendArray). It keeps a pointer to them and copies
-// nothing until CopyTo(). So what an Append function is given must stay
-// valid, and unchanged, until Clear(): until the guest has taken the payload,
-// or the call from host to guest has ended.
-class Payload {
- public:
-  Payload();
-  Payload(const Payload&) = delete;
-  Payload& operator=(const Payload&) = delete;
-  ~Payload();
-
-  // Starts a payload, and returns its header: `header_size` zero bytes,
-  // aligned to 8, for the glue to fill. The header stays where it is until
-  // Clear(). The payload must be empty: the one before it was taken, or was
-  // cleared when its call ended.
-  void* AllocateHeader(uint32_t header_size);
-
-  // Adds an array that the glue builds: `count` elements of `element_size`
-  // bytes each, at the next offset that is a multiple of 8. Sets `*pair` to
-  // refer to it, and returns its elements, zeroed and aligned to 8, for the
-  // glue to fill. They stay where they are until Clear(). With a count of 0,
-  // returns null.
-  void* AllocateArray(size_t count, size_t element_size, wire::Pair* pair);
-
-  // Adds the bytes of `text` to the data, as they are. Borrows them. `text`
-  // must be valid UTF-8 (R6.27): the host's code guarantees that, and only a
-  // DCHECK looks.
-  wire::Pair AppendString(std::string_view text);
-
-  // Adds `count` elements of `element_size` bytes each to the data, at the
-  // next offset that is a multiple of 8. Borrows them. No type is aligned to
-  // more than 8 (6.12), so that suits every element type.
-  wire::Pair AppendArray(const void* elements,
-                         size_t count,
-                         size_t element_size);
-
-  // The payload size. It is 0 if there is no payload: none was started, or
-  // it has been cleared.
-  uint32_t size() const { return size_; }
-
-  // Copies the whole payload to `dst`, whose size must be the payload size:
-  // the header, and then each segment of data from where it is.
-  void CopyTo(base::span<uint8_t> dst) const;
-
-  // Makes the payload empty. After it the payload holds no pointer to the
-  // host's data.
-  void Clear();
-
- private:
-  // `size` bytes of the payload at `offset`. They are at `bytes`: in the
-  // host's data, or in `arena_`.
-  struct Segment {
-    uint32_t offset;
-    uint32_t size;
-    const void* bytes;
-  };
-
-  // Adds a segment of `size` bytes at the next offset that is a multiple of
-  // `alignment`. The caller sets its `bytes`.
-  Segment& AddSegment(uint64_t size, size_t alignment);
-
-  // The header is kept in 8-byte units, so that it is aligned for every type.
-  // `header_size_` is its size in bytes.
-  std::vector<uint64_t> header_;
-  uint32_t header_size_ = 0;
-  std::vector<Segment> segments_;
-  // Holds the arrays of AllocateArray().
-  Arena arena_;
-  uint32_t size_ = 0;
-};
 
 // One instance of a guest module. Only the members that the glue and its
 // support code use are shown.

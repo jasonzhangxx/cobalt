@@ -208,7 +208,11 @@ class WidlGenCliOptionsAndStatusTest(unittest.TestCase):
         f.write(testing_util.runtime_text())
       with open(warn_path, 'w', encoding='utf-8') as f:
         f.write('#include "runtime.widl"\n'
-                'interface demo { MODULE_IMPORT void f(); }\n')
+                'interface demo {\n'
+                '  struct Ind { string label; };\n'
+                '  MODULE_IMPORT void f(Ind x);\n'
+                '  MODULE_EXPORT void g(Ind x);\n'
+                '}\n')
       with open(err_path, 'w', encoding='utf-8') as f:
         f.write('interface bad { const uint32_t X = -1; }\n')
 
@@ -230,6 +234,13 @@ class WidlGenCliOptionsAndStatusTest(unittest.TestCase):
       self.assertIn('[R4.12]', err)
       tree = testing_util.collect_tree(ok_out)
       self.assertIn(b'#include "alt/core/wasm_env.h"', tree['cpp/demo_host.h'])
+      self.assertIn(b'#include "alt/core/wire.h"', tree['cpp/demo_raw.h'])
+      self.assertIn(b'#include "alt/core/guest_memory.h"',
+                    tree['cpp/demo_glue.cc'])
+      self.assertIn(b'#include "alt/core/payload.h"', tree['cpp/demo_glue.cc'])
+      for name, content in tree.items():
+        if name.startswith('cpp/'):
+          self.assertNotIn(b'arena.h', content)
       self.assertIn(b'#ifndef ALT_GEN_DEMO_HOST_H_', tree['cpp/demo_host.h'])
       self.assertIn(b'"raw_header": "alt/gen/demo_raw.h"', tree['desc.json'])
       self.assertIn(b'mod sup_a;\n#[allow(dead_code)]\nmod sup_b;',

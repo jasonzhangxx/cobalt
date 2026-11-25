@@ -1188,8 +1188,11 @@ The generated code builds on a small amount of hand-written code, which is the s
 
 | File | What it is for |
 |---|---|
-| `wasm_env.h`, `wasm_env.cc` | `WasmEnv`, one instance of a guest module, and `WasmEnvPtr`, a weak pointer to it. For the glue, they also have what one call needs: the marks that an import or a call to the guest is running, the memory for the temporary arrays of an import, and the builder of a payload. |
+| `wasm_env.h`, `wasm_env.cc` | `WasmEnv`, one instance of a guest module, and `WasmEnvPtr`, a weak pointer to it. For the glue, the env also has what one call needs: the marks that an import or a call to the guest is running, the arena of the import that is running, and the payload of the call to the guest that is in progress. |
+| `arena.h`, `arena.cc` | `Arena`: the memory for the temporary arrays of an import (R16.35), and for the arrays that the glue builds in a payload |
+| `payload.h`, `payload.cc` | `Payload`: the builder of a payload (R13.11) |
 | `guest_memory.h`, `guest_memory.cc` | for the glue: checked views of data in the guest's memory (R12.9) |
+| `wire.h` | `wire::Pair`: a string or a variable-length array, as it is stored in memory (11.3) |
 | `runtime_take.cc` | the raw function of `take` (R16.8) |
 
 Host code uses two names of the support code:
@@ -1403,7 +1406,7 @@ class Player {
 - **R16.25** The function calls the guest's export and returns its result. It builds the payload (R13.11). Every string that host code passes MUST be valid UTF-8 (R6.27): the function sends its bytes as they are. In a build that has DCHECKs enabled, the support code treats a string that is not valid UTF-8 as a fatal error of the host. The data that the arguments refer to MUST stay valid and unchanged until the function returns: the binding does not copy it until the guest takes the payload. The function MUST be called on the instance's thread. It MUST NOT be called while an import of the same instance is running, or while another call from host to guest of that instance is in progress (R7.15). The support code treats a call that breaks this as a fatal error of the host.
 - **R16.26** The function does nothing, and returns the zero value, if `env` is null: the instance is dead (R15.6) or gone. Host code needs no check of its own before the call. The function also returns the zero value if the instance dies during the call (R15.3).
 
-*Informative.* The support code gives every string and every array that is not empty its own place in the data part of the payload (`Payload`, in `wasm_env.h`), so no two pieces of data overlap, which is more than R13.11 asks.
+*Informative.* The support code gives every string and every array that is not empty its own place in the data part of the payload (`Payload`, in `payload.h`), so no two pieces of data overlap, which is more than R13.11 asks.
 
 *Example.* Two exports: the one of the file in chapter 10, and the one that 7.2 shows for an interface `app`:
 ```c
@@ -1655,7 +1658,9 @@ The glue is the generated code between the raw functions (16.8) and the function
 #include "cobalt/wasm/gen/host/player_raw.h"
 #include "cobalt/wasm/gen/host/runtime_raw.h"
 #include "cobalt/wasm/host/core/guest_memory.h"
+#include "cobalt/wasm/host/core/payload.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
+#include "cobalt/wasm/host/core/wire.h"
 
 namespace cobalt::wasm {
 
@@ -1937,7 +1942,9 @@ void cobalt_demo_on_library(WasmEnv& env, uint32_t payload_size);
 #include "cobalt/wasm/gen/host/player_raw.h"
 #include "cobalt/wasm/gen/host/runtime_raw.h"
 #include "cobalt/wasm/host/core/guest_memory.h"
+#include "cobalt/wasm/host/core/payload.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
+#include "cobalt/wasm/host/core/wire.h"
 
 namespace cobalt::wasm {
 
