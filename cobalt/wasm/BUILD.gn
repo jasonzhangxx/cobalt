@@ -34,6 +34,8 @@ source_set("host") {
     "host/core/runtime_take.cc",
     "host/core/wasm_env.cc",
     "host/core/wasm_env.h",
+    "host/core/wasm_resource.cc",
+    "host/core/wasm_resource.h",
     "host/core/wire.h",
 
     # Stubs of the imports whose host code is not written yet.

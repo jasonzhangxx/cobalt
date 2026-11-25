@@ -115,7 +115,7 @@ This document uses the terms of the specification (2.2 of the specification), am
 - **E4.2** The env class defines `GetMemory(address, size)`, which `WasmEnv` declares: it returns the guest's bytes from `address` to `address + size`, as the memory is when it is called. If they are not all inside the memory, it returns a span of another size. The support code defines every other member of `WasmEnv` (`cobalt/wasm/host/core/wasm_env.h`).
 - **E4.3** The engine layer creates the env on the instance's thread, and gives the constructor of `WasmEnv` the task runner of that thread. The engine runs the instance on it. Everything that this document describes happens on that thread (R7.14).
 - **E4.4** A span that `GetMemory` returns is valid until the import that is running returns: the memory can grow, and move, whenever guest code runs (R14.1). An engine layer MAY keep the place and the size of the memory from one call of `GetMemory` to the next. It MUST then look them up again when an import starts, and after a call from host to guest, unless the memory can't grow.
-- **E4.5** The engine layer and the engine binding report a fault with `Fault()` of `WasmEnv`. The instance is dead from then on (chapter 15 of the specification): every `WasmEnvPtr` to it is null (R16.6), and the payload of a call in progress is dropped. `Fault()` can be called inside an import, and inside a call from host to guest. The env class MAY keep what it holds of the instance in the engine until it is destroyed.
+- **E4.5** The engine layer and the engine binding report a fault with `Fault()` of `WasmEnv`. When the engine has collected an instance, which is no fault, the engine layer calls `MarkDead()` of `WasmEnv`. Either way the instance is dead from then on (chapter 15 of the specification): every `WasmEnvPtr` to it is null (R16.6), and the payload of a call in progress is dropped. Both are called on the instance's thread. They can be called inside an import, inside a call from host to guest, and while the engine collects garbage: they call nothing of the engine, and the resources of the instance are told later, in a task (R15.7). The engine layer destroys the env on the instance's thread. The env class MAY keep what it holds of the instance in the engine until it is destroyed.
 
 ## 5. The import binding
 - **E5.1** For each import of the binding description, the import binding has the *binding function* that the engine calls when the guest calls the import. An engine can need more than one function for an import (as V8 does: chapter 10). The import binding also has a table that lists the binding functions by Wasm namespace and name. The engine layer gives them to the engine when it instantiates a guest module (E7.1).
@@ -454,7 +454,7 @@ In the fast function of an import no value is converted: V8 passes the C++ types
 | `AddImports` | 2 | It adds the import binding to the import object of the embedder: one object for each namespace, with a function for each row of `GetV8Imports()`. The embedder then has V8 instantiate the module with that object. A start function runs then. |
 | `Attach` | 3 and 4 | It takes the export `memory` and the function of each name of `kV8ExportNames` from the instance, and keeps handles to them in the env: the functions in an array, at their index. It starts to watch the instance, and marks it ready. It fails if one is missing, or if a start function has called an import: the instance is dead then. |
 
-*The instance.* The env does not keep the instance alive. In V8, an exported function keeps its instance alive, and the instance keeps every exported function: V8 collects them together. So the handles of the env to the export functions are weak, and so is its handle to the instance. That one has a callback: when V8 has collected the instance, the callback reports a fault, and the instance is dead (E4.5). Whoever holds the instance, its exports object or one of its exported functions keeps the guest alive; the memory alone does not. During a call from host to guest, the raw export function holds the function of the export, so V8 does not collect the instance in the middle of a call. Between "nothing holds the instance" and the collection, the instance works as before.
+*The instance.* The env does not keep the instance alive. In V8, an exported function keeps its instance alive, and the instance keeps every exported function: V8 collects them together. So the handles of the env to the export functions are weak, and so is its handle to the instance. That one has a callback: when V8 has collected the instance, the callback calls `MarkDead()`, and the instance is dead (E4.5). Whoever holds the instance, its exports object or one of its exported functions keeps the guest alive; the memory alone does not. During a call from host to guest, the raw export function holds the function of the export, so V8 does not collect the instance in the middle of a call. Between "nothing holds the instance" and the collection, the instance works as before.
 
 *One instance for each thread.* In this first version, a thread has one instance in its life. `V8WasmEnv::Create` gives no env if the thread has an env, or has had one. For a new instance the thread is made again: a page that runs its guest in a dedicated worker ends the worker and starts another. This keeps the engine layer simple. A thread-local pointer names the env of the thread, and `FromOptions` and `FromV8Info` take it. An env is never replaced. So nothing frees the place of a thread when an instance is collected or dead, and the function of an import, which can outlive its env, can only ever meet its own env. `FromOptions` and `FromV8Info` get what V8 passes to the function of an import, and do not use it in this version. They stay two functions for a later one: if a thread can get a second env, the function of an import carries the id of its env as its data, and these two read it.
 
@@ -548,8 +548,8 @@ The env stops in these cases:
 
 | When | What happens |
 |---|---|
-| V8 has collected the instance | Script no longer holds it. The env is marked dead at once. It is destroyed when the worker ends. |
-| The worker ends: the page ends it or goes away, or the worker closes itself | The context of the worker is destroyed. Script can't run in it any more, so the guest can't either. The env is destroyed at once, even if V8 has not collected the instance. |
+| V8 has collected the instance | Script no longer holds it. The env is marked dead at once, and the resources of the instance are destroyed in a task that follows (R15.7). The env is destroyed when the worker ends. |
+| The worker ends: the page ends it or goes away, or the worker closes itself | The context of the worker is destroyed. Script can't run in it any more, so the guest can't either. The env is destroyed at once, and the resources of the instance with it, even if V8 has not collected the instance. |
 | The instantiation fails | See chapter 15. |
 
 When the env stops, every `WasmEnvPtr` to it is null, as for a dead instance (R16.6). The thread gets no new instance (chapter 16).
@@ -557,7 +557,7 @@ When the env stops, every `WasmEnvPtr` to it is null, as for a dead instance (R1
 > [!WARNING]
 > Script has to keep `instance` reachable for as long as the guest is to run, for example in a global variable. Cobalt calls the exports and the callbacks of the guest without script. If script drops `instance`, V8 can collect the instance at any time, and these calls then stop, with no error.
 
-A fault does not end the life of an instance. The instance is dead (chapter 15 of the specification), and its env stays until the worker ends. For a new instance the page starts over, with a new worker.
+After a fault the instance is dead (chapter 15 of the specification), and its resources are destroyed in a task that follows (R15.7). Its env stays until the worker ends. For a new instance the page starts over, with a new worker.
 
 ## 18. An example
 
@@ -742,7 +742,8 @@ The files of the host side, and who writes each. The paths are those of the `#in
 cobalt/wasm/
   host/                              the host binding, for every engine
     core/                              support code                        hand
-      wasm_env.h, wasm_env.cc            WasmEnv, WasmEnvPtr, Fault()
+      wasm_env.h, wasm_env.cc            WasmEnv, WasmEnvPtr, Fault(), MarkDead()
+      wasm_resource.h, wasm_resource.cc  WasmResource
       arena.h, arena.cc                  Arena
       payload.h, payload.cc              Payload
       guest_memory.h, guest_memory.cc    checked access to the guest's memory

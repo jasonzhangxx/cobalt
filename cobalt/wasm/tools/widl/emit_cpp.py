@@ -486,7 +486,7 @@ class CppEmitter:
 
   def _raw_import(self, decl):
     fail = 'return;' if decl.result is None else 'return 0;'
-    body = ['auto import_scope_ = env.EnterImport();']
+    body = ['auto import_scope_ = env.BeginImport();']
     arguments = ['env.GetWeakPtr()']
     for param in decl.params:
       code, argument = self._import_param(param, fail)
@@ -672,7 +672,7 @@ class CppEmitter:
     lines = [
         'WasmEnv* instance_ = %s.get();' % env,
         'if (!instance_) { return%s; }' % _zero(decl.result),
-        'auto export_scope_ = instance_->EnterExport();',
+        'auto export_scope_ = instance_->BeginExport();',
     ]
     arguments = ['*instance_'] + list(first)
     if decl.has_payload:

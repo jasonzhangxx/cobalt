@@ -36,7 +36,7 @@ void RunCobaltSystemTimerCallback(const WasmEnvPtr& env_, uint32_t id_) {
   if (!instance_) {
     return;
   }
-  auto export_scope_ = instance_->EnterExport();
+  auto export_scope_ = instance_->BeginExport();
   raw::cobalt_runtime_run_v(*instance_, id_);
 }
 
@@ -46,7 +46,7 @@ namespace raw {
 
 // MODULE_IMPORT void monotonic_time(Timestamp* time);
 void cobalt_system_monotonic_time(WasmEnv& env, uint32_t time) {
-  auto import_scope_ = env.EnterImport();
+  auto import_scope_ = env.BeginImport();
   CobaltSystemTimestamp* time_;
   if (!GuestValue(env, time, &time_)) {
     return;
@@ -56,7 +56,7 @@ void cobalt_system_monotonic_time(WasmEnv& env, uint32_t time) {
 
 // MODULE_IMPORT void wall_time(Timestamp* time);
 void cobalt_system_wall_time(WasmEnv& env, uint32_t time) {
-  auto import_scope_ = env.EnterImport();
+  auto import_scope_ = env.BeginImport();
   CobaltSystemTimestamp* time_;
   if (!GuestValue(env, time, &time_)) {
     return;
@@ -64,22 +64,22 @@ void cobalt_system_wall_time(WasmEnv& env, uint32_t time) {
   cobalt::wasm::cobalt_system_wall_time(env.GetWeakPtr(), time_);
 }
 
-// MODULE_IMPORT TimerId set_timer(uint32_t delay_ms, bool repeat,
-//                                 TimerCallback callback);
+// MODULE_IMPORT Handle set_timer(uint32_t delay_ms, bool repeat,
+//                                TimerCallback callback);
 uint32_t cobalt_system_set_timer(WasmEnv& env,
                                  uint32_t delay_ms,
                                  uint32_t repeat,
                                  uint32_t callback) {
-  auto import_scope_ = env.EnterImport();
+  auto import_scope_ = env.BeginImport();
   return cobalt::wasm::cobalt_system_set_timer(
       env.GetWeakPtr(), delay_ms, repeat != 0,
       base::BindRepeating(&RunCobaltSystemTimerCallback, env.GetWeakPtr(),
                           callback));
 }
 
-// MODULE_IMPORT void cancel_timer(TimerId timer);
+// MODULE_IMPORT void cancel_timer(Handle timer);
 void cobalt_system_cancel_timer(WasmEnv& env, uint32_t timer) {
-  auto import_scope_ = env.EnterImport();
+  auto import_scope_ = env.BeginImport();
   cobalt::wasm::cobalt_system_cancel_timer(env.GetWeakPtr(), timer);
 }
 

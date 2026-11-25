@@ -146,13 +146,14 @@ bool V8WasmEnv::Attach(v8::Local<v8::Object> instance, std::string* error) {
 void V8WasmEnv::OnInstanceCollected(
     const v8::WeakCallbackInfo<V8WasmEnv>& info) {
   // This runs inside a garbage collection of V8, so it must not call into
-  // V8, except to reset the handle. Fault() is support code, and does not.
+  // V8, except to reset the handle. MarkDead() is support code, and does
+  // not.
   V8WasmEnv* env = info.GetParameter();
   env->instance_.Reset();
-  // No guest code can run any more. The instance is dead, as after a fault:
-  // the support code has this one way to say so. The handles to the export
-  // functions are empty now, and nothing uses them on a dead instance.
-  env->Fault();
+  // No guest code can run any more: the instance is dead. This is not a
+  // fault. The handles to the export functions are empty now, and nothing
+  // uses them on a dead instance.
+  env->MarkDead();
 }
 
 V8WasmEnv::V8WasmEnv(v8::Local<v8::Context> context,

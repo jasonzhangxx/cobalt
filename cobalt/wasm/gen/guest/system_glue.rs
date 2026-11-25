@@ -18,8 +18,9 @@
 //! To change this file, change the IDL file and run
 //! cobalt/wasm/tools/regen.py.
 
+use crate::runtime::CobaltRuntimeHandle;
 use crate::runtime_glue;
-use crate::system::{CobaltSystemTimerCallback, CobaltSystemTimerId, CobaltSystemTimestamp};
+use crate::system::{CobaltSystemTimerCallback, CobaltSystemTimestamp};
 use crate::system_raw;
 
 // ---- Callback types ----
@@ -52,17 +53,17 @@ pub(crate) fn cobalt_system_wall_time(time: &mut CobaltSystemTimestamp) {
     unsafe { system_raw::cobalt_system_wall_time(time as *mut CobaltSystemTimestamp as u32) }
 }
 
-// MODULE_IMPORT TimerId set_timer(uint32_t delay_ms, bool repeat,
-//                                 TimerCallback callback);
+// MODULE_IMPORT Handle set_timer(uint32_t delay_ms, bool repeat,
+//                                TimerCallback callback);
 pub(crate) fn cobalt_system_set_timer(
     delay_ms: u32,
     repeat: bool,
     callback: &CobaltSystemTimerCallback,
-) -> CobaltSystemTimerId {
+) -> CobaltRuntimeHandle {
     unsafe { system_raw::cobalt_system_set_timer(delay_ms, repeat as u32, callback.id) }
 }
 
-// MODULE_IMPORT void cancel_timer(TimerId timer);
-pub(crate) fn cobalt_system_cancel_timer(timer: CobaltSystemTimerId) {
+// MODULE_IMPORT void cancel_timer(Handle timer);
+pub(crate) fn cobalt_system_cancel_timer(timer: CobaltRuntimeHandle) {
     unsafe { system_raw::cobalt_system_cancel_timer(timer) }
 }

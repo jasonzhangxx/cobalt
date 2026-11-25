@@ -19,9 +19,6 @@ interface system {
 // A point in time, in microseconds.
 typedef int64_t Timestamp;
 
-// A timer that is set. It is never 0.
-typedef uint32_t TimerId;
-
 // What a timer runs. It has no parameters and no result: whatever it needs
 // is in the guest's closure.
 typedef void TimerCallback();
@@ -39,13 +36,13 @@ MODULE_IMPORT void wall_time(Timestamp* time);
 // milliseconds have passed: once, or with `repeat` again and again, with at
 // least `delay_ms` between two runs, until the timer is cancelled. The guest
 // keeps the callback until it has run, for a timer that runs once, or until
-// the timer is cancelled.
-MODULE_IMPORT TimerId set_timer(uint32_t delay_ms, bool repeat,
-                                TimerCallback callback);
+// the timer is cancelled. The result is the handle of the timer.
+MODULE_IMPORT Handle set_timer(uint32_t delay_ms, bool repeat,
+                               TimerCallback callback);
 
 // Cancels a timer: its callback will not run again. The callback of a timer
 // can cancel that timer. It does nothing if the timer has run, for a timer
 // that runs once, or is cancelled already.
-MODULE_IMPORT void cancel_timer(TimerId timer);
+MODULE_IMPORT void cancel_timer(Handle timer);
 
 }

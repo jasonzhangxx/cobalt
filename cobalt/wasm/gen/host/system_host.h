@@ -25,15 +25,13 @@
 #include <stdint.h>
 
 #include "base/functional/callback.h"
+#include "cobalt/wasm/gen/host/runtime_host.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
 
 namespace cobalt::wasm {
 
 // A point in time, in microseconds.
 using CobaltSystemTimestamp = int64_t;
-
-// A timer that is set. It is never 0.
-using CobaltSystemTimerId = uint32_t;
 
 // What a timer runs. It has no parameters and no result: whatever it needs
 // is in the guest's closure.
@@ -59,10 +57,10 @@ void cobalt_system_wall_time(const WasmEnvPtr& env,
 // milliseconds have passed: once, or with `repeat` again and again, with at
 // least `delay_ms` between two runs, until the timer is cancelled. The guest
 // keeps the callback until it has run, for a timer that runs once, or until
-// the timer is cancelled.
-// MODULE_IMPORT TimerId set_timer(uint32_t delay_ms, bool repeat,
-//                                 TimerCallback callback);
-CobaltSystemTimerId cobalt_system_set_timer(const WasmEnvPtr& env,
+// the timer is cancelled. The result is the handle of the timer.
+// MODULE_IMPORT Handle set_timer(uint32_t delay_ms, bool repeat,
+//                                TimerCallback callback);
+CobaltRuntimeHandle cobalt_system_set_timer(const WasmEnvPtr& env,
                                             uint32_t delay_ms,
                                             bool repeat,
                                             CobaltSystemTimerCallback callback);
@@ -70,9 +68,9 @@ CobaltSystemTimerId cobalt_system_set_timer(const WasmEnvPtr& env,
 // Cancels a timer: its callback will not run again. The callback of a timer
 // can cancel that timer. It does nothing if the timer has run, for a timer
 // that runs once, or is cancelled already.
-// MODULE_IMPORT void cancel_timer(TimerId timer);
+// MODULE_IMPORT void cancel_timer(Handle timer);
 void cobalt_system_cancel_timer(const WasmEnvPtr& env,
-                                CobaltSystemTimerId timer);
+                                CobaltRuntimeHandle timer);
 
 }  // namespace cobalt::wasm
 

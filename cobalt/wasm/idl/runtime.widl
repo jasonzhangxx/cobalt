@@ -22,6 +22,10 @@ const uint32_t ABI_VERSION_MINOR = 1;
 // The most parameters that a callback passes as Wasm values.
 const uint32_t MAX_CALLBACK_PARAMS = 5;
 
+// Names something that the host keeps for the instance, such as a timer. The
+// host gives a handle, and the guest passes it back. It is never 0.
+typedef uint32_t Handle;
+
 // Copies the payload of the call in progress into the guest's memory.
 MODULE_IMPORT bool take(uint32_t dst, uint32_t size);
 

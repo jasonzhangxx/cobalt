@@ -49,7 +49,7 @@ namespace cobalt::wasm {
 // The env does not keep the instance alive. Whoever holds the
 // WebAssembly.Instance object, or a thing that belongs to it, such as one of
 // its exported functions, does: in a page, that is script. When V8 has
-// collected the instance, the instance is dead, as after a fault.
+// collected the instance, the instance is dead (R15.7), as after a fault.
 class V8WasmEnv final : public WasmEnv {
  public:
   // The steps of an instantiation, for an embedder that has V8 instantiate

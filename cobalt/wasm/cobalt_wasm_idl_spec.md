@@ -290,7 +290,7 @@ MODULE_EXPORT void run_vi(uint32_t id, uint32_t a0);
   The names of the parameters after `id` are free. A callback type whose signature has no run function is an error. A run function that no callback type uses is allowed.
 - **R4.26** `runtime` MUST NOT declare any other import or export. It MAY declare constants, enums, structs, typedefs and callback types, as any interface does.
 
-*Informative.* The file above is an example. It declares `Bytes` and `Size` for the examples of this document, and one run function. The `runtime.widl` of the source tree, `cobalt/wasm/idl/runtime.widl`, declares only the types and the run functions that its interfaces use.
+*Informative.* The file above is an example. It declares `Bytes` and `Size` for the examples of this document, and one run function. The `runtime.widl` of the source tree, `cobalt/wasm/idl/runtime.widl`, declares only the types and the run functions that its interfaces use. One of its types is the typedef `Handle`, a `uint32_t`: the handle of a resource (16.11).
 
 *Informative.* App code never calls `take` and never implements a run function. The generated guest binding does both, and the generated host code calls the run functions. Section 13.2 defines how a callback is run.
 
@@ -1122,15 +1122,16 @@ Its Wasm parameters are the callback id and the payload size, 32, so its signatu
 ## 15. Faults and dead instances
 
 ### 15.1 Faults
-A *fault* is a guest bug that the host detects. There are three:
+A *fault* is a guest bug that the host detects. There are four:
 
 | Where | The bug |
 |---|---|
 | a call to an import | an address that is not valid (R12.9) |
 | a call to `take` | one of the cases of R13.16 |
+| a call to an import | the instance has 65,536 resources, and the import adds one more (R16.44) |
 | a call from host to guest (an export or a callback) | the guest traps, for example because Rust code panics |
 
-- **R15.1** A fault is unrecoverable. The host shuts the instance down: the instance is *dead* from the moment of the fault, and it stays dead. How the host shuts an instance down is not yet defined in full. What is defined: `Fault()` makes the instance dead, and drops the payload of a call in progress (R16.6, and E4.5 of the engine binding document). Part III of the engine binding document describes the lifetime and the ownership of an instance in Cobalt.
+- **R15.1** A fault is unrecoverable. The host shuts the instance down: the instance is *dead* from the moment of the fault, and it stays dead. R15.7 defines how the host shuts an instance down. In the host binding, `Fault()` of `WasmEnv` reports a fault, and `MarkDead()` does the first step of R15.7 for an instance that ends with no fault (E4.5 of the engine binding document). Part III of the engine binding document describes the lifetime and the ownership of an instance in Cobalt.
 - **R15.2** The call that causes a fault is itself handled as a call on a dead instance (R15.5).
 - **R15.3** If the instance dies during a call from host to guest, because the guest traps or because a call it makes is a fault, the host code that made the call receives the zero value, whatever the guest returns.
 - **R15.4** The *zero value* is 0 for an integer type, 0.0 for a float type, false for `bool`, and the value 0 for an enum. A function whose result is `void` just returns. For an enum this is the one exception to R6.10: the value 0 is sent whether or not the enum declares it.
@@ -1139,6 +1140,11 @@ A *fault* is a guest bug that the host detects. There are three:
 An instance is *dead* once the host has shut it down, after a fault or for any other reason.
 - **R15.5** On a dead instance, every import, `take` included, does nothing: the host's function is not called, and nothing is written to the guest's memory. If the call returns, it returns the zero value.
 - **R15.6** The host MUST NOT call an export or run a callback of a dead instance. Host code that tries to gets the zero value.
+- **R15.7** An instance ends when a fault is reported, when the engine has collected the instance, or when its env is destroyed. The host ends it in two steps:
+  1. *At once.* The instance is dead: every `WasmEnvPtr` to it is null (R16.6), and the payload of a call in progress is dropped.
+  2. *Later.* The host tells every resource of the instance that the instance has ended, and then destroys the resources (R16.47). It does this once, on the instance's thread, in a task of its own. The first step can happen inside an import, inside a call from host to guest, or while the engine collects garbage, and this step does not run there. If the env is destroyed first, with or without the first step before it, the env does this step when it is destroyed.
+
+  Between the two steps the resources still exist, and the instance is dead: a callback that a resource runs does nothing (R16.21).
 
 ### 15.3 Guest bugs that are not faults *(informative)*
 The host does not detect these, and they do not end the instance:
@@ -1193,14 +1199,16 @@ The generated code builds on a small amount of hand-written code, which is the s
 | `payload.h`, `payload.cc` | `Payload`: the builder of a payload (R13.11) |
 | `guest_memory.h`, `guest_memory.cc` | for the glue: checked views of data in the guest's memory (R12.9) |
 | `wire.h` | `wire::Pair`: a string or a variable-length array, as it is stored in memory (11.3) |
+| `wasm_resource.h`, `wasm_resource.cc` | `WasmResource`: what host code keeps for an instance, and the guest names by a handle (16.11) |
 | `runtime_take.cc` | the raw function of `take` (R16.8) |
 
-Host code uses two names of the support code:
+Host code uses these names of the support code:
 
 | Name | What it is |
 |---|---|
-| `WasmEnv` | one instance of a guest module, with its memory. `GetWeakPtr()` gives its `WasmEnvPtr`. `task_runner()` gives the task runner of the instance's thread. |
+| `WasmEnv` | one instance of a guest module, with its memory. `GetWeakPtr()` gives its `WasmEnvPtr`. `task_runner()` gives the task runner of the instance's thread. `AddResource()`, `GetResource()` and `RemoveResource()` are for the resources of the instance (16.11). |
 | `WasmEnvPtr` | a weak pointer to a `WasmEnv`: `base::WeakPtr<WasmEnv>` |
+| `WasmResource`, `WasmResourceType` | the base class of a resource, and the enum of the classes of resources (16.11) |
 
 - **R16.5** Every function of 16.4 and 16.7 has `const WasmEnvPtr& env` as its first parameter. It says which instance the call belongs to. A raw function has `WasmEnv& env` instead (R16.27).
 - **R16.6** A `WasmEnvPtr` is null once its instance is dead (chapter 15) or gone, and it stays null. Host code that needs the instance later keeps a copy of `env`. It MUST NOT keep a `WasmEnv*` or a `WasmEnv&`.
@@ -1560,7 +1568,7 @@ The glue is the generated code between the raw functions (16.8) and the function
 **Imports**
 
 - **R16.34** The raw function of an import is called by the engine's import binding, for an instance that is not dead (R16.2). It does these steps, in this order:
-  1. It marks an import as running: `auto import_scope_ = env.EnterImport();`
+  1. It marks an import as running: `auto import_scope_ = env.BeginImport();`
   2. For each parameter `p`, in order, the code of the table below. A helper that returns false has found an address that is not valid, and has reported the fault (R12.9). The function then returns the zero value: `return 0;`, or a plain `return;` if there is no result.
   3. It calls the host's function, written `cobalt::wasm::<name>`, with `env.GetWeakPtr()` and the arguments of the table.
   4. It returns the result: `r ? 1 : 0` for `bool`, `static_cast<uint32_t>(r)` for an enum, and `r` itself for a number.
@@ -1608,7 +1616,7 @@ The glue is the generated code between the raw functions (16.8) and the function
 
 - **R16.37** The function of an export does these steps, in this order:
   1. It gets the instance: `WasmEnv* instance_ = env.get();`. If that is null, the instance is dead or gone, and it returns the zero value (R16.26): `if (!instance_) { return <zero value>; }`
-  2. It marks the call as in progress: `auto export_scope_ = instance_->EnterExport();`. That is a fatal error of the host unless the caller is on the instance's thread, and neither an import of the instance nor another call from host to guest is running (R7.15, R16.23, R16.25).
+  2. It marks the call as in progress: `auto export_scope_ = instance_->BeginExport();`. That is a fatal error of the host unless the caller is on the instance's thread, and neither an import of the instance nor another call from host to guest is running (R7.15, R16.23, R16.25).
   3. If the parameters are passed in the payload (R13.9), it builds the payload:
      - It declares the header as a local struct, `struct Header_ { … };`, with one member for each parameter, in order. A member has the parameter's name and the type of the table below, with `alignas(8)` where R16.11 has it for a member of a plain struct.
      - `static_assert(sizeof(Header_) == <size> && alignof(Header_) == <alignment>);`, with the numbers that the IDL generator works out from R13.11.
@@ -1692,7 +1700,7 @@ void RunCobaltPlayerErrorCallback(const WasmEnvPtr& env_,
   if (!instance_) {
     return;
   }
-  auto export_scope_ = instance_->EnterExport();
+  auto export_scope_ = instance_->BeginExport();
   struct Header_ {
     uint32_t code;
     wire::Pair message;
@@ -1714,7 +1722,7 @@ uint32_t cobalt_player_create(WasmEnv& env,
                               uint32_t surface_token,
                               uint32_t surface_token_len,
                               uint32_t on_error) {
-  auto import_scope_ = env.EnterImport();
+  auto import_scope_ = env.BeginImport();
   std::string_view surface_token_;
   if (!GuestString(env, surface_token, surface_token_len, &surface_token_)) {
     return 0;
@@ -1726,14 +1734,14 @@ uint32_t cobalt_player_create(WasmEnv& env,
 }
 
 void cobalt_player_destroy(WasmEnv& env, uint32_t player) {
-  auto import_scope_ = env.EnterImport();
+  auto import_scope_ = env.BeginImport();
   cobalt::wasm::cobalt_player_destroy(env.GetWeakPtr(), player);
 }
 
 uint32_t cobalt_player_write_sample(WasmEnv& env,
                                     uint32_t player,
                                     uint32_t sample) {
-  auto import_scope_ = env.EnterImport();
+  auto import_scope_ = env.BeginImport();
   CobaltPlayerSample sample_;
   if (!GuestValue(env, sample, &sample_)) {
     return 0;
@@ -1745,7 +1753,7 @@ uint32_t cobalt_player_write_sample(WasmEnv& env,
 }
 
 uint32_t cobalt_player_get_info(WasmEnv& env, uint32_t player, uint32_t info) {
-  auto import_scope_ = env.EnterImport();
+  auto import_scope_ = env.BeginImport();
   CobaltPlayerInfo* info_;
   if (!GuestValue(env, info, &info_)) {
     return 0;
@@ -1758,7 +1766,7 @@ uint32_t cobalt_player_get_info(WasmEnv& env, uint32_t player, uint32_t info) {
 uint32_t cobalt_player_get_video_size(WasmEnv& env,
                                       uint32_t player,
                                       uint32_t video_size) {
-  auto import_scope_ = env.EnterImport();
+  auto import_scope_ = env.BeginImport();
   CobaltRuntimeSize* video_size_;
   if (!GuestValue(env, video_size, &video_size_)) {
     return 0;
@@ -1770,7 +1778,7 @@ uint32_t cobalt_player_get_video_size(WasmEnv& env,
 }
 
 uint32_t cobalt_player_get_state(WasmEnv& env, uint32_t player) {
-  auto import_scope_ = env.EnterImport();
+  auto import_scope_ = env.BeginImport();
   return static_cast<uint32_t>(
       cobalt::wasm::cobalt_player_get_state(env.GetWeakPtr(), player));
 }
@@ -1782,7 +1790,7 @@ void cobalt_player_on_suspend(const WasmEnvPtr& env, bool will_resume) {
   if (!instance_) {
     return;
   }
-  auto export_scope_ = instance_->EnterExport();
+  auto export_scope_ = instance_->BeginExport();
   raw::cobalt_player_on_suspend(*instance_, will_resume ? 1 : 0);
 }
 
@@ -2056,7 +2064,7 @@ bool RunCobaltDemoReadyCallback(const WasmEnvPtr& env_, uint32_t id_) {
   if (!instance_) {
     return false;
   }
-  auto export_scope_ = instance_->EnterExport();
+  auto export_scope_ = instance_->BeginExport();
   return raw::cobalt_runtime_run_i(*instance_, id_) != 0;
 }
 
@@ -2076,7 +2084,7 @@ void RunCobaltDemoStatsCallback(const WasmEnvPtr& env_,
   if (!instance_) {
     return;
   }
-  auto export_scope_ = instance_->EnterExport();
+  auto export_scope_ = instance_->BeginExport();
   struct Header_ {
     uint32_t frames;
     uint32_t dropped;
@@ -2107,7 +2115,7 @@ uint32_t cobalt_demo_get_name(WasmEnv& env,
                               uint32_t item,
                               uint32_t name,
                               uint32_t name_count) {
-  auto import_scope_ = env.EnterImport();
+  auto import_scope_ = env.BeginImport();
   base::span<uint8_t> name_;
   if (!GuestArray(env, name, name_count, &name_)) {
     return 0;
@@ -2117,7 +2125,7 @@ uint32_t cobalt_demo_get_name(WasmEnv& env,
 
 // MODULE_IMPORT void set_tags(ARRAY(string) tags);
 void cobalt_demo_set_tags(WasmEnv& env, uint32_t tags, uint32_t tags_count) {
-  auto import_scope_ = env.EnterImport();
+  auto import_scope_ = env.BeginImport();
   base::span<const wire::Pair> tags_wire_;
   if (!GuestArray(env, tags, tags_count, &tags_wire_)) {
     return;
@@ -2138,7 +2146,7 @@ void cobalt_demo_set_tags(WasmEnv& env, uint32_t tags, uint32_t tags_count) {
 
 // MODULE_IMPORT void set_playlist(Playlist playlist);
 void cobalt_demo_set_playlist(WasmEnv& env, uint32_t playlist) {
-  auto import_scope_ = env.EnterImport();
+  auto import_scope_ = env.BeginImport();
   CobaltDemoPlaylist playlist_;
   if (!GuestValue(env, playlist, &playlist_)) {
     return;
@@ -2148,7 +2156,7 @@ void cobalt_demo_set_playlist(WasmEnv& env, uint32_t playlist) {
 
 // MODULE_IMPORT void set_library(Library library);
 void cobalt_demo_set_library(WasmEnv& env, uint32_t library) {
-  auto import_scope_ = env.EnterImport();
+  auto import_scope_ = env.BeginImport();
   CobaltDemoLibrary library_;
   if (!GuestValue(env, library, &library_)) {
     return;
@@ -2158,7 +2166,7 @@ void cobalt_demo_set_library(WasmEnv& env, uint32_t library) {
 
 // MODULE_IMPORT void watch(ReadyCallback on_ready, StatsCallback on_stats);
 void cobalt_demo_watch(WasmEnv& env, uint32_t on_ready, uint32_t on_stats) {
-  auto import_scope_ = env.EnterImport();
+  auto import_scope_ = env.BeginImport();
   cobalt::wasm::cobalt_demo_watch(
       env.GetWeakPtr(),
       base::BindRepeating(&RunCobaltDemoReadyCallback, env.GetWeakPtr(),
@@ -2175,7 +2183,7 @@ bool cobalt_demo_on_deep_link(const WasmEnvPtr& env, std::string_view url) {
   if (!instance_) {
     return false;
   }
-  auto export_scope_ = instance_->EnterExport();
+  auto export_scope_ = instance_->BeginExport();
   struct Header_ {
     wire::Pair url;
   };
@@ -2194,7 +2202,7 @@ void cobalt_demo_on_tags(const WasmEnvPtr& env,
   if (!instance_) {
     return;
   }
-  auto export_scope_ = instance_->EnterExport();
+  auto export_scope_ = instance_->BeginExport();
   struct Header_ {
     wire::Pair tags;
   };
@@ -2221,7 +2229,7 @@ uint32_t cobalt_demo_on_message(const WasmEnvPtr& env,
   if (!instance_) {
     return 0;
   }
-  auto export_scope_ = instance_->EnterExport();
+  auto export_scope_ = instance_->BeginExport();
   struct Header_ {
     uint32_t channel;
     wire::Pair text;
@@ -2246,7 +2254,7 @@ void cobalt_demo_on_sample(const WasmEnvPtr& env,
   if (!instance_) {
     return;
   }
-  auto export_scope_ = instance_->EnterExport();
+  auto export_scope_ = instance_->BeginExport();
   struct Header_ {
     wire::CobaltPlayerSample sample;
   };
@@ -2265,7 +2273,7 @@ void cobalt_demo_on_library(const WasmEnvPtr& env,
   if (!instance_) {
     return;
   }
-  auto export_scope_ = instance_->EnterExport();
+  auto export_scope_ = instance_->BeginExport();
   struct Header_ {
     wire::CobaltDemoLibrary library;
   };
@@ -2278,6 +2286,64 @@ void cobalt_demo_on_library(const WasmEnvPtr& env,
 }
 
 }  // namespace cobalt::wasm
+```
+
+### 16.11 Resources
+Host code often keeps something for an instance that the guest names by a number: a timer, a player. Such a thing is a *resource*, and the number is its *handle*. The env of the instance owns the resources of the instance, so that they end with it.
+
+```cpp
+// wasm_resource.h
+enum class WasmResourceType : uint16_t {
+  kUnknown = 0,  // No resource has it.
+  kSystemTimer = 1,
+};
+
+class WasmResource {
+ public:
+  virtual ~WasmResource();
+  uint32_t handle() const;
+  WasmResourceType type() const;
+
+ protected:
+  explicit WasmResource(WasmResourceType type);
+
+ private:
+  virtual void OnWasmEnvShutdown() {}
+};
+
+// wasm_env.h, in WasmEnv
+uint32_t AddResource(std::unique_ptr<WasmResource> resource);
+WasmResource* GetResource(uint32_t handle, WasmResourceType type);
+void RemoveResource(uint32_t handle, WasmResourceType type);
+```
+
+- **R16.43** A resource is an object of a class that is derived from `WasmResource`. Each such class has one value of the enum `WasmResourceType`, and gives it to the constructor of `WasmResource`. A new class of resources adds its value to the enum.
+- **R16.44** `AddResource` gives a resource to the env, which owns it from then on, and returns the resource's handle. A handle is a `uint32_t` that is not 0, and no two resources of an instance have the same handle at the same time. Host code passes the handle to the guest as a value of the IDL: in the source tree, as the typedef `Handle` of `runtime.widl`. An instance has at most 65,536 resources at a time. Adding one more is a fault (15.1), and the result is 0.
+- **R16.45** `GetResource(handle, type)` returns the resource with that handle, or null if the instance has no such resource, or if the resource is of another type. A handle comes from the guest, so it can be any number. Host code MUST get a resource from a handle with `GetResource`, and MUST cast the result only to the class of `type`. What an import does with a handle that names no resource of its type is its own choice: nothing, or a fault.
+- **R16.46** `RemoveResource(handle, type)` destroys the resource with that handle. Where `GetResource` returns null, it does nothing. From then on the handle names no resource. A resource MAY remove itself: it is destroyed before `RemoveResource` returns.
+- **R16.47** When the instance ends, the env calls `OnWasmEnvShutdown()` of every resource that it still has, and then destroys them (R15.7). The function is private: only the env calls it, and a class of resources overrides it. Every resource is told before one is destroyed, and the order among the resources is not defined: a resource that uses another one lets go of it in `OnWasmEnvShutdown()`. A resource that host code removes is not told: it is only destroyed.
+- **R16.48** A resource is created, used and destroyed on the instance's thread. It MUST NOT keep a `WasmEnv*` or a `WasmEnv&` (R16.6): it keeps a `WasmEnvPtr`, which is null when `OnWasmEnvShutdown()` or its destructor runs at the end of the instance.
+
+*Informative.* A handle has the index of a slot of the env in its low 16 bits, and the generation of that slot in its high 16 bits, as a callback id of the guest binding has (R17.40). The env reuses the slot of a resource that is gone, with the next generation. So a handle of an earlier resource finds nothing, until its slot has been used 65,534 more times. Adding, getting and removing a resource each take constant time.
+
+*Example.* A class of resources, and how an import gets one from a handle of the guest:
+```cpp
+class SystemTimer final : public WasmResource {
+ public:
+  static constexpr WasmResourceType kType = WasmResourceType::kSystemTimer;
+
+  // The timer with `handle`, or null if the handle is not one of a timer.
+  static SystemTimer* FromHandle(WasmEnv& env, uint32_t handle) {
+    return static_cast<SystemTimer*>(env.GetResource(handle, kType));
+  }
+
+  SystemTimer() : WasmResource(kType) {}
+};
+
+// In an import that makes a timer:
+//   return env->AddResource(std::make_unique<SystemTimer>());
+// In an import that cancels one:
+//   env->RemoveResource(timer, SystemTimer::kType);
 ```
 
 ---

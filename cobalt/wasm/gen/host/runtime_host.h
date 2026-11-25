@@ -35,6 +35,10 @@ inline constexpr uint32_t COBALT_RUNTIME_ABI_VERSION_MINOR = 1;
 // The most parameters that a callback passes as Wasm values.
 inline constexpr uint32_t COBALT_RUNTIME_MAX_CALLBACK_PARAMS = 5;
 
+// Names something that the host keeps for the instance, such as a timer. The
+// host gives a handle, and the guest passes it back. It is never 0.
+using CobaltRuntimeHandle = uint32_t;
+
 }  // namespace cobalt::wasm
 
 #endif  // COBALT_WASM_GEN_HOST_RUNTIME_HOST_H_

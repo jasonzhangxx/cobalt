@@ -643,7 +643,7 @@ class CppGlueOfBasicInterfaceTest(unittest.TestCase):
         'uint32_t cobalt_demo_load(WasmEnv& env, uint32_t url, '
         'uint32_t url_len, uint32_t data, uint32_t data_count, uint32_t out, '
         'uint32_t buffer, uint32_t buffer_count, uint32_t s, uint32_t cb) {\n'
-        'auto import_scope_ = env.EnterImport();\n'
+        'auto import_scope_ = env.BeginImport();\n'
         # A string: checked, and passed as a view.
         'std::string_view url_;\n'
         'if (!GuestString(env, url, url_len, &url_)) { return 0; }\n'
@@ -668,13 +668,13 @@ class CppGlueOfBasicInterfaceTest(unittest.TestCase):
   def test_raw_functions_of_imports_with_an_enum_result_and_with_none(self):
     self.assertIn(
         'uint32_t cobalt_demo_get_state(WasmEnv& env) {\n'
-        'auto import_scope_ = env.EnterImport();\n'
+        'auto import_scope_ = env.BeginImport();\n'
         'return static_cast<uint32_t>('
         'cobalt::wasm::cobalt_demo_get_state(env.GetWeakPtr()));\n'
         '}\n', self.glue)
     self.assertIn(
         'void cobalt_demo_stop(WasmEnv& env) {\n'
-        'auto import_scope_ = env.EnterImport();\n'
+        'auto import_scope_ = env.BeginImport();\n'
         'cobalt::wasm::cobalt_demo_stop(env.GetWeakPtr());\n'
         '}\n', self.glue)
 
@@ -686,7 +686,7 @@ class CppGlueOfBasicInterfaceTest(unittest.TestCase):
         'WasmEnv* instance_ = env.get();\n'
         # A dead instance: the zero value (R16.26).
         'if (!instance_) { return static_cast<CobaltDemoState>(0); }\n'
-        'auto export_scope_ = instance_->EnterExport();\n'
+        'auto export_scope_ = instance_->BeginExport();\n'
         'struct Header_ {\n'
         'wire::Pair name;\n'
         'CobaltDemoState s;\n'
@@ -710,7 +710,7 @@ class CppGlueOfBasicInterfaceTest(unittest.TestCase):
         'bool cobalt_demo_on_tick(const WasmEnvPtr& env, uint32_t n) {\n'
         'WasmEnv* instance_ = env.get();\n'
         'if (!instance_) { return false; }\n'
-        'auto export_scope_ = instance_->EnterExport();\n'
+        'auto export_scope_ = instance_->BeginExport();\n'
         'return raw::cobalt_demo_on_tick(*instance_, n) != 0;\n'
         '}\n', self.glue)
 

@@ -20,6 +20,7 @@
 #include <stdint.h>
 
 #include "base/notimplemented.h"
+#include "cobalt/wasm/gen/host/runtime_host.h"
 #include "cobalt/wasm/gen/host/system_host.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
 
@@ -37,9 +38,9 @@ void cobalt_system_wall_time(const WasmEnvPtr& env,
   *time = 0;
 }
 
-// No timer is set: `callback` is dropped and never runs. 0 is not the id of a
-// timer.
-CobaltSystemTimerId cobalt_system_set_timer(
+// No timer is set: `callback` is dropped and never runs. 0 is not the handle
+// of a timer.
+CobaltRuntimeHandle cobalt_system_set_timer(
     const WasmEnvPtr& env,
     uint32_t delay_ms,
     bool repeat,
@@ -49,7 +50,7 @@ CobaltSystemTimerId cobalt_system_set_timer(
 }
 
 void cobalt_system_cancel_timer(const WasmEnvPtr& env,
-                                CobaltSystemTimerId timer) {
+                                CobaltRuntimeHandle timer) {
   NOTIMPLEMENTED_LOG_ONCE();
 }
 

@@ -18,13 +18,11 @@
 //! To change this file, change the IDL file and run
 //! cobalt/wasm/tools/regen.py.
 
+use crate::runtime::CobaltRuntimeHandle;
 use crate::system_glue;
 
 // A point in time, in microseconds.
 pub type CobaltSystemTimestamp = i64;
-
-// A timer that is set. It is never 0.
-pub type CobaltSystemTimerId = u32;
 
 // What a timer runs. It has no parameters and no result: whatever it needs
 // is in the guest's closure.
@@ -60,21 +58,21 @@ pub fn cobalt_system_wall_time(time: &mut CobaltSystemTimestamp) {
 // milliseconds have passed: once, or with `repeat` again and again, with at
 // least `delay_ms` between two runs, until the timer is cancelled. The guest
 // keeps the callback until it has run, for a timer that runs once, or until
-// the timer is cancelled.
-// MODULE_IMPORT TimerId set_timer(uint32_t delay_ms, bool repeat,
-//                                 TimerCallback callback);
+// the timer is cancelled. The result is the handle of the timer.
+// MODULE_IMPORT Handle set_timer(uint32_t delay_ms, bool repeat,
+//                                TimerCallback callback);
 pub fn cobalt_system_set_timer(
     delay_ms: u32,
     repeat: bool,
     callback: &CobaltSystemTimerCallback,
-) -> CobaltSystemTimerId {
+) -> CobaltRuntimeHandle {
     system_glue::cobalt_system_set_timer(delay_ms, repeat, callback)
 }
 
 // Cancels a timer: its callback will not run again. The callback of a timer
 // can cancel that timer. It does nothing if the timer has run, for a timer
 // that runs once, or is cancelled already.
-// MODULE_IMPORT void cancel_timer(TimerId timer);
-pub fn cobalt_system_cancel_timer(timer: CobaltSystemTimerId) {
+// MODULE_IMPORT void cancel_timer(Handle timer);
+pub fn cobalt_system_cancel_timer(timer: CobaltRuntimeHandle) {
     system_glue::cobalt_system_cancel_timer(timer)
 }
