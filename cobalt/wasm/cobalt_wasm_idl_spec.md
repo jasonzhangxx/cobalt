@@ -2040,7 +2040,7 @@ The generated code builds on a small amount of hand-written code, which is the s
 | `payload.rs` | `Payload`: takes the payload of a call from the host (13.4), and resolves its strings and arrays in place (R17.34) |
 
 - **R17.6** The support code provides the callback registry, the handling of payloads, the panic for an undeclared enum value, and the layout check of R17.32. App code uses none of it. It uses the Rust libraries `core` and `alloc` only, so the binding builds with or without the Rust standard library.
-- **R17.7** The binding compiles only for 32-bit WebAssembly without threads (R11.1, R14.1). It writes an address as a `u32`, and the support code keeps its state in cells that are correct for one thread only. It is written in the Rust 2024 edition.
+- **R17.7** The binding compiles only for 32-bit WebAssembly without threads (R11.1, R14.1). It writes an address as a `u32`, and the support code keeps its state in cells that are correct for one thread only. It is written in the Rust 2021 edition.
 
 ### 17.3 Types
 - **R17.8** Each declaration of an interface becomes this in `<interface>.rs`:

@@ -212,7 +212,7 @@ class Formatters:
   def rust(self, text):
     if not self.rustfmt:
       return text
-    command = [self.rustfmt, '--edition', '2024', '--emit', 'stdout']
+    command = [self.rustfmt, '--edition', '2021', '--emit', 'stdout']
     if self.rustfmt_config:
       command += ['--config-path', self.rustfmt_config]
     return self._run(command, text)

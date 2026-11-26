@@ -350,7 +350,7 @@ class WidlGenCliOptionsAndStatusTest(unittest.TestCase):
       first_rs = tree['rust/wide.rs'].decode('utf-8').splitlines()[0]
       self.assertEqual(
           first_rs,
-          f'// RF:--edition 2024 --emit stdout --config-path {rf_cfg}')
+          f'// RF:--edition 2021 --emit stdout --config-path {rf_cfg}')
 
       # When `--clang-format` succeeds and `--rustfmt` fails afterwards, G6.1
       # guarantees that NOTHING (not even the formatted C++ files) is written.
