@@ -170,17 +170,15 @@ The examples are parts of the files of the source tree: the engine binding for V
 
 ## 9. Files
 
-| File | Written by | Lines | Content |
-|---|---|---|---|
-| `cobalt/wasm/v8/v8_wasm_env.h`, `.cc` | hand | 197 and 349 | `V8WasmEnv`, the env class, with the steps of an instantiation (`Create`, `AddImports`, `Attach`), with `FromOptions` and `FromV8Info` for the import binding, and with `trap_message()`; `V8WasmEnv::ExportCall`, for the export binding |
-| `cobalt/wasm/v8/v8_wasm_values.h` | hand | 146 | how each Wasm type crosses: four overloaded functions for each direction |
-| `v8/include/v8-wasm.h`, `v8/src/api/api.cc` | hand: a patch for V8 | 21 added | `WasmMemoryObject::IsAtMaximum()`, which tells whether a memory can grow |
-| `cobalt/wasm/gen/v8/v8_binding_table.h` | the engine generator for V8 | 70 | the binding table: the imports and the exports, as the engine layer needs them (below, and Appendix A.2) |
-| `cobalt/wasm/gen/v8/v8_import_binding.cc` | the engine generator for V8 | 1374 | the fast and the slow function of each import, and the definition of `GetV8Imports()` |
-| `cobalt/wasm/gen/v8/v8_export_binding.cc` | the engine generator for V8 | 89 | the definition of each raw export function |
-| `cobalt/wasm/gen/v8/sources.gni` | the engine generator for V8 | 25 | the list of the three generated files above, for the build (`cobalt/wasm/BUILD.gn`) |
-
-The line counts are those of the whole files, as they are checked in. The generated files have theirs for the five interfaces of `cobalt/wasm/idl/`: 36 imports, of which `take` is one, and 4 exports, which are the run functions of `runtime`.
+| File | Written by | Content |
+|---|---|---|
+| `cobalt/wasm/v8/v8_wasm_env.h`, `.cc` | hand | `V8WasmEnv`, the env class, with the steps of an instantiation (`Create`, `AddImports`, `Attach`), with `FromOptions` and `FromV8Info` for the import binding, and with `trap_message()`; `V8WasmEnv::ExportCall`, for the export binding |
+| `cobalt/wasm/v8/v8_wasm_values.h` | hand | how each Wasm type crosses: four overloaded functions for each direction |
+| `v8/include/v8-wasm.h`, `v8/src/api/api.cc` | hand: a patch for V8 | `WasmMemoryObject::IsAtMaximum()`, which tells whether a memory can grow |
+| `cobalt/wasm/gen/v8/v8_binding_table.h` | the engine generator for V8 | the binding table: the imports and the exports, as the engine layer needs them (below, and Appendix A.2) |
+| `cobalt/wasm/gen/v8/v8_import_binding.cc` | the engine generator for V8 | the fast and the slow function of each import, and the definition of `GetV8Imports()` |
+| `cobalt/wasm/gen/v8/v8_export_binding.cc` | the engine generator for V8 | the definition of each raw export function |
+| `cobalt/wasm/gen/v8/sources.gni` | the engine generator for V8 | the list of the three generated files above, for the build (`cobalt/wasm/BUILD.gn`) |
 
 This engine layer has what every embedder of V8 needs. What Blink adds to it, so that a page can instantiate a guest module, is in Part III.
 

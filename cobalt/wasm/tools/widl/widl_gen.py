@@ -30,8 +30,9 @@ all. With no output option, the run only checks the files.
   widl_gen.py --include-root=. \\
       --host-out-dir=cobalt/wasm/gen/host \\
       --guest-out-dir=cobalt/wasm/gen/guest \\
+      --rust-support-dir=../../guest \\
       --description-out=cobalt/wasm/gen/host/binding_description.json \\
-      cobalt/wasm/idl/player.widl cobalt/wasm/idl/runtime.widl
+      cobalt/wasm/idl/*.widl
 
 Exit status: 0 if the files are written, 1 if an IDL file breaks a rule,
 2 if the generator can't run (a bad option, a formatter that fails).
