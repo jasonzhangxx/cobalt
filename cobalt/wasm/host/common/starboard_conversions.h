@@ -15,10 +15,15 @@
 #ifndef COBALT_WASM_HOST_COMMON_STARBOARD_CONVERSIONS_H_
 #define COBALT_WASM_HOST_COMMON_STARBOARD_CONVERSIONS_H_
 
+#include <stdint.h>
+
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "cobalt/wasm/gen/host/drm_host.h"
 #include "cobalt/wasm/gen/host/media_host.h"
+#include "starboard/drm.h"
 #include "starboard/media.h"
 
 // Conversions between the types of the Cobalt Wasm IDL (gen/host/*_host.h)
@@ -36,6 +41,14 @@ namespace cobalt::wasm {
 // Starboard sees the part before it.
 std::string ToCString(std::string_view text);
 
+// A string of Starboard, for the guest: a copy of `text`. Empty if `text` is
+// null, or is not valid UTF-8, which a string for the guest has to be.
+std::string FromSbString(const char* text);
+
+// `size` bytes of Starboard at `data`: a copy of them. Empty if `data` is
+// null or `size` is not positive.
+std::vector<uint8_t> FromSbBytes(const void* data, int size);
+
 // IDL to Starboard.
 
 SbMediaVideoCodec ToSbMediaVideoCodec(CobaltMediaVideoCodec codec);
@@ -44,6 +57,11 @@ SbMediaVideoCodec ToSbMediaVideoCodec(CobaltMediaVideoCodec codec);
 
 void FromSbMediaAudioConfiguration(const SbMediaAudioConfiguration& from,
                                    CobaltMediaAudioConfiguration* to);
+
+CobaltDrmStatus FromSbDrmStatus(SbDrmStatus status);
+CobaltDrmSessionRequestType FromSbDrmSessionRequestType(
+    SbDrmSessionRequestType type);
+CobaltDrmKeyStatus FromSbDrmKeyStatus(SbDrmKeyStatus status);
 
 }  // namespace cobalt::wasm
 

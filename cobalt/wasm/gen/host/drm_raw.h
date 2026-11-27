@@ -69,32 +69,29 @@ uint32_t cobalt_drm_create_system(WasmEnv& env,
                                   uint32_t key_statuses_changed_callback,
                                   uint32_t server_certificate_updated_callback,
                                   uint32_t session_closed_callback);
-void cobalt_drm_generate_session_update_request(
+uint32_t cobalt_drm_generate_session_update_request(
     WasmEnv& env,
     uint32_t drm_system,
-    uint32_t ticket,
     uint32_t init_data_type,
     uint32_t init_data_type_len,
     uint32_t initialization_data,
     uint32_t initialization_data_count);
-void cobalt_drm_update_session(WasmEnv& env,
-                               uint32_t drm_system,
-                               uint32_t ticket,
-                               uint32_t key,
-                               uint32_t key_count,
-                               uint32_t session_id,
-                               uint32_t session_id_count);
+uint32_t cobalt_drm_update_session(WasmEnv& env,
+                                   uint32_t drm_system,
+                                   uint32_t key,
+                                   uint32_t key_count,
+                                   uint32_t session_id,
+                                   uint32_t session_id_count);
 void cobalt_drm_close_session(WasmEnv& env,
                               uint32_t drm_system,
                               uint32_t session_id,
                               uint32_t session_id_count);
 uint32_t cobalt_drm_is_server_certificate_updatable(WasmEnv& env,
                                                     uint32_t drm_system);
-void cobalt_drm_update_server_certificate(WasmEnv& env,
-                                          uint32_t drm_system,
-                                          uint32_t ticket,
-                                          uint32_t certificate,
-                                          uint32_t certificate_count);
+uint32_t cobalt_drm_update_server_certificate(WasmEnv& env,
+                                              uint32_t drm_system,
+                                              uint32_t certificate,
+                                              uint32_t certificate_count);
 uint32_t cobalt_drm_get_metrics(WasmEnv& env,
                                 uint32_t drm_system,
                                 uint32_t metrics,

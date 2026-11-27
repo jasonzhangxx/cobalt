@@ -74,11 +74,10 @@ uint32_t cobalt_drm_create_system(v8::Local<v8::Object> receiver_,
       server_certificate_updated_callback, session_closed_callback);
 }
 
-// cobalt_drm.generate_session_update_request: [i32 i32 i32 i32 i32 i32] -> []
-void cobalt_drm_generate_session_update_request(
+// cobalt_drm.generate_session_update_request: [i32 i32 i32 i32 i32] -> [i32]
+uint32_t cobalt_drm_generate_session_update_request(
     v8::Local<v8::Object> receiver_,
     uint32_t drm_system,
-    uint32_t ticket,
     uint32_t init_data_type,
     uint32_t init_data_type_len,
     uint32_t initialization_data,
@@ -86,28 +85,27 @@ void cobalt_drm_generate_session_update_request(
     v8::FastApiCallbackOptions& options_) {
   V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
   if (!env_) {
-    return;
+    return 0;
   }
-  raw::cobalt_drm_generate_session_update_request(
-      *env_, drm_system, ticket, init_data_type, init_data_type_len,
+  return raw::cobalt_drm_generate_session_update_request(
+      *env_, drm_system, init_data_type, init_data_type_len,
       initialization_data, initialization_data_count);
 }
 
-// cobalt_drm.update_session: [i32 i32 i32 i32 i32 i32] -> []
-void cobalt_drm_update_session(v8::Local<v8::Object> receiver_,
-                               uint32_t drm_system,
-                               uint32_t ticket,
-                               uint32_t key,
-                               uint32_t key_count,
-                               uint32_t session_id,
-                               uint32_t session_id_count,
-                               v8::FastApiCallbackOptions& options_) {
+// cobalt_drm.update_session: [i32 i32 i32 i32 i32] -> [i32]
+uint32_t cobalt_drm_update_session(v8::Local<v8::Object> receiver_,
+                                   uint32_t drm_system,
+                                   uint32_t key,
+                                   uint32_t key_count,
+                                   uint32_t session_id,
+                                   uint32_t session_id_count,
+                                   v8::FastApiCallbackOptions& options_) {
   V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
   if (!env_) {
-    return;
+    return 0;
   }
-  raw::cobalt_drm_update_session(*env_, drm_system, ticket, key, key_count,
-                                 session_id, session_id_count);
+  return raw::cobalt_drm_update_session(*env_, drm_system, key, key_count,
+                                        session_id, session_id_count);
 }
 
 // cobalt_drm.close_session: [i32 i32 i32] -> []
@@ -136,20 +134,19 @@ uint32_t cobalt_drm_is_server_certificate_updatable(
   return raw::cobalt_drm_is_server_certificate_updatable(*env_, drm_system);
 }
 
-// cobalt_drm.update_server_certificate: [i32 i32 i32 i32] -> []
-void cobalt_drm_update_server_certificate(
+// cobalt_drm.update_server_certificate: [i32 i32 i32] -> [i32]
+uint32_t cobalt_drm_update_server_certificate(
     v8::Local<v8::Object> receiver_,
     uint32_t drm_system,
-    uint32_t ticket,
     uint32_t certificate,
     uint32_t certificate_count,
     v8::FastApiCallbackOptions& options_) {
   V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
   if (!env_) {
-    return;
+    return 0;
   }
-  raw::cobalt_drm_update_server_certificate(*env_, drm_system, ticket,
-                                            certificate, certificate_count);
+  return raw::cobalt_drm_update_server_certificate(
+      *env_, drm_system, certificate, certificate_count);
 }
 
 // cobalt_drm.get_metrics: [i32 i32 i32] -> [i32]
@@ -579,61 +576,60 @@ void cobalt_drm_create_system(
                 server_certificate_updated_callback, session_closed_callback));
 }
 
-// cobalt_drm.generate_session_update_request: [i32 i32 i32 i32 i32 i32] -> []
+// cobalt_drm.generate_session_update_request: [i32 i32 i32 i32 i32] -> [i32]
 void cobalt_drm_generate_session_update_request(
     const v8::FunctionCallbackInfo<v8::Value>& info_) {
   v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
   uint32_t drm_system;
-  uint32_t ticket;
   uint32_t init_data_type;
   uint32_t init_data_type_len;
   uint32_t initialization_data;
   uint32_t initialization_data_count;
   if (!ArgFromV8(context_, info_[0], &drm_system) ||
-      !ArgFromV8(context_, info_[1], &ticket) ||
-      !ArgFromV8(context_, info_[2], &init_data_type) ||
-      !ArgFromV8(context_, info_[3], &init_data_type_len) ||
-      !ArgFromV8(context_, info_[4], &initialization_data) ||
-      !ArgFromV8(context_, info_[5], &initialization_data_count)) {
+      !ArgFromV8(context_, info_[1], &init_data_type) ||
+      !ArgFromV8(context_, info_[2], &init_data_type_len) ||
+      !ArgFromV8(context_, info_[3], &initialization_data) ||
+      !ArgFromV8(context_, info_[4], &initialization_data_count)) {
     return;  // The conversion has thrown.
   }
   // After the conversions: they can run a script, which can shut the
   // instance down.
   V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
   if (!env_) {
+    SetResult(info_, uint32_t{0});
     return;
   }
-  raw::cobalt_drm_generate_session_update_request(
-      *env_, drm_system, ticket, init_data_type, init_data_type_len,
-      initialization_data, initialization_data_count);
+  SetResult(info_, raw::cobalt_drm_generate_session_update_request(
+                       *env_, drm_system, init_data_type, init_data_type_len,
+                       initialization_data, initialization_data_count));
 }
 
-// cobalt_drm.update_session: [i32 i32 i32 i32 i32 i32] -> []
+// cobalt_drm.update_session: [i32 i32 i32 i32 i32] -> [i32]
 void cobalt_drm_update_session(
     const v8::FunctionCallbackInfo<v8::Value>& info_) {
   v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
   uint32_t drm_system;
-  uint32_t ticket;
   uint32_t key;
   uint32_t key_count;
   uint32_t session_id;
   uint32_t session_id_count;
   if (!ArgFromV8(context_, info_[0], &drm_system) ||
-      !ArgFromV8(context_, info_[1], &ticket) ||
-      !ArgFromV8(context_, info_[2], &key) ||
-      !ArgFromV8(context_, info_[3], &key_count) ||
-      !ArgFromV8(context_, info_[4], &session_id) ||
-      !ArgFromV8(context_, info_[5], &session_id_count)) {
+      !ArgFromV8(context_, info_[1], &key) ||
+      !ArgFromV8(context_, info_[2], &key_count) ||
+      !ArgFromV8(context_, info_[3], &session_id) ||
+      !ArgFromV8(context_, info_[4], &session_id_count)) {
     return;  // The conversion has thrown.
   }
   // After the conversions: they can run a script, which can shut the
   // instance down.
   V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
   if (!env_) {
+    SetResult(info_, uint32_t{0});
     return;
   }
-  raw::cobalt_drm_update_session(*env_, drm_system, ticket, key, key_count,
-                                 session_id, session_id_count);
+  SetResult(info_,
+            raw::cobalt_drm_update_session(*env_, drm_system, key, key_count,
+                                           session_id, session_id_count));
 }
 
 // cobalt_drm.close_session: [i32 i32 i32] -> []
@@ -677,28 +673,27 @@ void cobalt_drm_is_server_certificate_updatable(
             raw::cobalt_drm_is_server_certificate_updatable(*env_, drm_system));
 }
 
-// cobalt_drm.update_server_certificate: [i32 i32 i32 i32] -> []
+// cobalt_drm.update_server_certificate: [i32 i32 i32] -> [i32]
 void cobalt_drm_update_server_certificate(
     const v8::FunctionCallbackInfo<v8::Value>& info_) {
   v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
   uint32_t drm_system;
-  uint32_t ticket;
   uint32_t certificate;
   uint32_t certificate_count;
   if (!ArgFromV8(context_, info_[0], &drm_system) ||
-      !ArgFromV8(context_, info_[1], &ticket) ||
-      !ArgFromV8(context_, info_[2], &certificate) ||
-      !ArgFromV8(context_, info_[3], &certificate_count)) {
+      !ArgFromV8(context_, info_[1], &certificate) ||
+      !ArgFromV8(context_, info_[2], &certificate_count)) {
     return;  // The conversion has thrown.
   }
   // After the conversions: they can run a script, which can shut the
   // instance down.
   V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
   if (!env_) {
+    SetResult(info_, uint32_t{0});
     return;
   }
-  raw::cobalt_drm_update_server_certificate(*env_, drm_system, ticket,
-                                            certificate, certificate_count);
+  SetResult(info_, raw::cobalt_drm_update_server_certificate(
+                       *env_, drm_system, certificate, certificate_count));
 }
 
 // cobalt_drm.get_metrics: [i32 i32 i32] -> [i32]

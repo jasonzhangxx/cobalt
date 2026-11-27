@@ -258,13 +258,12 @@ uint32_t cobalt_drm_create_system(WasmEnv& env,
                           session_closed_callback));
 }
 
-// MODULE_IMPORT void generate_session_update_request(
-//     Handle drm_system, int32_t ticket, string init_data_type,
+// MODULE_IMPORT int32_t generate_session_update_request(
+//     Handle drm_system, string init_data_type,
 //     ARRAY(uint8_t) initialization_data);
-void cobalt_drm_generate_session_update_request(
+uint32_t cobalt_drm_generate_session_update_request(
     WasmEnv& env,
     uint32_t drm_system,
-    uint32_t ticket,
     uint32_t init_data_type,
     uint32_t init_data_type_len,
     uint32_t initialization_data,
@@ -272,39 +271,36 @@ void cobalt_drm_generate_session_update_request(
   auto import_scope_ = env.BeginImport();
   std::string_view init_data_type_;
   if (!GuestString(env, init_data_type, init_data_type_len, &init_data_type_)) {
-    return;
+    return 0;
   }
   base::span<const uint8_t> initialization_data_;
   if (!GuestArray(env, initialization_data, initialization_data_count,
                   &initialization_data_)) {
-    return;
+    return 0;
   }
-  cobalt::wasm::cobalt_drm_generate_session_update_request(
-      env.GetWeakPtr(), drm_system, ticket, init_data_type_,
-      initialization_data_);
+  return cobalt::wasm::cobalt_drm_generate_session_update_request(
+      env.GetWeakPtr(), drm_system, init_data_type_, initialization_data_);
 }
 
-// MODULE_IMPORT void update_session(Handle drm_system, int32_t ticket,
-//                                   ARRAY(uint8_t) key,
-//                                   ARRAY(uint8_t) session_id);
-void cobalt_drm_update_session(WasmEnv& env,
-                               uint32_t drm_system,
-                               uint32_t ticket,
-                               uint32_t key,
-                               uint32_t key_count,
-                               uint32_t session_id,
-                               uint32_t session_id_count) {
+// MODULE_IMPORT int32_t update_session(Handle drm_system, ARRAY(uint8_t) key,
+//                                      ARRAY(uint8_t) session_id);
+uint32_t cobalt_drm_update_session(WasmEnv& env,
+                                   uint32_t drm_system,
+                                   uint32_t key,
+                                   uint32_t key_count,
+                                   uint32_t session_id,
+                                   uint32_t session_id_count) {
   auto import_scope_ = env.BeginImport();
   base::span<const uint8_t> key_;
   if (!GuestArray(env, key, key_count, &key_)) {
-    return;
+    return 0;
   }
   base::span<const uint8_t> session_id_;
   if (!GuestArray(env, session_id, session_id_count, &session_id_)) {
-    return;
+    return 0;
   }
-  cobalt::wasm::cobalt_drm_update_session(env.GetWeakPtr(), drm_system, ticket,
-                                          key_, session_id_);
+  return cobalt::wasm::cobalt_drm_update_session(env.GetWeakPtr(), drm_system,
+                                                 key_, session_id_);
 }
 
 // MODULE_IMPORT void close_session(Handle drm_system,
@@ -332,21 +328,19 @@ uint32_t cobalt_drm_is_server_certificate_updatable(WasmEnv& env,
              : 0;
 }
 
-// MODULE_IMPORT void update_server_certificate(Handle drm_system,
-//                                              int32_t ticket,
-//                                              ARRAY(uint8_t) certificate);
-void cobalt_drm_update_server_certificate(WasmEnv& env,
-                                          uint32_t drm_system,
-                                          uint32_t ticket,
-                                          uint32_t certificate,
-                                          uint32_t certificate_count) {
+// MODULE_IMPORT int32_t update_server_certificate(Handle drm_system,
+//                                                 ARRAY(uint8_t) certificate);
+uint32_t cobalt_drm_update_server_certificate(WasmEnv& env,
+                                              uint32_t drm_system,
+                                              uint32_t certificate,
+                                              uint32_t certificate_count) {
   auto import_scope_ = env.BeginImport();
   base::span<const uint8_t> certificate_;
   if (!GuestArray(env, certificate, certificate_count, &certificate_)) {
-    return;
+    return 0;
   }
-  cobalt::wasm::cobalt_drm_update_server_certificate(
-      env.GetWeakPtr(), drm_system, ticket, certificate_);
+  return cobalt::wasm::cobalt_drm_update_server_certificate(
+      env.GetWeakPtr(), drm_system, certificate_);
 }
 
 // MODULE_IMPORT int32_t get_metrics(Handle drm_system,

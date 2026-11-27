@@ -1,0 +1,6 @@
+include_rules = [
+  # The host code of the media APIs asks Starboard: media through
+  # media::SbMediaInterface, and the rest directly.
+  "+media/base/starboard",
+  "+starboard",
+]

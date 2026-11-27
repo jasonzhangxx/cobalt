@@ -1191,7 +1191,7 @@ Its Wasm parameters are the callback id and the payload size, 32, so its signatu
 - **R13.16** A call to `take` is a fault (chapter 15) if no call from host to guest is in progress, if that call has no payload, if the payload of that call has already been taken, if `size` is not its payload size, or if `dst` breaks R13.13. The host then copies nothing and returns 0.
 
 ## 14. The guest module
-- **R14.1** A guest is one WebAssembly module. It MUST define exactly one linear memory, with 32-bit addresses and not shared, and MUST export it under the name `memory`. The memory can grow whenever guest code runs.
+- **R14.1** A guest is one WebAssembly module. It MUST define exactly one linear memory, with 32-bit addresses and not shared, and MUST export it under the name `memory`. The memory can grow whenever guest code runs. It MUST stay smaller than 2 GiB: at most 32,767 pages. So every address in it, and the size of everything in it, fits a signed 32-bit integer: host code gives such a size to the platform as an `int`. The host binding does not check this.
 - **R14.2** Import namespaces that start with `cobalt_` are reserved for this specification. Each import of the guest module in such a namespace MUST be an import declared in the IDL files (R12.1), with exactly the Wasm type that Part III gives it.
 - **R14.3** A guest module need not import every declared import.
 - **R14.4** A guest module MUST export every export declared in the IDL files (R7.12, R13.1), with exactly the Wasm type that Part III gives it. This includes the run functions of `runtime` (R13.6).

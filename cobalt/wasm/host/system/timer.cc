@@ -55,8 +55,6 @@ void Timer::OnFired() {
     // env destroys it.
     return;
   }
-  // A copy: `this` can be gone before the callback returns.
-  CobaltSystemTimerCallback callback = callback_;
   if (repeat_) {
     // Before the callback runs: the delay is from the start of one run to
     // the start of the next. The callback can cancel this timer, which
@@ -75,8 +73,10 @@ void Timer::OnFired() {
         base::BindOnce(&WasmEnv::RemoveResource, env_, handle(), kType));
   }
   // Runs the guest's callback. It does nothing if the guest has dropped the
-  // callback. Nothing of `this` is used after it.
-  callback.Run();
+  // callback. The guest can cancel the timer in it, which destroys `this`,
+  // and with it the callback that is running: Run() keeps what it needs of
+  // the callback by itself. Nothing of `this` is used after it.
+  callback_.Run();
 }
 
 }  // namespace cobalt::wasm

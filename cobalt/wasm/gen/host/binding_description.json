@@ -21,11 +21,11 @@
       "raw_header": "cobalt/wasm/gen/host/drm_raw.h",
       "imports": [
         {"name": "create_system", "raw_function": "cobalt_drm_create_system", "params": ["i32", "i32", "i32", "i32", "i32", "i32", "i32"], "results": ["i32"], "raw_params": ["key_system", "key_system_len", "update_request_callback", "session_updated_callback", "key_statuses_changed_callback", "server_certificate_updated_callback", "session_closed_callback"]},
-        {"name": "generate_session_update_request", "raw_function": "cobalt_drm_generate_session_update_request", "params": ["i32", "i32", "i32", "i32", "i32", "i32"], "results": [], "raw_params": ["drm_system", "ticket", "init_data_type", "init_data_type_len", "initialization_data", "initialization_data_count"]},
-        {"name": "update_session", "raw_function": "cobalt_drm_update_session", "params": ["i32", "i32", "i32", "i32", "i32", "i32"], "results": [], "raw_params": ["drm_system", "ticket", "key", "key_count", "session_id", "session_id_count"]},
+        {"name": "generate_session_update_request", "raw_function": "cobalt_drm_generate_session_update_request", "params": ["i32", "i32", "i32", "i32", "i32"], "results": ["i32"], "raw_params": ["drm_system", "init_data_type", "init_data_type_len", "initialization_data", "initialization_data_count"]},
+        {"name": "update_session", "raw_function": "cobalt_drm_update_session", "params": ["i32", "i32", "i32", "i32", "i32"], "results": ["i32"], "raw_params": ["drm_system", "key", "key_count", "session_id", "session_id_count"]},
         {"name": "close_session", "raw_function": "cobalt_drm_close_session", "params": ["i32", "i32", "i32"], "results": [], "raw_params": ["drm_system", "session_id", "session_id_count"]},
         {"name": "is_server_certificate_updatable", "raw_function": "cobalt_drm_is_server_certificate_updatable", "params": ["i32"], "results": ["i32"], "raw_params": ["drm_system"]},
-        {"name": "update_server_certificate", "raw_function": "cobalt_drm_update_server_certificate", "params": ["i32", "i32", "i32", "i32"], "results": [], "raw_params": ["drm_system", "ticket", "certificate", "certificate_count"]},
+        {"name": "update_server_certificate", "raw_function": "cobalt_drm_update_server_certificate", "params": ["i32", "i32", "i32"], "results": ["i32"], "raw_params": ["drm_system", "certificate", "certificate_count"]},
         {"name": "get_metrics", "raw_function": "cobalt_drm_get_metrics", "params": ["i32", "i32", "i32"], "results": ["i32"], "raw_params": ["drm_system", "metrics", "metrics_count"]},
         {"name": "destroy_system", "raw_function": "cobalt_drm_destroy_system", "params": ["i32"], "results": [], "raw_params": ["drm_system"]}
       ],

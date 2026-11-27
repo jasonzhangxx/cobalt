@@ -84,21 +84,19 @@ unsafe extern "C" {
     #[link_name = "generate_session_update_request"]
     pub(crate) fn cobalt_drm_generate_session_update_request(
         drm_system: u32,
-        ticket: u32,
         init_data_type: u32,
         init_data_type_len: u32,
         initialization_data: u32,
         initialization_data_count: u32,
-    );
+    ) -> u32;
     #[link_name = "update_session"]
     pub(crate) fn cobalt_drm_update_session(
         drm_system: u32,
-        ticket: u32,
         key: u32,
         key_count: u32,
         session_id: u32,
         session_id_count: u32,
-    );
+    ) -> u32;
     #[link_name = "close_session"]
     pub(crate) fn cobalt_drm_close_session(drm_system: u32, session_id: u32, session_id_count: u32);
     #[link_name = "is_server_certificate_updatable"]
@@ -106,10 +104,9 @@ unsafe extern "C" {
     #[link_name = "update_server_certificate"]
     pub(crate) fn cobalt_drm_update_server_certificate(
         drm_system: u32,
-        ticket: u32,
         certificate: u32,
         certificate_count: u32,
-    );
+    ) -> u32;
     #[link_name = "get_metrics"]
     pub(crate) fn cobalt_drm_get_metrics(drm_system: u32, metrics: u32, metrics_count: u32) -> u32;
     #[link_name = "destroy_system"]

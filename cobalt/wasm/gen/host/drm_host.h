@@ -23,6 +23,11 @@
 // callbacks run on the instance's thread, after the import that caused them
 // has returned.
 //
+// An import does nothing if its `drm_system` is not the handle of a DRM
+// system, or if an array of bytes that it gives to the DRM system is empty.
+// Its result is then TICKET_INVALID, false, or -1. The buffer of
+// get_metrics() is not such an array: it can be empty.
+//
 // To change this file, change the IDL file and run
 // cobalt/wasm/tools/regen.py.
 
@@ -42,7 +47,8 @@
 namespace cobalt::wasm {
 
 // The ticket of a callback that the DRM system itself started, and not a call
-// of the app. The app does not use this value for a ticket of its own.
+// of the app. It is also the result of an import that gives a ticket, if the
+// call was not made: no callback answers it then.
 inline constexpr int32_t COBALT_DRM_TICKET_INVALID = -2147483648;
 
 // The most bytes that a key id or an initialization vector has.
@@ -219,32 +225,28 @@ CobaltRuntimeHandle cobalt_drm_create_system(
 
 // Asks the DRM system for a session update request, for the initialization
 // data of a media stream. `init_data_type` is the type of that data, such as
-// "cenc": upper-case and lower-case letters are different in it. The answer
-// comes with the SessionUpdateRequestCallback, with this `ticket`. Two calls
-// whose answers are still to come have different tickets, and no ticket is
-// TICKET_INVALID.
-// MODULE_IMPORT void generate_session_update_request(
-//     Handle drm_system, int32_t ticket, string init_data_type,
+// "cenc": upper-case and lower-case letters are different in it. The result
+// is the ticket of the call: the answer comes with the
+// SessionUpdateRequestCallback, with that ticket. No two calls of a DRM
+// system whose answers are still to come have the same ticket.
+// MODULE_IMPORT int32_t generate_session_update_request(
+//     Handle drm_system, string init_data_type,
 //     ARRAY(uint8_t) initialization_data);
-void cobalt_drm_generate_session_update_request(
+int32_t cobalt_drm_generate_session_update_request(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle drm_system,
-    int32_t ticket,
     std::string_view init_data_type,
     base::span<const uint8_t> initialization_data);
 
 // Gives the DRM system the answer of the license server, `key`, for the
-// session `session_id`. The answer comes with the SessionUpdatedCallback,
-// with this `ticket`. The rule for tickets is that of
-// generate_session_update_request().
-// MODULE_IMPORT void update_session(Handle drm_system, int32_t ticket,
-//                                   ARRAY(uint8_t) key,
-//                                   ARRAY(uint8_t) session_id);
-void cobalt_drm_update_session(const WasmEnvPtr& env,
-                               CobaltRuntimeHandle drm_system,
-                               int32_t ticket,
-                               base::span<const uint8_t> key,
-                               base::span<const uint8_t> session_id);
+// session `session_id`. The result is the ticket of the call: the answer
+// comes with the SessionUpdatedCallback, with that ticket.
+// MODULE_IMPORT int32_t update_session(Handle drm_system, ARRAY(uint8_t) key,
+//                                      ARRAY(uint8_t) session_id);
+int32_t cobalt_drm_update_session(const WasmEnvPtr& env,
+                                  CobaltRuntimeHandle drm_system,
+                                  base::span<const uint8_t> key,
+                                  base::span<const uint8_t> session_id);
 
 // Closes a session: the DRM system frees what it has for it.
 // MODULE_IMPORT void close_session(Handle drm_system,
@@ -259,16 +261,16 @@ void cobalt_drm_close_session(const WasmEnvPtr& env,
 bool cobalt_drm_is_server_certificate_updatable(const WasmEnvPtr& env,
                                                 CobaltRuntimeHandle drm_system);
 
-// Gives the DRM system the certificate of the license server. Call it only
-// if is_server_certificate_updatable() is true. The answer comes with the
-// ServerCertificateUpdatedCallback, with this `ticket`.
-// MODULE_IMPORT void update_server_certificate(Handle drm_system,
-//                                              int32_t ticket,
-//                                              ARRAY(uint8_t) certificate);
-void cobalt_drm_update_server_certificate(
+// Gives the DRM system the certificate of the license server. The result is
+// the ticket of the call: the answer comes with the
+// ServerCertificateUpdatedCallback, with that ticket. If
+// is_server_certificate_updatable() is false, it does nothing, and the result
+// is TICKET_INVALID.
+// MODULE_IMPORT int32_t update_server_certificate(Handle drm_system,
+//                                                 ARRAY(uint8_t) certificate);
+int32_t cobalt_drm_update_server_certificate(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle drm_system,
-    int32_t ticket,
     base::span<const uint8_t> certificate);
 
 // Writes the metrics of the DRM system to `metrics`: bytes in URL-safe

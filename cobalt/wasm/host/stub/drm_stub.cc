@@ -12,11 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Stubs of the imports of the interface `drm` (idl/drm.widl), so that the
-// generated code links while the host code of the interface is not written.
-// Each logs once that it is not implemented. No DRM system is made:
-// create_system() gives the handle 0, and no callback ever runs. The host
-// code of `drm` replaces this file.
+// Stubs of the imports of the interface `drm` (idl/drm.widl), for a build that
+// has no Starboard media: `use_starboard_media` is false. With Starboard
+// media, host/media/drm_host.cc has the host code of the interface, and this
+// file is not built. Each stub logs once that it is not implemented. No DRM
+// system is made: create_system() gives the handle 0, and no callback ever
+// runs.
 
 #include <stdint.h>
 
@@ -45,21 +46,23 @@ CobaltRuntimeHandle cobalt_drm_create_system(
   return 0;
 }
 
-void cobalt_drm_generate_session_update_request(
+// The call is not made: no callback answers it.
+int32_t cobalt_drm_generate_session_update_request(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle drm_system,
-    int32_t ticket,
     std::string_view init_data_type,
     base::span<const uint8_t> initialization_data) {
   NOTIMPLEMENTED_LOG_ONCE();
+  return COBALT_DRM_TICKET_INVALID;
 }
 
-void cobalt_drm_update_session(const WasmEnvPtr& env,
-                               CobaltRuntimeHandle drm_system,
-                               int32_t ticket,
-                               base::span<const uint8_t> key,
-                               base::span<const uint8_t> session_id) {
+// The call is not made: no callback answers it.
+int32_t cobalt_drm_update_session(const WasmEnvPtr& env,
+                                  CobaltRuntimeHandle drm_system,
+                                  base::span<const uint8_t> key,
+                                  base::span<const uint8_t> session_id) {
   NOTIMPLEMENTED_LOG_ONCE();
+  return COBALT_DRM_TICKET_INVALID;
 }
 
 void cobalt_drm_close_session(const WasmEnvPtr& env,
@@ -75,12 +78,13 @@ bool cobalt_drm_is_server_certificate_updatable(
   return false;
 }
 
-void cobalt_drm_update_server_certificate(
+// The call is not made: no callback answers it.
+int32_t cobalt_drm_update_server_certificate(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle drm_system,
-    int32_t ticket,
     base::span<const uint8_t> certificate) {
   NOTIMPLEMENTED_LOG_ONCE();
+  return COBALT_DRM_TICKET_INVALID;
 }
 
 // -1: the DRM system has no metrics. `metrics` is left as it is.
