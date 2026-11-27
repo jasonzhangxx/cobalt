@@ -12,10 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Stubs of the imports of the interface `media` (idl/media.widl), so that
-// the generated code links while the host code of the interface is not
-// written. Each logs once that it is not implemented, and gives a value that
-// does no harm: false, or 0. The host code of `media` replaces this file.
+// Stubs of the imports of the interface `media` (idl/media.widl), for a build
+// that has no Starboard media: `use_starboard_media` is false. With Starboard
+// media, host/media/media_host.cc has the host code of the interface, and
+// this file is not built. Each stub logs once that it is not implemented, and
+// gives a value that does no harm: false, or 0.
 
 #include <stdint.h>
 
