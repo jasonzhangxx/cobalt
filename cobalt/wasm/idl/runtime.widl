@@ -35,8 +35,7 @@ MODULE_IMPORT bool take(uint32_t dst, uint32_t size);
 // One run function for each callback signature in use.
 MODULE_EXPORT void run_v(uint32_t id);
 MODULE_EXPORT void run_vi(uint32_t id, uint32_t a0);
+MODULE_EXPORT void run_vii(uint32_t id, uint32_t a0, uint32_t a1);
 MODULE_EXPORT void run_viii(uint32_t id, uint32_t a0, uint32_t a1, uint32_t a2);
-MODULE_EXPORT void run_viiii(uint32_t id, uint32_t a0, uint32_t a1, uint32_t a2,
-                             uint32_t a3);
 
 }

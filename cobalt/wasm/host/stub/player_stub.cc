@@ -25,6 +25,7 @@
 #include "cobalt/wasm/gen/host/media_host.h"
 #include "cobalt/wasm/gen/host/player_host.h"
 #include "cobalt/wasm/gen/host/runtime_host.h"
+#include "cobalt/wasm/gen/host/sample_store_host.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
 
 namespace cobalt::wasm {
@@ -33,8 +34,12 @@ namespace cobalt::wasm {
 // of a player: the platform can't make this one.
 CobaltRuntimeHandle cobalt_player_create(
     const WasmEnvPtr& env,
-    CobaltRuntimeHandle window,
-    const CobaltPlayerCreationParam& creation_param,
+    CobaltRuntimeHandle sample_store,
+    CobaltRuntimeHandle drm_system,
+    CobaltRuntimeHandle video_surface,
+    const CobaltMediaAudioStreamInfo& audio_stream_info,
+    const CobaltMediaVideoStreamInfo& video_stream_info,
+    CobaltPlayerOutputMode output_mode,
     CobaltPlayerDecoderStatusCallback decoder_status_callback,
     CobaltPlayerStatusCallback status_callback,
     CobaltPlayerErrorCallback error_callback) {
@@ -44,7 +49,10 @@ CobaltRuntimeHandle cobalt_player_create(
 
 CobaltPlayerOutputMode cobalt_player_get_preferred_output_mode(
     const WasmEnvPtr& env,
-    const CobaltPlayerCreationParam& creation_param) {
+    CobaltRuntimeHandle drm_system,
+    const CobaltMediaAudioStreamInfo& audio_stream_info,
+    const CobaltMediaVideoStreamInfo& video_stream_info,
+    CobaltPlayerOutputMode output_mode) {
   NOTIMPLEMENTED_LOG_ONCE();
   return COBALT_PLAYER_OUTPUT_MODE_INVALID;
 }
@@ -55,34 +63,35 @@ void cobalt_player_destroy(const WasmEnvPtr& env, CobaltRuntimeHandle player) {
 
 void cobalt_player_seek(const WasmEnvPtr& env,
                         CobaltRuntimeHandle player,
-                        int64_t seek_to_timestamp,
-                        int32_t ticket) {
+                        int64_t seek_to_timestamp) {
   NOTIMPLEMENTED_LOG_ONCE();
 }
 
-// The samples are dropped.
-void cobalt_player_write_audio_samples(
+// false: the player can't take the stream info.
+bool cobalt_player_update_audio_stream_info(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle player,
-    base::span<const CobaltPlayerAudioSample> samples) {
+    const CobaltMediaAudioStreamInfo& stream_info) {
   NOTIMPLEMENTED_LOG_ONCE();
+  return false;
 }
 
-// The samples are dropped.
-void cobalt_player_write_video_samples(
+// false: the player can't take the stream info.
+bool cobalt_player_update_video_stream_info(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle player,
-    base::span<const CobaltPlayerVideoSample> samples) {
+    const CobaltMediaVideoStreamInfo& stream_info) {
   NOTIMPLEMENTED_LOG_ONCE();
+  return false;
 }
 
-// One sample: the least that a player takes.
-int32_t cobalt_player_get_maximum_number_of_samples_per_write(
+// false: nothing is written.
+bool cobalt_player_write_samples(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle player,
-    CobaltMediaType media_type) {
+    base::span<const CobaltSampleStoreSampleId> samples) {
   NOTIMPLEMENTED_LOG_ONCE();
-  return 1;
+  return false;
 }
 
 void cobalt_player_write_end_of_stream(const WasmEnvPtr& env,
@@ -119,16 +128,6 @@ void cobalt_player_get_info(const WasmEnvPtr& env,
                             CobaltRuntimeHandle player,
                             CobaltPlayerInfo* info) {
   NOTIMPLEMENTED_LOG_ONCE();
-}
-
-// `configuration` is left as it is. false: the player has no audio output.
-bool cobalt_player_get_audio_configuration(
-    const WasmEnvPtr& env,
-    CobaltRuntimeHandle player,
-    int32_t index,
-    CobaltMediaAudioConfiguration* configuration) {
-  NOTIMPLEMENTED_LOG_ONCE();
-  return false;
 }
 
 }  // namespace cobalt::wasm

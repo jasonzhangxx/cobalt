@@ -112,7 +112,8 @@ python3 cobalt/wasm/tools/widl/widl_gen.py \
     --rustfmt=third_party/rust-toolchain/bin/rustfmt \
     --rustfmt-config=.rustfmt.toml \
     cobalt/wasm/idl/drm.widl cobalt/wasm/idl/media.widl cobalt/wasm/idl/player.widl \
-    cobalt/wasm/idl/runtime.widl cobalt/wasm/idl/system.widl
+    cobalt/wasm/idl/runtime.widl cobalt/wasm/idl/sample_store.widl \
+    cobalt/wasm/idl/system.widl
 ```
 
 `regen.py` makes this run for every `*.widl` file of `cobalt/wasm/idl/`, with the files sorted by name, and then the run of the engine generator (chapter 10) on the binding description, with `--out-dir=cobalt/wasm/gen/v8`, `--sources-gni-out=cobalt/wasm/gen/v8/sources.gni` and the same two options for `clang-format`. It has the two generators write into a temporary directory, and puts the files in place when both runs have succeeded: the files are the same as those that the two runs write in place.
@@ -131,7 +132,7 @@ python3 cobalt/wasm/tools/widl/widl_gen.py --include-root=. cobalt/wasm/idl/*.wi
 - **G4.4** An included file MUST be one of the files of the run. An include of another file is an error, and so is an include of a file that does not exist. The generator reads no file that it was not given, so its caller knows every input of a run.
 - **G4.5** *The order of the interfaces.* The files are processed in the order in which they are given, each after the files that it includes, which are taken in the order of its `#include` lines. The interfaces of a file are processed in the order in which the file declares them. This order is *the order of the IDL files*: it is the order of the interfaces in the binding description (E3.1), and it decides which declaration is "earlier" (R4.13).
 
-  *Informative.* For the IDL files of the source tree the order is `runtime`, `drm`, `media`, `player`, `system`, when the five files are given sorted by name: `drm.widl`, the first file, includes `runtime.widl`, and `player.widl` includes `drm.widl` and `media.widl`. The order in which the files are given matters only between files of which neither includes the other, directly or indirectly: here between `drm.widl` and `media.widl`, and between `system.widl` and each of `drm.widl`, `media.widl` and `player.widl`. In whatever order the five files are given, `runtime` is the first interface, and `player` comes after `drm` and `media`. A caller that gives the files sorted by name, as one does that takes every file of a directory, gets the same order on every machine, with no list that someone keeps.
+  *Informative.* For the IDL files of the source tree the order is `runtime`, `drm`, `media`, `sample_store`, `player`, `system`, when the six files are given sorted by name: `drm.widl`, the first file, includes `runtime.widl`, and `player.widl` includes `media.widl` and `sample_store.widl`, which includes `drm.widl`. The order in which the files are given changes the order only of two interfaces of which neither includes the other, directly or indirectly: here that of `media` and each of `drm` and `sample_store`, and that of `system` and each of `drm`, `media`, `sample_store` and `player`. In whatever order the six files are given, `runtime` is the first interface, `sample_store` comes after `drm`, and `player` comes after `media` and `sample_store`. A caller that gives the files sorted by name, as one does that takes every file of a directory, gets the same order on every machine, with no list that someone keeps.
 - **G4.6** With `--interfaces`, the interfaces that have declarations (R4.9) MUST be exactly the ones that the option names. An interface that the option does not name, and a name with no such interface, are errors, which cite G4.6. The option is for a caller that has to know the names of the generated files before the run, as a step of a build has to: the generated files are named after the interfaces (R4.12). A caller that takes the files of a run as they come does not need it.
 ## 5. Checking
 
@@ -218,7 +219,7 @@ cobalt/wasm/idl/mixer.widl:2:10: error: 'cobalt/wasm/idl/drm.widl' is included, 
 
   The caller gives the formatters and their files with options (G3.1). A run without them leaves the code as the emitters write it, one statement on each line, which compiles and is not meant to be read. Generated code that is checked in, or that a document shows, is laid out.
 
-  A laid-out file is one that its formatter leaves as it is. So a checked-in generated file passes the format check of the tree as a hand-written file does, and someone who runs a formatter over the tree does not change it. (Checked on the generated files of the source tree, and on those of `zoo` and of `wide` (13.2): `clang-format` and `rustfmt` give each of the 63 files back unchanged, and `gn format` each of the three `sources.gni` of the IDL generator, and the one of the engine generator.)
+  A laid-out file is one that its formatter leaves as it is. So a checked-in generated file passes the format check of the tree as a hand-written file does, and someone who runs a formatter over the tree does not change it. (Checked on the generated files of the source tree, and on those of `zoo` and of `wide` (13.2): `clang-format` and `rustfmt` give each of the 69 files back unchanged, and `gn format` each of the three `sources.gni` of the IDL generator, and the one of the engine generator.)
 
   *Informative.* The examples of generated code in the three documents are parts of laid-out files: of the checked-in files of `cobalt/wasm/gen/`, or of files that the generators write in the same way for an interface that is not in the source tree, such as `app` (10.2 of the specification). So an example breaks its lines where the file does.
 - **G6.5** *The first comments.* A generated C++ or Rust file starts with the copyright header that the hand-written files of `cobalt/` have, as `//` comments, and then a blank line: `Copyright 2026 The Cobalt Authors. All Rights Reserved.` and the notice of the Apache License 2.0. The header is fixed text of the generator, year included (G6.2), and there is no option for it: the `cpplint` of the tree asks for it in every C++ file.
@@ -326,7 +327,7 @@ Chapter 16 of the specification defines the content of the three C++ files of an
 
   The option does not need `--host-out-dir`: the names of the files depend only on the interfaces. The engine generator has the same option, for its own files (G12.6).
 
-*Example.* `cobalt/wasm/gen/host/sources.gni` is this file for the IDL files of the source tree: its list, `cobalt_wasm_gen_host_sources`, has 14 files.
+*Example.* `cobalt/wasm/gen/host/sources.gni` is this file for the IDL files of the source tree: its list, `cobalt_wasm_gen_host_sources`, has 17 files.
 
 *Example (informative).* R16.35 and R16.38 name the variables that the glue has for an array whose elements are not plain, at every depth. No interface of the source tree has an array of arrays. This is what the generator writes, with the formatter of the source tree, for an array of arrays of strings of the test interface `zoo` (`cobalt/wasm/tools/widl/testdata/zoo/zoo.widl`, 13.2): `MODULE_IMPORT void set_names(Names names, NameLists groups, ...)`, where `NameLists` is `ARRAY(ARRAY(string))`. The part of its raw function for `groups`:
 
@@ -410,7 +411,7 @@ Chapter 3 of the engine binding document defines the binding description: its me
 - **G9.2** `raw_header` is the path of `<interface>_raw.h` under the directory of `--gen-include-dir`. With the default that is `cobalt/wasm/gen/host/<interface>_raw.h`.
 - **G9.3** The file is laid out with one function on each line, so that a change of one function is a change of one line.
 
-*Example.* The start of `cobalt/wasm/gen/host/binding_description.json`. Its interfaces are in the order of G4.5: `runtime`, `drm`, `media`, `player`, `system`.
+*Example.* The start of `cobalt/wasm/gen/host/binding_description.json`. Its interfaces are in the order of G4.5: `runtime`, `drm`, `media`, `sample_store`, `player`, `system`.
 
 ```json
 {

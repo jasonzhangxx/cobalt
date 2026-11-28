@@ -51,15 +51,6 @@ static_assert(offsetof(CobaltMediaVideoStreamInfo, frame_width) == 20);
 static_assert(offsetof(CobaltMediaVideoStreamInfo, frame_height) == 24);
 static_assert(offsetof(CobaltMediaVideoStreamInfo, color_metadata) == 28);
 
-struct CobaltMediaVideoSampleInfo {
-  CobaltMediaVideoStreamInfo stream_info;
-  bool is_key_frame;
-};
-static_assert(sizeof(CobaltMediaVideoSampleInfo) == 172 &&
-              alignof(CobaltMediaVideoSampleInfo) == 4);
-static_assert(offsetof(CobaltMediaVideoSampleInfo, stream_info) == 0);
-static_assert(offsetof(CobaltMediaVideoSampleInfo, is_key_frame) == 168);
-
 struct CobaltMediaAudioStreamInfo {
   CobaltMediaAudioCodec codec;
   Pair mime;
@@ -77,19 +68,6 @@ static_assert(offsetof(CobaltMediaAudioStreamInfo, samples_per_second) == 16);
 static_assert(offsetof(CobaltMediaAudioStreamInfo, bits_per_sample) == 20);
 static_assert(offsetof(CobaltMediaAudioStreamInfo, audio_specific_config) ==
               24);
-
-struct CobaltMediaAudioSampleInfo {
-  CobaltMediaAudioStreamInfo stream_info;
-  alignas(8) int64_t discarded_duration_from_front;
-  alignas(8) int64_t discarded_duration_from_back;
-};
-static_assert(sizeof(CobaltMediaAudioSampleInfo) == 48 &&
-              alignof(CobaltMediaAudioSampleInfo) == 8);
-static_assert(offsetof(CobaltMediaAudioSampleInfo, stream_info) == 0);
-static_assert(offsetof(CobaltMediaAudioSampleInfo,
-                       discarded_duration_from_front) == 32);
-static_assert(offsetof(CobaltMediaAudioSampleInfo,
-                       discarded_duration_from_back) == 40);
 
 }  // namespace wire
 

@@ -314,14 +314,6 @@ struct CobaltMediaVideoStreamInfo {
   CobaltMediaColorMetadata color_metadata;
 };
 
-// What the decoder or the player needs to know of a video sample.
-struct CobaltMediaVideoSampleInfo {
-  CobaltMediaVideoStreamInfo stream_info;
-  // Whether the sample is a key frame. An AVC key frame starts with the SPS
-  // and PPS NAL units.
-  bool is_key_frame;
-};
-
 // The audio configuration of one audio output.
 struct CobaltMediaAudioConfiguration {
   // UNKNOWN if the device can't tell.
@@ -355,14 +347,6 @@ struct CobaltMediaAudioStreamInfo {
   uint32_t bits_per_sample;
   // The AudioSpecificConfig of ISO/IEC 14496-3, section 1.6.2.1.
   base::span<const uint8_t> audio_specific_config;
-};
-
-// What the decoder or the player needs to know of an audio sample.
-struct CobaltMediaAudioSampleInfo {
-  CobaltMediaAudioStreamInfo stream_info;
-  // In microseconds.
-  int64_t discarded_duration_from_front;
-  int64_t discarded_duration_from_back;
 };
 
 // Imports: the host implements these.

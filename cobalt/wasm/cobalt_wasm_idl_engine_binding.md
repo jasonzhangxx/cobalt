@@ -154,7 +154,7 @@ This document uses the terms of the specification (2.2 of the specification), am
 
 This part shows the binding for V8: what V8 offers, the files, what the engine generator for V8 writes, and the engine layer that the generated code is built on.
 
-The examples are parts of the files of the source tree: the engine binding for V8, in `cobalt/wasm/gen/v8/`, and the binding description, `cobalt/wasm/gen/host/binding_description.json`. Both are generated from the IDL files of `cobalt/wasm/idl/`, which declare the interfaces `runtime`, `drm`, `media`, `player` and `system` (4.7 and 10.1 of the specification show `runtime.widl` and `system.widl`). Two more interfaces show what these five do not have:
+The examples are parts of the files of the source tree: the engine binding for V8, in `cobalt/wasm/gen/v8/`, and the binding description, `cobalt/wasm/gen/host/binding_description.json`. Both are generated from the IDL files of `cobalt/wasm/idl/`, which declare the interfaces `runtime`, `drm`, `media`, `sample_store`, `player` and `system` (4.7 and 10.1 of the specification show `runtime.widl` and `system.widl`). Two more interfaces show what these six do not have:
 
 | Interface | What it is | What it shows |
 |---|---|---|
@@ -298,20 +298,19 @@ void cobalt_player_destroy(const v8::FunctionCallbackInfo<v8::Value>& info_) {
 }
 ```
 
-- **A 64-bit integer.** An `i64` is a `uint64_t` in the fast function and a BigInt in the slow one. The import `seek(Handle player, int64_t seek_to_timestamp, int32_t ticket)` of `player` has one. Its slow function converts the argument with the `ArgFromV8` for a `uint64_t`, which takes a BigInt (chapter 11). Its fast function, from the namespace `fast` of the same file:
+- **A 64-bit integer.** An `i64` is a `uint64_t` in the fast function and a BigInt in the slow one. The import `seek(Handle player, int64_t seek_to_timestamp)` of `player` has one. Its slow function converts the argument with the `ArgFromV8` for a `uint64_t`, which takes a BigInt (chapter 11). Its fast function, from the namespace `fast` of the same file:
 
 ```cpp
-// cobalt_player.seek: [i32 i64 i32] -> []
+// cobalt_player.seek: [i32 i64] -> []
 void cobalt_player_seek(v8::Local<v8::Object> receiver_,
                         uint32_t player,
                         uint64_t seek_to_timestamp,
-                        uint32_t ticket,
                         v8::FastApiCallbackOptions& options_) {
   V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
   if (!env_) {
     return;
   }
-  raw::cobalt_player_seek(*env_, player, seek_to_timestamp, ticket);
+  raw::cobalt_player_seek(*env_, player, seek_to_timestamp);
 }
 ```
 
@@ -361,7 +360,7 @@ void cobalt_zeta_raw_mix_i64(const v8::FunctionCallbackInfo<v8::Value>& info_) {
 }
 ```
 
-The table of the imports, with the fast function of each import declared to V8. `v8_binding_table.h` declares `GetV8Imports()`, and `v8_import_binding.cc` defines it, because the binding functions are there. It is a function, and not a constant: V8 makes a `v8::CFunction` when the program runs (`v8::CFunction::Make` is not `constexpr`). From `cobalt/wasm/gen/v8/v8_import_binding.cc`, with the first two and the last four of its 36 rows:
+The table of the imports, with the fast function of each import declared to V8. `v8_binding_table.h` declares `GetV8Imports()`, and `v8_import_binding.cc` defines it, because the binding functions are there. It is a function, and not a constant: V8 makes a `v8::CFunction` when the program runs (`v8::CFunction::Make` is not `constexpr`). From `cobalt/wasm/gen/v8/v8_import_binding.cc`, with the first two and the last four of its 41 rows:
 
 ```cpp
 base::span<const V8Import> GetV8Imports() {
@@ -397,7 +396,7 @@ base::span<const V8Import> GetV8Imports() {
 | 32-bit (arm, x86), such as `android-arm` and `android-x86` | an import whose parameters and result are all `i32`. If one of them is an `i64`, an `f32` or an `f64`, V8 calls the slow function, every time. The slow function converts each value, and an `i64` is a BigInt there, which V8 allocates. |
 | without V8's optimizing compiler, as on tvOS | none |
 
-The binding is correct on every build: the two functions of an import do the same (E5.2), and only the cost of a call differs. In the IDL, a parameter or a result of the type `int64_t` or `uint64_t` is an `i64`, a `float` is an `f32`, and a `double` is an `f64`. A string, an array, a struct, and any parameter with `*` are passed as `i32` values. So an import that the guest calls often on 32-bit devices takes its 64-bit and floating-point values in a struct, or with `*`. Of the 36 imports of the source tree, four are not fast there: `seek` of `player`, which has an `int64_t` parameter, `set_volume` and `set_playback_rate` of `player`, which have a `double` parameter, and `get_buffer_garbage_collection_duration_threshold` of `media`, whose result is an `int64_t`. `write_audio_samples(Handle player, ARRAY(AudioSample) samples)` of `player` is fast there: the 64-bit timestamp of a sample is inside the struct `AudioSample`. So is `monotonic_time(Timestamp* time)` of `system`, which gives its 64-bit time with `*`.
+The binding is correct on every build: the two functions of an import do the same (E5.2), and only the cost of a call differs. In the IDL, a parameter or a result of the type `int64_t` or `uint64_t` is an `i64`, a `float` is an `f32`, and a `double` is an `f64`. A string, an array, a struct, and any parameter with `*` are passed as `i32` values. So an import that the guest calls often on 32-bit devices takes its 64-bit and floating-point values in a struct, or with `*`. Of the 41 imports of the source tree, four are not fast there: `seek` of `player`, which has an `int64_t` parameter, `set_volume` and `set_playback_rate` of `player`, which have a `double` parameter, and `get_buffer_garbage_collection_duration_threshold` of `media`, whose result is an `int64_t`. `add_audio_samples(Handle sample_store, ARRAY(AudioSample) samples, ARRAY(SampleId)* ids)` of `sample_store` is fast there: the 64-bit timestamp of a sample is inside the struct `AudioSample`. So is `monotonic_time(Timestamp* time)` of `system`, which gives its 64-bit time with `*`.
 
 This is what V8 does in the Chrobalt tree: `CanOptimizeFastSignature` in `v8/src/compiler/fast-api-calls.cc`, with `V8_TARGET_ARCH_64_BIT` and `V8_ENABLE_FP_PARAMS_IN_C_LINKAGE`, and `V8_ENABLE_TURBOFAN` in `v8/src/wasm/module-instantiate.cc`.
 
@@ -675,7 +674,7 @@ From then on Cobalt calls the exports that the IDL files declare, and the callba
 
 ## A.1 `binding_description.json`
 
-From `cobalt/wasm/gen/host/binding_description.json`, which the IDL generator writes for the IDL files of `cobalt/wasm/idl/`: the object of `runtime`, which is the first of its five interface objects, and the object of `system`, which is the last. Each function is on one line.
+From `cobalt/wasm/gen/host/binding_description.json`, which the IDL generator writes for the IDL files of `cobalt/wasm/idl/`: the object of `runtime`, which is the first of its six interface objects, and the object of `system`, which is the last. Each function is on one line.
 
 ```json
 {
@@ -691,8 +690,8 @@ From `cobalt/wasm/gen/host/binding_description.json`, which the IDL generator wr
       "exports": [
         {"name": "cobalt_runtime_run_v", "raw_function": "cobalt_runtime_run_v", "params": ["i32"], "results": [], "raw_params": ["id"]},
         {"name": "cobalt_runtime_run_vi", "raw_function": "cobalt_runtime_run_vi", "params": ["i32", "i32"], "results": [], "raw_params": ["id", "a0"]},
-        {"name": "cobalt_runtime_run_viii", "raw_function": "cobalt_runtime_run_viii", "params": ["i32", "i32", "i32", "i32"], "results": [], "raw_params": ["id", "a0", "a1", "a2"]},
-        {"name": "cobalt_runtime_run_viiii", "raw_function": "cobalt_runtime_run_viiii", "params": ["i32", "i32", "i32", "i32", "i32"], "results": [], "raw_params": ["id", "a0", "a1", "a2", "a3"]}
+        {"name": "cobalt_runtime_run_vii", "raw_function": "cobalt_runtime_run_vii", "params": ["i32", "i32", "i32"], "results": [], "raw_params": ["id", "a0", "a1"]},
+        {"name": "cobalt_runtime_run_viii", "raw_function": "cobalt_runtime_run_viii", "params": ["i32", "i32", "i32", "i32"], "results": [], "raw_params": ["id", "a0", "a1", "a2"]}
       ]
     },
     ...
@@ -782,16 +781,16 @@ base::span<const V8Import> GetV8Imports();
 enum class V8Export : size_t {
   cobalt_runtime_run_v,
   cobalt_runtime_run_vi,
+  cobalt_runtime_run_vii,
   cobalt_runtime_run_viii,
-  cobalt_runtime_run_viiii,
 };
 
 // The Wasm name of each export, at the index of the export.
 inline constexpr auto kV8ExportNames = std::to_array<const char*>({
     "cobalt_runtime_run_v",
     "cobalt_runtime_run_vi",
+    "cobalt_runtime_run_vii",
     "cobalt_runtime_run_viii",
-    "cobalt_runtime_run_viiii",
 });
 
 }  // namespace cobalt::wasm
@@ -806,8 +805,8 @@ enum class V8Export : size_t {
   cobalt_runtime_run_i,
   cobalt_runtime_run_v,
   cobalt_runtime_run_vi,
+  cobalt_runtime_run_vii,
   cobalt_runtime_run_viii,
-  cobalt_runtime_run_viiii,
   cobalt_app_on_suspend,
   cobalt_app_on_deep_link,
 };
@@ -817,8 +816,8 @@ inline constexpr auto kV8ExportNames = std::to_array<const char*>({
     "cobalt_runtime_run_i",
     "cobalt_runtime_run_v",
     "cobalt_runtime_run_vi",
+    "cobalt_runtime_run_vii",
     "cobalt_runtime_run_viii",
-    "cobalt_runtime_run_viiii",
     "cobalt_app_on_suspend",
     "cobalt_app_on_deep_link",
 });

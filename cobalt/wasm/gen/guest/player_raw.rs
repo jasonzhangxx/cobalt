@@ -21,56 +21,14 @@
 use core::mem::offset_of;
 
 use crate::player::{
-    CobaltPlayerAudioSample, CobaltPlayerCreationParam, CobaltPlayerDecoderState,
-    CobaltPlayerError, CobaltPlayerInfo, CobaltPlayerOutputMode, CobaltPlayerSampleSideData,
-    CobaltPlayerSampleSideDataType, CobaltPlayerState, CobaltPlayerVideoSample,
+    CobaltPlayerDecoderState, CobaltPlayerError, CobaltPlayerInfo, CobaltPlayerOutputMode,
+    CobaltPlayerState,
 };
 use crate::wire::assert_slice_layout;
 
 // Layouts of the structs: the size, the alignment, where each field is, and
 // that an array of the struct is passed as an address and a count
 // (`wire.rs`).
-const _: () = {
-    assert!(
-        size_of::<CobaltPlayerCreationParam>() == 208
-            && align_of::<CobaltPlayerCreationParam>() == 4
-    );
-    assert!(offset_of!(CobaltPlayerCreationParam, drm_system) == 0);
-    assert!(offset_of!(CobaltPlayerCreationParam, audio_stream_info) == 4);
-    assert!(offset_of!(CobaltPlayerCreationParam, video_stream_info) == 36);
-    assert!(offset_of!(CobaltPlayerCreationParam, output_mode) == 204);
-    assert_slice_layout::<CobaltPlayerCreationParam>(&[]);
-};
-const _: () = {
-    assert!(
-        size_of::<CobaltPlayerSampleSideData>() == 12
-            && align_of::<CobaltPlayerSampleSideData>() == 4
-    );
-    assert!(offset_of!(CobaltPlayerSampleSideData, side_data_type) == 0);
-    assert!(offset_of!(CobaltPlayerSampleSideData, data) == 4);
-    assert_slice_layout::<CobaltPlayerSampleSideData>(&[]);
-};
-const _: () = {
-    assert!(
-        size_of::<CobaltPlayerAudioSample>() == 72 && align_of::<CobaltPlayerAudioSample>() == 8
-    );
-    assert!(offset_of!(CobaltPlayerAudioSample, buffer) == 0);
-    assert!(offset_of!(CobaltPlayerAudioSample, timestamp) == 8);
-    assert!(offset_of!(CobaltPlayerAudioSample, info) == 16);
-    assert!(offset_of!(CobaltPlayerAudioSample, drm_info) == 64);
-    assert_slice_layout::<CobaltPlayerAudioSample>(&[]);
-};
-const _: () = {
-    assert!(
-        size_of::<CobaltPlayerVideoSample>() == 208 && align_of::<CobaltPlayerVideoSample>() == 8
-    );
-    assert!(offset_of!(CobaltPlayerVideoSample, buffer) == 0);
-    assert!(offset_of!(CobaltPlayerVideoSample, timestamp) == 8);
-    assert!(offset_of!(CobaltPlayerVideoSample, side_data) == 16);
-    assert!(offset_of!(CobaltPlayerVideoSample, info) == 24);
-    assert!(offset_of!(CobaltPlayerVideoSample, drm_info) == 196);
-    assert_slice_layout::<CobaltPlayerVideoSample>(&[]);
-};
 const _: () = {
     assert!(size_of::<CobaltPlayerInfo>() == 72 && align_of::<CobaltPlayerInfo>() == 8);
     assert!(offset_of!(CobaltPlayerInfo, current_media_timestamp) == 0);
@@ -92,34 +50,40 @@ const _: () = assert_slice_layout::<CobaltPlayerDecoderState>(&[]);
 const _: () = assert_slice_layout::<CobaltPlayerState>(&[]);
 const _: () = assert_slice_layout::<CobaltPlayerError>(&[]);
 const _: () = assert_slice_layout::<CobaltPlayerOutputMode>(&[]);
-const _: () = assert_slice_layout::<CobaltPlayerSampleSideDataType>(&[]);
 
 // Imports: the Wasm imports of the guest module.
 #[link(wasm_import_module = "cobalt_player")]
 unsafe extern "C" {
     #[link_name = "create"]
     pub(crate) fn cobalt_player_create(
-        window: u32,
-        creation_param: u32,
+        sample_store: u32,
+        drm_system: u32,
+        video_surface: u32,
+        audio_stream_info: u32,
+        video_stream_info: u32,
+        output_mode: u32,
         decoder_status_callback: u32,
         status_callback: u32,
         error_callback: u32,
     ) -> u32;
     #[link_name = "get_preferred_output_mode"]
-    pub(crate) fn cobalt_player_get_preferred_output_mode(creation_param: u32) -> u32;
+    pub(crate) fn cobalt_player_get_preferred_output_mode(
+        drm_system: u32,
+        audio_stream_info: u32,
+        video_stream_info: u32,
+        output_mode: u32,
+    ) -> u32;
     #[link_name = "destroy"]
     pub(crate) fn cobalt_player_destroy(player: u32);
     #[link_name = "seek"]
-    pub(crate) fn cobalt_player_seek(player: u32, seek_to_timestamp: u64, ticket: u32);
-    #[link_name = "write_audio_samples"]
-    pub(crate) fn cobalt_player_write_audio_samples(player: u32, samples: u32, samples_count: u32);
-    #[link_name = "write_video_samples"]
-    pub(crate) fn cobalt_player_write_video_samples(player: u32, samples: u32, samples_count: u32);
-    #[link_name = "get_maximum_number_of_samples_per_write"]
-    pub(crate) fn cobalt_player_get_maximum_number_of_samples_per_write(
-        player: u32,
-        media_type: u32,
-    ) -> u32;
+    pub(crate) fn cobalt_player_seek(player: u32, seek_to_timestamp: u64);
+    #[link_name = "update_audio_stream_info"]
+    pub(crate) fn cobalt_player_update_audio_stream_info(player: u32, stream_info: u32) -> u32;
+    #[link_name = "update_video_stream_info"]
+    pub(crate) fn cobalt_player_update_video_stream_info(player: u32, stream_info: u32) -> u32;
+    #[link_name = "write_samples"]
+    pub(crate) fn cobalt_player_write_samples(player: u32, samples: u32, samples_count: u32)
+        -> u32;
     #[link_name = "write_end_of_stream"]
     pub(crate) fn cobalt_player_write_end_of_stream(player: u32, media_type: u32);
     #[link_name = "set_bounds"]
@@ -137,10 +101,4 @@ unsafe extern "C" {
     pub(crate) fn cobalt_player_set_volume(player: u32, volume: f64);
     #[link_name = "get_info"]
     pub(crate) fn cobalt_player_get_info(player: u32, info: u32);
-    #[link_name = "get_audio_configuration"]
-    pub(crate) fn cobalt_player_get_audio_configuration(
-        player: u32,
-        index: u32,
-        configuration: u32,
-    ) -> u32;
 }

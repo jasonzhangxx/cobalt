@@ -18,23 +18,18 @@
 //! To change this file, change the IDL file and run
 //! cobalt/wasm/tools/regen.py.
 
-use crate::drm::CobaltDrmSampleInfo;
-use crate::media::{
-    CobaltMediaAudioConfiguration, CobaltMediaAudioSampleInfo, CobaltMediaAudioStreamInfo,
-    CobaltMediaType, CobaltMediaVideoSampleInfo, CobaltMediaVideoStreamInfo,
-};
+use crate::media::{CobaltMediaAudioStreamInfo, CobaltMediaType, CobaltMediaVideoStreamInfo};
 use crate::panics::undeclared_enum_value;
 use crate::payload::Payload;
 use crate::player::{
-    CobaltPlayerAudioSample, CobaltPlayerCreationParam, CobaltPlayerDecoderState,
-    CobaltPlayerDecoderStatusCallback, CobaltPlayerError, CobaltPlayerErrorCallback,
-    CobaltPlayerInfo, CobaltPlayerOutputMode, CobaltPlayerSampleSideData,
-    CobaltPlayerSampleSideDataType, CobaltPlayerState, CobaltPlayerStatusCallback,
-    CobaltPlayerVideoSample,
+    CobaltPlayerDecoderState, CobaltPlayerDecoderStatusCallback, CobaltPlayerError,
+    CobaltPlayerErrorCallback, CobaltPlayerInfo, CobaltPlayerOutputMode, CobaltPlayerState,
+    CobaltPlayerStatusCallback,
 };
 use crate::player_raw;
 use crate::runtime::CobaltRuntimeHandle;
 use crate::runtime_glue;
+use crate::sample_store::CobaltSampleStoreSampleId;
 
 // ---- Enums: a value that the host sent (R17.12) ----
 
@@ -81,127 +76,36 @@ impl CobaltPlayerOutputMode {
     }
 }
 
-impl CobaltPlayerSampleSideDataType {
-    #[allow(dead_code)]
-    pub(crate) fn from_raw(value_: u32) -> CobaltPlayerSampleSideDataType {
-        match value_ {
-            0 => CobaltPlayerSampleSideDataType::MatroskaBlockAdditional,
-            _ => undeclared_enum_value("CobaltPlayerSampleSideDataType", value_),
-        }
-    }
-}
-
-// ---- Indirect structs: resolved in a payload ----
-
-impl CobaltPlayerCreationParam<'_> {
-    /// Resolves the struct at `at_`, in place.
-    ///
-    /// # Safety
-    /// `at_` is in `payload_`, and holds the struct as the host wrote it
-    /// (R13.11): it is not resolved yet.
-    #[allow(dead_code)]
-    pub(crate) unsafe fn resolve(at_: *mut Self, payload_: &mut Payload) {
-        // SAFETY: the caller's condition: each field is in the payload.
-        unsafe {
-            CobaltMediaAudioStreamInfo::resolve(&raw mut (*at_).audio_stream_info, payload_);
-            CobaltMediaVideoStreamInfo::resolve(&raw mut (*at_).video_stream_info, payload_);
-        }
-    }
-}
-
-impl CobaltPlayerSampleSideData<'_> {
-    /// Resolves the struct at `at_`, in place.
-    ///
-    /// # Safety
-    /// `at_` is in `payload_`, and holds the struct as the host wrote it
-    /// (R13.11): it is not resolved yet.
-    #[allow(dead_code)]
-    pub(crate) unsafe fn resolve(at_: *mut Self, payload_: &mut Payload) {
-        // SAFETY: the caller's condition: each field is in the payload.
-        unsafe {
-            payload_.resolve_slice(&raw mut (*at_).data);
-        }
-    }
-}
-
-impl CobaltPlayerAudioSample<'_> {
-    /// Resolves the struct at `at_`, in place.
-    ///
-    /// # Safety
-    /// `at_` is in `payload_`, and holds the struct as the host wrote it
-    /// (R13.11): it is not resolved yet.
-    #[allow(dead_code)]
-    pub(crate) unsafe fn resolve(at_: *mut Self, payload_: &mut Payload) {
-        // SAFETY: the caller's condition: each field is in the payload.
-        unsafe {
-            payload_.resolve_slice(&raw mut (*at_).buffer);
-            CobaltMediaAudioSampleInfo::resolve(&raw mut (*at_).info, payload_);
-            payload_.resolve_slice_with(&raw mut (*at_).drm_info, |payload_, element_| {
-                CobaltDrmSampleInfo::resolve(element_, payload_)
-            });
-        }
-    }
-}
-
-impl CobaltPlayerVideoSample<'_> {
-    /// Resolves the struct at `at_`, in place.
-    ///
-    /// # Safety
-    /// `at_` is in `payload_`, and holds the struct as the host wrote it
-    /// (R13.11): it is not resolved yet.
-    #[allow(dead_code)]
-    pub(crate) unsafe fn resolve(at_: *mut Self, payload_: &mut Payload) {
-        // SAFETY: the caller's condition: each field is in the payload.
-        unsafe {
-            payload_.resolve_slice(&raw mut (*at_).buffer);
-            payload_.resolve_slice_with(&raw mut (*at_).side_data, |payload_, element_| {
-                CobaltPlayerSampleSideData::resolve(element_, payload_)
-            });
-            CobaltMediaVideoSampleInfo::resolve(&raw mut (*at_).info, payload_);
-            payload_.resolve_slice_with(&raw mut (*at_).drm_info, |payload_, element_| {
-                CobaltDrmSampleInfo::resolve(element_, payload_)
-            });
-        }
-    }
-}
-
 // ---- Callback types ----
 
 // typedef void DecoderStatusCallback(Handle player, media::Type media_type,
-//                                    DecoderState state, int32_t ticket);
+//                                    DecoderState state);
 pub(crate) fn new_cobalt_player_decoder_status_callback(
-    mut f_: impl FnMut(CobaltRuntimeHandle, CobaltMediaType, CobaltPlayerDecoderState, i32) + 'static,
+    mut f_: impl FnMut(CobaltRuntimeHandle, CobaltMediaType, CobaltPlayerDecoderState) + 'static,
 ) -> CobaltPlayerDecoderStatusCallback {
-    let run_ = move |(player, media_type, state, ticket): (u32, u32, u32, u32)| {
-        f_(
-            player,
-            CobaltMediaType::from_raw(media_type),
-            CobaltPlayerDecoderState::from_raw(state),
-            ticket as i32,
-        )
+    let run_ = move |(player, media_type, state): (u32, u32, u32)| {
+        f_(player, CobaltMediaType::from_raw(media_type), CobaltPlayerDecoderState::from_raw(state))
     };
-    CobaltPlayerDecoderStatusCallback { id: runtime_glue::CALLBACKS_VIIII.register(run_) }
+    CobaltPlayerDecoderStatusCallback { id: runtime_glue::CALLBACKS_VIII.register(run_) }
 }
 
 impl Drop for CobaltPlayerDecoderStatusCallback {
     fn drop(&mut self) {
-        runtime_glue::CALLBACKS_VIIII.unregister(self.id);
+        runtime_glue::CALLBACKS_VIII.unregister(self.id);
     }
 }
 
-// typedef void StatusCallback(Handle player, State state, int32_t ticket);
+// typedef void StatusCallback(Handle player, State state);
 pub(crate) fn new_cobalt_player_status_callback(
-    mut f_: impl FnMut(CobaltRuntimeHandle, CobaltPlayerState, i32) + 'static,
+    mut f_: impl FnMut(CobaltRuntimeHandle, CobaltPlayerState) + 'static,
 ) -> CobaltPlayerStatusCallback {
-    let run_ = move |(player, state, ticket): (u32, u32, u32)| {
-        f_(player, CobaltPlayerState::from_raw(state), ticket as i32)
-    };
-    CobaltPlayerStatusCallback { id: runtime_glue::CALLBACKS_VIII.register(run_) }
+    let run_ = move |(player, state): (u32, u32)| f_(player, CobaltPlayerState::from_raw(state));
+    CobaltPlayerStatusCallback { id: runtime_glue::CALLBACKS_VII.register(run_) }
 }
 
 impl Drop for CobaltPlayerStatusCallback {
     fn drop(&mut self) {
-        runtime_glue::CALLBACKS_VIII.unregister(self.id);
+        runtime_glue::CALLBACKS_VII.unregister(self.id);
     }
 }
 
@@ -238,13 +142,21 @@ impl Drop for CobaltPlayerErrorCallback {
 
 // ---- Imports ----
 
-// MODULE_IMPORT Handle create(Handle window, CreationParam creation_param,
+// MODULE_IMPORT Handle create(Handle sample_store, Handle drm_system,
+//                             Handle video_surface,
+//                             media::AudioStreamInfo audio_stream_info,
+//                             media::VideoStreamInfo video_stream_info,
+//                             OutputMode output_mode,
 //                             DecoderStatusCallback decoder_status_callback,
 //                             StatusCallback status_callback,
 //                             ErrorCallback error_callback);
 pub(crate) fn cobalt_player_create(
-    window: CobaltRuntimeHandle,
-    creation_param: &CobaltPlayerCreationParam<'_>,
+    sample_store: CobaltRuntimeHandle,
+    drm_system: CobaltRuntimeHandle,
+    video_surface: CobaltRuntimeHandle,
+    audio_stream_info: &CobaltMediaAudioStreamInfo<'_>,
+    video_stream_info: &CobaltMediaVideoStreamInfo<'_>,
+    output_mode: CobaltPlayerOutputMode,
     decoder_status_callback: &CobaltPlayerDecoderStatusCallback,
     status_callback: &CobaltPlayerStatusCallback,
     error_callback: &CobaltPlayerErrorCallback,
@@ -252,8 +164,12 @@ pub(crate) fn cobalt_player_create(
     // SAFETY: the addresses are valid for the call (R12.4, R12.5).
     unsafe {
         player_raw::cobalt_player_create(
-            window,
-            creation_param as *const CobaltPlayerCreationParam<'_> as u32,
+            sample_store,
+            drm_system,
+            video_surface,
+            audio_stream_info as *const CobaltMediaAudioStreamInfo<'_> as u32,
+            video_stream_info as *const CobaltMediaVideoStreamInfo<'_> as u32,
+            output_mode as u32,
             decoder_status_callback.id,
             status_callback.id,
             error_callback.id,
@@ -262,14 +178,21 @@ pub(crate) fn cobalt_player_create(
 }
 
 // MODULE_IMPORT OutputMode get_preferred_output_mode(
-//     CreationParam creation_param);
+//     Handle drm_system, media::AudioStreamInfo audio_stream_info,
+//     media::VideoStreamInfo video_stream_info, OutputMode output_mode);
 pub(crate) fn cobalt_player_get_preferred_output_mode(
-    creation_param: &CobaltPlayerCreationParam<'_>,
+    drm_system: CobaltRuntimeHandle,
+    audio_stream_info: &CobaltMediaAudioStreamInfo<'_>,
+    video_stream_info: &CobaltMediaVideoStreamInfo<'_>,
+    output_mode: CobaltPlayerOutputMode,
 ) -> CobaltPlayerOutputMode {
     // SAFETY: the addresses are valid for the call (R12.4, R12.5).
     let result_ = unsafe {
         player_raw::cobalt_player_get_preferred_output_mode(
-            creation_param as *const CobaltPlayerCreationParam<'_> as u32,
+            drm_system,
+            audio_stream_info as *const CobaltMediaAudioStreamInfo<'_> as u32,
+            video_stream_info as *const CobaltMediaVideoStreamInfo<'_> as u32,
+            output_mode as u32,
         )
     };
     CobaltPlayerOutputMode::from_raw(result_)
@@ -280,54 +203,58 @@ pub(crate) fn cobalt_player_destroy(player: CobaltRuntimeHandle) {
     unsafe { player_raw::cobalt_player_destroy(player) }
 }
 
-// MODULE_IMPORT void seek(Handle player, int64_t seek_to_timestamp,
-//                         int32_t ticket);
-pub(crate) fn cobalt_player_seek(player: CobaltRuntimeHandle, seek_to_timestamp: i64, ticket: i32) {
-    unsafe { player_raw::cobalt_player_seek(player, seek_to_timestamp as u64, ticket as u32) }
+// MODULE_IMPORT void seek(Handle player, int64_t seek_to_timestamp);
+pub(crate) fn cobalt_player_seek(player: CobaltRuntimeHandle, seek_to_timestamp: i64) {
+    unsafe { player_raw::cobalt_player_seek(player, seek_to_timestamp as u64) }
 }
 
-// MODULE_IMPORT void write_audio_samples(Handle player,
-//                                        ARRAY(AudioSample) samples);
-pub(crate) fn cobalt_player_write_audio_samples(
+// MODULE_IMPORT bool update_audio_stream_info(
+//     Handle player, media::AudioStreamInfo stream_info);
+pub(crate) fn cobalt_player_update_audio_stream_info(
     player: CobaltRuntimeHandle,
-    samples: &[CobaltPlayerAudioSample<'_>],
-) {
+    stream_info: &CobaltMediaAudioStreamInfo<'_>,
+) -> bool {
     // SAFETY: the addresses are valid for the call (R12.4, R12.5).
-    unsafe {
-        player_raw::cobalt_player_write_audio_samples(
-            player,
-            samples.as_ptr() as u32,
-            samples.len() as u32,
-        )
-    }
-}
-
-// MODULE_IMPORT void write_video_samples(Handle player,
-//                                        ARRAY(VideoSample) samples);
-pub(crate) fn cobalt_player_write_video_samples(
-    player: CobaltRuntimeHandle,
-    samples: &[CobaltPlayerVideoSample<'_>],
-) {
-    // SAFETY: the addresses are valid for the call (R12.4, R12.5).
-    unsafe {
-        player_raw::cobalt_player_write_video_samples(
-            player,
-            samples.as_ptr() as u32,
-            samples.len() as u32,
-        )
-    }
-}
-
-// MODULE_IMPORT int32_t get_maximum_number_of_samples_per_write(
-//     Handle player, media::Type media_type);
-pub(crate) fn cobalt_player_get_maximum_number_of_samples_per_write(
-    player: CobaltRuntimeHandle,
-    media_type: CobaltMediaType,
-) -> i32 {
     let result_ = unsafe {
-        player_raw::cobalt_player_get_maximum_number_of_samples_per_write(player, media_type as u32)
+        player_raw::cobalt_player_update_audio_stream_info(
+            player,
+            stream_info as *const CobaltMediaAudioStreamInfo<'_> as u32,
+        )
     };
-    result_ as i32
+    result_ != 0
+}
+
+// MODULE_IMPORT bool update_video_stream_info(
+//     Handle player, media::VideoStreamInfo stream_info);
+pub(crate) fn cobalt_player_update_video_stream_info(
+    player: CobaltRuntimeHandle,
+    stream_info: &CobaltMediaVideoStreamInfo<'_>,
+) -> bool {
+    // SAFETY: the addresses are valid for the call (R12.4, R12.5).
+    let result_ = unsafe {
+        player_raw::cobalt_player_update_video_stream_info(
+            player,
+            stream_info as *const CobaltMediaVideoStreamInfo<'_> as u32,
+        )
+    };
+    result_ != 0
+}
+
+// MODULE_IMPORT bool write_samples(Handle player,
+//                                  ARRAY(sample_store::SampleId) samples);
+pub(crate) fn cobalt_player_write_samples(
+    player: CobaltRuntimeHandle,
+    samples: &[CobaltSampleStoreSampleId],
+) -> bool {
+    // SAFETY: the addresses are valid for the call (R12.4, R12.5).
+    let result_ = unsafe {
+        player_raw::cobalt_player_write_samples(
+            player,
+            samples.as_ptr() as u32,
+            samples.len() as u32,
+        )
+    };
+    result_ != 0
 }
 
 // MODULE_IMPORT void write_end_of_stream(Handle player,
@@ -379,22 +306,4 @@ pub(crate) fn cobalt_player_set_volume(player: CobaltRuntimeHandle, volume: f64)
 pub(crate) fn cobalt_player_get_info(player: CobaltRuntimeHandle, info: &mut CobaltPlayerInfo) {
     // SAFETY: the addresses are valid for the call (R12.5, R12.6).
     unsafe { player_raw::cobalt_player_get_info(player, info as *mut CobaltPlayerInfo as u32) }
-}
-
-// MODULE_IMPORT bool get_audio_configuration(
-//     Handle player, int32_t index, media::AudioConfiguration* configuration);
-pub(crate) fn cobalt_player_get_audio_configuration(
-    player: CobaltRuntimeHandle,
-    index: i32,
-    configuration: &mut CobaltMediaAudioConfiguration,
-) -> bool {
-    // SAFETY: the addresses are valid for the call (R12.5, R12.6).
-    let result_ = unsafe {
-        player_raw::cobalt_player_get_audio_configuration(
-            player,
-            index as u32,
-            configuration as *mut CobaltMediaAudioConfiguration as u32,
-        )
-    };
-    result_ != 0
 }

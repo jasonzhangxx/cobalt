@@ -16,13 +16,20 @@
 // constants and types, and the functions that host code implements (imports)
 // and calls (exports). Do not edit.
 //
-// Players: the playback of the elementary streams of media. It follows
-// starboard/player.h.
+// Players: the playback of the elementary streams of media.
 //
 // A player is named by a handle, which create() gives. The app makes a
 // player for each playback, and destroys it afterwards. The callbacks of a
 // player run on the instance's thread, after the import that caused them has
 // returned.
+//
+// A player plays samples of a sample store (sample_store.widl). The app
+// writes them ahead of time, with write_samples(), and the player gives them
+// to its decoders when they can take them: it does not ask the app for
+// samples.
+//
+// An import does nothing if its `player` is not the handle of a player. Its
+// result is then false.
 //
 // To change this file, change the IDL file and run
 // cobalt/wasm/tools/regen.py.
@@ -37,25 +44,15 @@
 
 #include "base/containers/span.h"
 #include "base/functional/callback.h"
-#include "cobalt/wasm/gen/host/drm_host.h"
 #include "cobalt/wasm/gen/host/media_host.h"
 #include "cobalt/wasm/gen/host/runtime_host.h"
+#include "cobalt/wasm/gen/host/sample_store_host.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
 
 namespace cobalt::wasm {
 
 // The duration of media whose duration is not known, such as a live stream.
 inline constexpr int64_t COBALT_PLAYER_NO_DURATION = -1;
-
-// The ticket that a player has before the first call of seek(). The player
-// uses it for its first StatusCallback, with INITIALIZED.
-inline constexpr int32_t COBALT_PLAYER_INITIAL_TICKET = 0;
-
-// How far past the playback position the app writes audio samples, in
-// microseconds: 0.5 seconds when every audio connector is local, and 10
-// seconds when one is remote (get_audio_configuration()).
-inline constexpr int64_t COBALT_PLAYER_WRITE_DURATION_LOCAL = 500000;
-inline constexpr int64_t COBALT_PLAYER_WRITE_DURATION_REMOTE = 10000000;
 
 // Whether a decoder can take more samples.
 enum CobaltPlayerDecoderState : uint32_t {
@@ -86,6 +83,10 @@ enum CobaltPlayerError : uint32_t {
   // What the player can play has changed, likely because the system has
   // changed: an external GPU that decodes VP9 has been taken away, for
   // example. The app can try the playback again, maybe with another codec.
+  // A player also says it when the app is concealed. From then on it plays
+  // nothing, and an import does nothing with it, as with a handle that is
+  // not one of a player. The app destroys it, and makes a new player when
+  // the app is shown again.
   COBALT_PLAYER_ERROR_CAPABILITY_CHANGED = 1,
 };
 
@@ -99,60 +100,6 @@ enum CobaltPlayerOutputMode : uint32_t {
   COBALT_PLAYER_OUTPUT_MODE_PUNCH_OUT = 1,
   // Not an output mode.
   COBALT_PLAYER_OUTPUT_MODE_INVALID = 2,
-};
-
-// What create() and get_preferred_output_mode() need to know of a playback.
-struct CobaltPlayerCreationParam {
-  // The DRM system, if the stream has encrypted parts: a handle of the
-  // interface drm. 0 if it has none.
-  CobaltRuntimeHandle drm_system;
-  // The audio stream. If its codec is NONE, the media has no audio track.
-  CobaltMediaAudioStreamInfo audio_stream_info;
-  // The video stream. If its codec is NONE, the media is audio only.
-  CobaltMediaVideoStreamInfo video_stream_info;
-  CobaltPlayerOutputMode output_mode;
-};
-
-// Where the side data of a sample comes from.
-enum CobaltPlayerSampleSideDataType : uint32_t {
-  // The BlockAdditional data of a Matroska or WebM container. Its first 8
-  // bytes are the BlockAddID, in big-endian order, and the content of the
-  // BlockAdditional follows.
-  COBALT_PLAYER_SAMPLE_SIDE_DATA_TYPE_MATROSKA_BLOCK_ADDITIONAL = 0,
-};
-
-// Side data of a video sample: binary data that comes with it.
-struct CobaltPlayerSampleSideData {
-  CobaltPlayerSampleSideDataType side_data_type;
-  base::span<const uint8_t> data;
-};
-
-// An audio sample to write: a whole audio frame.
-struct CobaltPlayerAudioSample {
-  // The data of the sample. The player copies it in write_audio_samples(),
-  // and owns the copy: the app can free its data when the call returns.
-  base::span<const uint8_t> buffer;
-  // The timestamp of the sample, in microseconds.
-  int64_t timestamp;
-  CobaltMediaAudioSampleInfo info;
-  // What decrypts the sample: one element if the sample is encrypted, and
-  // none if it is not.
-  base::span<const CobaltDrmSampleInfo> drm_info;
-};
-
-// A video sample to write: a sequence of whole NAL units.
-struct CobaltPlayerVideoSample {
-  // The data of the sample. The player copies it in write_video_samples(),
-  // and owns the copy: the app can free its data when the call returns.
-  base::span<const uint8_t> buffer;
-  // The timestamp of the sample, in microseconds.
-  int64_t timestamp;
-  // The side data of the sample, if it has any.
-  base::span<const CobaltPlayerSampleSideData> side_data;
-  CobaltMediaVideoSampleInfo info;
-  // What decrypts the sample: one element if the sample is encrypted, and
-  // none if it is not.
-  base::span<const CobaltDrmSampleInfo> drm_info;
 };
 
 // The state of a playback at one moment.
@@ -193,24 +140,21 @@ static_assert(offsetof(CobaltPlayerInfo, dropped_video_frames) == 52);
 static_assert(offsetof(CobaltPlayerInfo, corrupted_video_frames) == 56);
 static_assert(offsetof(CobaltPlayerInfo, playback_rate) == 64);
 
-// Says that a decoder of the player has changed its state, after a call of
-// seek() or of a write function: never before the first seek(). `ticket` is
-// that of the last seek() that the player had got. After NEEDS_DATA the app
-// makes at most one call to write samples of `media_type`, or to write the
-// end of its stream, and then waits for the next NEEDS_DATA.
+// Not used right now: the player never runs it. The player takes samples
+// ahead of time, and gives them to its decoders by itself when they ask.
 // typedef void DecoderStatusCallback(Handle player, media::Type media_type,
-//                                    DecoderState state, int32_t ticket);
+//                                    DecoderState state);
 using CobaltPlayerDecoderStatusCallback =
     base::RepeatingCallback<void(CobaltRuntimeHandle player,
                                  CobaltMediaType media_type,
-                                 CobaltPlayerDecoderState state,
-                                 int32_t ticket)>;
+                                 CobaltPlayerDecoderState state)>;
 
-// Says that the state of the playback has changed. `ticket` is that of the
-// last seek() that the player had got.
-// typedef void StatusCallback(Handle player, State state, int32_t ticket);
-using CobaltPlayerStatusCallback = base::RepeatingCallback<
-    void(CobaltRuntimeHandle player, CobaltPlayerState state, int32_t ticket)>;
+// Says that the state of the playback has changed. After a call of seek(),
+// it says nothing more of the playback before that call.
+// typedef void StatusCallback(Handle player, State state);
+using CobaltPlayerStatusCallback =
+    base::RepeatingCallback<void(CobaltRuntimeHandle player,
+                                 CobaltPlayerState state)>;
 
 // Says that the player has an error. `message` says more about it, for a
 // person to read: it can be empty.
@@ -223,31 +167,53 @@ using CobaltPlayerErrorCallback =
 // Imports: the host implements these.
 
 // Makes a player, with everything that it needs to work. The result is 0 if
-// the platform can't have one more player, or can't make this one.
-// `window` is where the player shows its video: 0 for the window that the
-// platform has. The callbacks are those of the player for as long as it
-// exists. No decoder of the player asks for data before the first seek().
-// MODULE_IMPORT Handle create(Handle window, CreationParam creation_param,
+// a handle is not what it has to be, if the platform can't have one more
+// player, or if it can't make this one.
+//
+// `sample_store` is the sample store whose samples the player plays.
+// `drm_system` is a DRM system of the interface drm if the stream has
+// encrypted parts, and 0 if it has none. `video_surface` is where the player
+// shows its video: it has to be 0, which is the surface that the platform
+// has, as no other surface can be made yet.
+//
+// `audio_stream_info` and `video_stream_info` are those of the first samples.
+// If the codec of one is NONE, the media has no such track. `output_mode`
+// has to be PUNCH_OUT: no other mode is supported yet. The callbacks are
+// those of the player for as long as it exists.
+// MODULE_IMPORT Handle create(Handle sample_store, Handle drm_system,
+//                             Handle video_surface,
+//                             media::AudioStreamInfo audio_stream_info,
+//                             media::VideoStreamInfo video_stream_info,
+//                             OutputMode output_mode,
 //                             DecoderStatusCallback decoder_status_callback,
 //                             StatusCallback status_callback,
 //                             ErrorCallback error_callback);
 CobaltRuntimeHandle cobalt_player_create(
     const WasmEnvPtr& env,
-    CobaltRuntimeHandle window,
-    const CobaltPlayerCreationParam& creation_param,
+    CobaltRuntimeHandle sample_store,
+    CobaltRuntimeHandle drm_system,
+    CobaltRuntimeHandle video_surface,
+    const CobaltMediaAudioStreamInfo& audio_stream_info,
+    const CobaltMediaVideoStreamInfo& video_stream_info,
+    CobaltPlayerOutputMode output_mode,
     CobaltPlayerDecoderStatusCallback decoder_status_callback,
     CobaltPlayerStatusCallback status_callback,
     CobaltPlayerErrorCallback error_callback);
 
-// Gives the output mode that the platform prefers for the playback that
-// `creation_param` describes. If its `output_mode` is INVALID, the app has no
-// wish. If not, the result is that mode if the platform supports it, and
-// else as with INVALID. It does not say whether the media can be played.
+// Gives the output mode that the platform prefers for a playback.
+// `drm_system`, `audio_stream_info` and `video_stream_info` are as those of
+// create(). If `output_mode` is INVALID, the app has no wish. If not, the
+// result is that mode if the platform supports it, and else as with INVALID.
+// It does not say whether the media can be played.
 // MODULE_IMPORT OutputMode get_preferred_output_mode(
-//     CreationParam creation_param);
+//     Handle drm_system, media::AudioStreamInfo audio_stream_info,
+//     media::VideoStreamInfo video_stream_info, OutputMode output_mode);
 CobaltPlayerOutputMode cobalt_player_get_preferred_output_mode(
     const WasmEnvPtr& env,
-    const CobaltPlayerCreationParam& creation_param);
+    CobaltRuntimeHandle drm_system,
+    const CobaltMediaAudioStreamInfo& audio_stream_info,
+    const CobaltMediaVideoStreamInfo& video_stream_info,
+    CobaltPlayerOutputMode output_mode);
 
 // Destroys a player, with everything that it has. No callback of the player
 // runs after it, and the handle is not one of a player any more.
@@ -258,48 +224,55 @@ void cobalt_player_destroy(const WasmEnvPtr& env, CobaltRuntimeHandle player);
 // decoders, and to go back to PREROLLING. The playback starts again when the
 // player can show the frame at `seek_to_timestamp`, in microseconds, or the
 // nearest that it can. The app calls it before it writes the first sample.
-// After it, the app writes no sample until the DecoderStatusCallback has
-// said NEEDS_DATA with this `ticket`, for each media type. A seek can come
-// before an earlier one has ended: the app then takes no notice of a
-// DecoderStatusCallback with another ticket.
-// MODULE_IMPORT void seek(Handle player, int64_t seek_to_timestamp,
-//                         int32_t ticket);
+// The player lets go of the samples that were written and that it has not
+// played: after the call, the app writes the samples of the new position.
+// They are still in the sample store, if the app has not removed them. A
+// seek can come before an earlier one has ended.
+// MODULE_IMPORT void seek(Handle player, int64_t seek_to_timestamp);
 void cobalt_player_seek(const WasmEnvPtr& env,
                         CobaltRuntimeHandle player,
-                        int64_t seek_to_timestamp,
-                        int32_t ticket);
+                        int64_t seek_to_timestamp);
 
-// Writes audio samples to the player: at least one, and at most
-// get_maximum_number_of_samples_per_write(). The player copies the samples
-// in the call, and keeps nothing of `samples` after it. The samples can have
-// another codec or mime than the ones before them, if
-// media::can_change_type() allows that change.
-// MODULE_IMPORT void write_audio_samples(Handle player,
-//                                        ARRAY(AudioSample) samples);
-void cobalt_player_write_audio_samples(
+// Tells the player that the audio samples that are written from now on are
+// of the stream `stream_info`, as when the app goes to another bitrate or
+// codec. media::can_change_type() says whether the platform allows the
+// change. The samples that were written before keep the stream info that
+// the player had then. The result is false, and nothing changes, if
+// `stream_info` has a value that the player can't take.
+// MODULE_IMPORT bool update_audio_stream_info(
+//     Handle player, media::AudioStreamInfo stream_info);
+bool cobalt_player_update_audio_stream_info(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle player,
-    base::span<const CobaltPlayerAudioSample> samples);
+    const CobaltMediaAudioStreamInfo& stream_info);
 
-// Writes video samples to the player, as write_audio_samples() does for
-// audio.
-// MODULE_IMPORT void write_video_samples(Handle player,
-//                                        ARRAY(VideoSample) samples);
-void cobalt_player_write_video_samples(
+// Tells the player the stream of the video samples that are written from now
+// on, as update_audio_stream_info() does for audio.
+// MODULE_IMPORT bool update_video_stream_info(
+//     Handle player, media::VideoStreamInfo stream_info);
+bool cobalt_player_update_video_stream_info(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle player,
-    base::span<const CobaltPlayerVideoSample> samples);
+    const CobaltMediaVideoStreamInfo& stream_info);
 
-// Gives the most samples of `media_type` that one call can write.
-// MODULE_IMPORT int32_t get_maximum_number_of_samples_per_write(
-//     Handle player, media::Type media_type);
-int32_t cobalt_player_get_maximum_number_of_samples_per_write(
+// Writes samples of the player's sample store to the player. It puts them
+// after the samples that it has still to play, in the order of `samples`:
+// the audio samples after its audio, and the video samples after its video.
+// Each sample is of the stream info that the player has now. The player
+// plays a sample when its turn comes, so the app can write far ahead. The
+// samples stay in the store, and can be written again, as after a seek().
+// The result is false, and nothing is written, if one of `samples` is not
+// the id of a sample of the store, or if the store is destroyed.
+// MODULE_IMPORT bool write_samples(Handle player,
+//                                  ARRAY(sample_store::SampleId) samples);
+bool cobalt_player_write_samples(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle player,
-    CobaltMediaType media_type);
+    base::span<const CobaltSampleStoreSampleId> samples);
 
-// Tells the player that the stream of `media_type` has no more samples. A
-// call of seek() undoes it, as it does the samples that were written.
+// Tells the player that the stream of `media_type` has no more samples
+// after those that were written. A call of seek() undoes it, as it does the
+// samples that were written.
 // MODULE_IMPORT void write_end_of_stream(Handle player,
 //                                        media::Type media_type);
 void cobalt_player_write_end_of_stream(const WasmEnvPtr& env,
@@ -341,19 +314,6 @@ void cobalt_player_set_volume(const WasmEnvPtr& env,
 void cobalt_player_get_info(const WasmEnvPtr& env,
                             CobaltRuntimeHandle player,
                             CobaltPlayerInfo* info);
-
-// Gives the configuration of the audio output `index` that the player uses.
-// The result is false if the player has no such output: with `index` 0, it
-// has no audio output. The app takes its audio write duration from it:
-// WRITE_DURATION_REMOTE if one of the connectors is remote or wireless, and
-// WRITE_DURATION_LOCAL if not, or if there is no output.
-// MODULE_IMPORT bool get_audio_configuration(
-//     Handle player, int32_t index, media::AudioConfiguration* configuration);
-bool cobalt_player_get_audio_configuration(
-    const WasmEnvPtr& env,
-    CobaltRuntimeHandle player,
-    int32_t index,
-    CobaltMediaAudioConfiguration* configuration);
 
 }  // namespace cobalt::wasm
 

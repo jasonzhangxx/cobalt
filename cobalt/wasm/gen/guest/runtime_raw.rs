@@ -40,11 +40,11 @@ pub extern "C" fn cobalt_runtime_run_vi(id: u32, a0: u32) {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn cobalt_runtime_run_viii(id: u32, a0: u32, a1: u32, a2: u32) {
-    runtime_glue::cobalt_runtime_run_viii(id, a0, a1, a2)
+pub extern "C" fn cobalt_runtime_run_vii(id: u32, a0: u32, a1: u32) {
+    runtime_glue::cobalt_runtime_run_vii(id, a0, a1)
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn cobalt_runtime_run_viiii(id: u32, a0: u32, a1: u32, a2: u32, a3: u32) {
-    runtime_glue::cobalt_runtime_run_viiii(id, a0, a1, a2, a3)
+pub extern "C" fn cobalt_runtime_run_viii(id: u32, a0: u32, a1: u32, a2: u32) {
+    runtime_glue::cobalt_runtime_run_viii(id, a0, a1, a2)
 }

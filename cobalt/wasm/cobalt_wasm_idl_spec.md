@@ -279,9 +279,8 @@ MODULE_IMPORT bool take(uint32_t dst, uint32_t size);
 // One run function for each callback signature in use.
 MODULE_EXPORT void run_v(uint32_t id);
 MODULE_EXPORT void run_vi(uint32_t id, uint32_t a0);
+MODULE_EXPORT void run_vii(uint32_t id, uint32_t a0, uint32_t a1);
 MODULE_EXPORT void run_viii(uint32_t id, uint32_t a0, uint32_t a1, uint32_t a2);
-MODULE_EXPORT void run_viiii(uint32_t id, uint32_t a0, uint32_t a1, uint32_t a2,
-                             uint32_t a3);
 
 }
 ```
@@ -303,7 +302,7 @@ MODULE_EXPORT void run_viiii(uint32_t id, uint32_t a0, uint32_t a1, uint32_t a2,
   The names of the parameters after `id` are free. A callback type whose signature has no run function is an error. A run function that no callback type uses is allowed.
 - **R4.26** `runtime` MUST NOT declare any other import or export. It MAY declare constants, enums, structs, typedefs and callback types, as any interface does.
 
-*Informative.* The file above declares the ABI version 0.1. Besides what the rules of this section ask for, it declares the typedef `Handle`, a `uint32_t` that names something that the host keeps for the instance: the handle of a resource (16.10). Its constant `INVALID_HANDLE`, which is 0, is the handle of nothing. The file declares the run functions that the callback types of the source tree use, and no others: `run_v` for a callback type with no parameters, such as `TimerCallback` of `system` (10.1); `run_vi` for a callback type whose arguments are in the payload (R13.9), such as `ErrorCallback` of `player`; and `run_viii` and `run_viiii` for `StatusCallback` and `DecoderStatusCallback` of `player`, which pass three and four numbers. The example interface `app` has a callback type with a result, which needs one more run function, `run_i`: 10.2 says how its examples are made.
+*Informative.* The file above declares the ABI version 0.1. Besides what the rules of this section ask for, it declares the typedef `Handle`, a `uint32_t` that names something that the host keeps for the instance: the handle of a resource (16.10). Its constant `INVALID_HANDLE`, which is 0, is the handle of nothing. The file declares the run functions that the callback types of the source tree use, and no others: `run_v` for a callback type with no parameters, such as `TimerCallback` of `system` (10.1); `run_vi` for a callback type whose arguments are in the payload (R13.9), such as `ErrorCallback` of `player`; and `run_vii` and `run_viii` for `StatusCallback` and `DecoderStatusCallback` of `player`, which pass two and three numbers. The example interface `app` has a callback type with a result, which needs one more run function, `run_i`: 10.2 says how its examples are made.
 
 *Informative.* App code never calls `take` and never implements a run function. The generated guest binding does both, and the generated host code calls the run functions. Section 13.2 defines how a callback is run.
 
@@ -646,7 +645,7 @@ typedef ARRAY(uint8_t) KeyId;
 From `system.widl` and `player.widl`, in `cobalt/wasm/idl/`, and from the example `app.widl` (10.2):
 ```c
 typedef void TimerCallback();
-typedef void StatusCallback(Handle player, State state, int32_t ticket);
+typedef void StatusCallback(Handle player, State state);
 typedef void ErrorCallback(Handle player, Error error, string message);
 typedef bool ReadyCallback();
 ```
@@ -818,7 +817,7 @@ MODULE_IMPORT void cancel_timer(Handle timer);
 
 }
 ```
-The file includes `runtime.widl`, which is shown in 4.7. `Handle` is declared there. What `system` does not have is shown with declarations of the other interfaces of the source tree, which are `media.widl`, `drm.widl` and `player.widl` in the same directory, and with `app.widl` (10.2).
+The file includes `runtime.widl`, which is shown in 4.7. `Handle` is declared there. What `system` does not have is shown with declarations of the other interfaces of the source tree, which are `media.widl`, `drm.widl`, `sample_store.widl` and `player.widl` in the same directory, and with `app.widl` (10.2).
 
 ### 10.2 `app.widl`
 `app.widl` declares the interface `app`, which is an example for this document and the two others: it is not in the source tree. It shows what no interface of the source tree has: exports other than the run functions of `runtime`, a callback type with a result, and an array of strings. This is the whole file, without its licence header:
@@ -936,7 +935,7 @@ In memory, a `string` or a variable-length array is a *pair* of two `uint32_t` w
   The table has no row for the `*` forms that R6.37 does not allow: `string`, an indirect struct, a variable-length array whose elements are not plain, and a callback type. These never reach the wire.
 - **R12.3** The result follows R11.9.
 
-*Examples, from `system.widl` (10.1) and from `media.widl`, `drm.widl` and `player.widl`, in `cobalt/wasm/idl/`.*
+*Examples, from `system.widl` (10.1) and from `media.widl`, `drm.widl`, `sample_store.widl` and `player.widl`, in `cobalt/wasm/idl/`.*
 
 | Declaration | Import | Wasm type |
 |---|---|---|
@@ -945,9 +944,9 @@ In memory, a `string` or a variable-length array is a *pair* of two `uint32_t` w
 | `bool can_change_type(string current_mime, string new_mime)` | `cobalt_media.can_change_type` | `[i32 i32 i32 i32] -> [i32]` |
 | `void close_session(Handle drm_system, ARRAY(uint8_t) session_id)` | `cobalt_drm.close_session` | `[i32 i32 i32] -> []` |
 | `int32_t get_metrics(Handle drm_system, ARRAY(uint8_t)* metrics)` | `cobalt_drm.get_metrics` | `[i32 i32 i32] -> [i32]` |
-| `OutputMode get_preferred_output_mode(CreationParam creation_param)` | `cobalt_player.get_preferred_output_mode` | `[i32] -> [i32]` |
-| `void write_audio_samples(Handle player, ARRAY(AudioSample) samples)` | `cobalt_player.write_audio_samples` | `[i32 i32 i32] -> []` |
-| `void seek(Handle player, int64_t seek_to_timestamp, int32_t ticket)` | `cobalt_player.seek` | `[i32 i64 i32] -> []` |
+| `uint32_t add_audio_samples(Handle sample_store, ARRAY(AudioSample) samples, ARRAY(SampleId)* ids)` | `cobalt_sample_store.add_audio_samples` | `[i32 i32 i32 i32 i32] -> [i32]` |
+| `bool update_audio_stream_info(Handle player, media::AudioStreamInfo stream_info)` | `cobalt_player.update_audio_stream_info` | `[i32 i32] -> [i32]` |
+| `void seek(Handle player, int64_t seek_to_timestamp)` | `cobalt_player.seek` | `[i32 i64] -> []` |
 | `bool set_playback_rate(Handle player, double playback_rate)` | `cobalt_player.set_playback_rate` | `[i32 f64] -> [i32]` |
 | `void get_info(Handle player, Info* info)` | `cobalt_player.get_info` | `[i32 i32] -> []` |
 
@@ -958,41 +957,33 @@ In memory, a `string` or a variable-length array is a *pair* of two `uint32_t` w
   - the address in every pair inside that data whose count is not 0, at every depth (R11.6).
 - **R12.5** The guest MUST leave the data in place and unchanged until the import returns.
 
-*Example.* A call to `cobalt_player.write_audio_samples`, declared in `player.widl` as `void write_audio_samples(Handle player, ARRAY(AudioSample) samples)`, writes one encrypted sample. Its Wasm parameters are the player's handle, the address of the array, here 0x11000, and the count, 1. An `AudioSample` is 72 bytes. Its `info` is a `media::AudioSampleInfo`, which holds a `media::AudioStreamInfo`, both in place:
+*Example.* A call to `cobalt_sample_store.add_audio_samples`, declared in `sample_store.widl` as `uint32_t add_audio_samples(Handle sample_store, ARRAY(AudioSample) samples, ARRAY(SampleId)* ids)`, adds one encrypted sample. Its first Wasm parameters are the handle of the sample store, the address of the array, here 0x11000, and the count, 1. The last two are the address and the count of the buffer `ids` (12.4). An `AudioSample` is 40 bytes:
 
 | Offset | Size | Field | Content |
 |---|---|---|---|
 | 0 | 4 | `buffer`: address | 0x12000 |
 | 4 | 4 | `buffer`: count | 371 |
 | 8 | 8 | `timestamp` | 1000000 |
-| 16 | 4 | `info.stream_info.codec` | 1, which is `AAC` |
-| 20 | 4 | `info.stream_info.mime`: address | 0x110a0 |
-| 24 | 4 | `info.stream_info.mime`: count | 29 |
-| 28 | 4 | `info.stream_info.number_of_channels` | 2 |
-| 32 | 4 | `info.stream_info.samples_per_second` | 44100 |
-| 36 | 4 | `info.stream_info.bits_per_sample` | 16 |
-| 40 | 4 | `info.stream_info.audio_specific_config`: address | 0x110c0 |
-| 44 | 4 | `info.stream_info.audio_specific_config`: count | 2 |
-| 48 | 8 | `info.discarded_duration_from_front` | 0 |
-| 56 | 8 | `info.discarded_duration_from_back` | 0 |
-| 64 | 4 | `drm_info`: address | 0x11048 |
-| 68 | 4 | `drm_info`: count | 1 |
+| 16 | 8 | `discarded_duration_from_front` | 0 |
+| 24 | 8 | `discarded_duration_from_back` | 0 |
+| 32 | 4 | `drm_info`: address | 0x11028 |
+| 36 | 4 | `drm_info`: count | 1 |
 
-The one element of `drm_info` is a `drm::SampleInfo`, at 0x11048. It is 36 bytes:
+The one element of `drm_info` is a `drm::SampleInfo`, at 0x11028. It is 36 bytes:
 
 | Offset | Size | Field | Content |
 |---|---|---|---|
 | 0 | 4 | `encryption_scheme` | 0, which is `AES_CTR` |
 | 4 | 4 | `encryption_pattern.crypt_byte_block` | 0 |
 | 8 | 4 | `encryption_pattern.skip_byte_block` | 0 |
-| 12 | 4 | `initialization_vector`: address | 0x11070 |
+| 12 | 4 | `initialization_vector`: address | 0x11050 |
 | 16 | 4 | `initialization_vector`: count | 16 |
-| 20 | 4 | `key_id`: address | 0x11080 |
+| 20 | 4 | `key_id`: address | 0x11060 |
 | 24 | 4 | `key_id`: count | 16 |
-| 28 | 4 | `subsample_mapping`: address | 0x11090 |
+| 28 | 4 | `subsample_mapping`: address | 0x11070 |
 | 32 | 4 | `subsample_mapping`: count | 1 |
 
-The 371 bytes of the sample are at 0x12000. The 29 bytes of the mime, `audio/mp4; codecs="mp4a.40.2"`, are at 0x110a0, and the 2 bytes of the `audio_specific_config` at 0x110c0. The initialization vector and the key id, 16 bytes each, are at 0x11070 and 0x11080. The one `SubSampleMapping`, 8 bytes, is at 0x11090. 0x11000 is a multiple of 8, the alignment of an `AudioSample`, and 0x11048 and 0x11090 are multiples of 4, the alignment of a `SampleInfo` and of a `SubSampleMapping`. The call passes one address as a Wasm value, and the data holds seven more, down to the pairs inside the `SampleInfo`. All eight have to be valid (R12.4).
+The 371 bytes of the sample are at 0x12000. The initialization vector and the key id, 16 bytes each, are at 0x11050 and 0x11060. The one `SubSampleMapping`, 8 bytes, is at 0x11070. 0x11000 is a multiple of 8, the alignment of an `AudioSample`, and 0x11028 and 0x11070 are multiples of 4, the alignment of a `SampleInfo` and of a `SubSampleMapping`. The call passes the address of the array as a Wasm value, and the data holds five more, down to the pairs inside the `SampleInfo`. All six have to be valid (R12.4).
 
 ### 12.4 Modifier `*` on parameters
 A parameter with `*` is either a value or a buffer (R6.37). The two are passed differently.
@@ -1061,7 +1052,7 @@ The host writes the 180 bytes of the metrics at 0x3000 and returns 180. The othe
 |---|---|---|---|---|
 | `void TimerCallback()`, in `system` | `v` | `run_v` | `cobalt_runtime_run_v` | `[i32] -> []` |
 | `void ErrorCallback(Handle player, Error error, string message)`, in `player` | `vi` | `run_vi` | `cobalt_runtime_run_vi` | `[i32 i32] -> []` |
-| `void StatusCallback(Handle player, State state, int32_t ticket)`, in `player` | `viii` | `run_viii` | `cobalt_runtime_run_viii` | `[i32 i32 i32 i32] -> []` |
+| `void StatusCallback(Handle player, State state)`, in `player` | `vii` | `run_vii` | `cobalt_runtime_run_vii` | `[i32 i32 i32] -> []` |
 | `bool ReadyCallback()`, in `app` | `i` | `run_i` | `cobalt_runtime_run_i` | `[i32] -> [i32]` |
 | a callback type with the parameters `(int64_t position, double volume)` and no result | `vjd` | `run_vjd` | `cobalt_runtime_run_vjd` | `[i32 i64 f64] -> []` |
 
@@ -1404,17 +1395,19 @@ CobaltRuntimeHandle cobalt_system_set_timer(const WasmEnvPtr& env,
                                             bool repeat,
                                             CobaltSystemTimerCallback callback);
 ```
-An import with an array of indirect structs, from `cobalt/wasm/gen/host/player_host.h`:
+An import with an array of indirect structs and a buffer, from `cobalt/wasm/gen/host/sample_store_host.h`:
 ```cpp
 // ...
-// MODULE_IMPORT void write_audio_samples(Handle player,
-//                                        ARRAY(AudioSample) samples);
-void cobalt_player_write_audio_samples(
+// MODULE_IMPORT uint32_t add_audio_samples(Handle sample_store,
+//                                          ARRAY(AudioSample) samples,
+//                                          ARRAY(SampleId)* ids);
+uint32_t cobalt_sample_store_add_audio_samples(
     const WasmEnvPtr& env,
-    CobaltRuntimeHandle player,
-    base::span<const CobaltPlayerAudioSample> samples);
+    CobaltRuntimeHandle sample_store,
+    base::span<const CobaltSampleStoreAudioSample> samples,
+    base::span<CobaltSampleStoreSampleId> ids);
 ```
-The source tree has no host code for `system`: `cobalt/wasm/host/stub/system_stub.cc` defines its four functions (R16.14), as stubs. `cobalt_media_can_change_type` in `media_host.h` has two strings. `cobalt_player_get_preferred_output_mode` in `player_host.h` has an indirect struct, and an enum as its result.
+The source tree has no host code for `system`: `cobalt/wasm/host/stub/system_stub.cc` defines its four functions (R16.14), as stubs. `cobalt_media_can_change_type` in `media_host.h` has two strings. `cobalt_player_get_preferred_output_mode` in `player_host.h` has two indirect structs, and an enum as its result.
 
 ### 16.5 Modifier `*` on parameters
 A parameter with `*` is either a value or a buffer (R6.37). In both cases the host works directly on the guest's memory.
@@ -1584,7 +1577,7 @@ static_assert(offsetof(CobaltDrmSampleInfo, initialization_vector) == 12);
 static_assert(offsetof(CobaltDrmSampleInfo, key_id) == 20);
 static_assert(offsetof(CobaltDrmSampleInfo, subsample_mapping) == 28);
 ```
-The raw headers of the same directory have the other kinds. In `drm_raw.h`, a `string` is two raw parameters, `key_system` and `key_system_len` of `cobalt_drm_create_system`, and a buffer is two, `metrics` and `metrics_count` of `cobalt_drm_get_metrics`. In `player_raw.h`, `cobalt_player_seek` has a `uint64_t` for an `i64`, and `cobalt_player_set_volume` has a `double` for an `f64`. The member `timestamp` of `wire::CobaltPlayerAudioSample` there has `alignas(8)`, which the host's struct does not have (R16.11), and its member `info` is a wire struct of `media_raw.h`. `runtime_raw.h` declares the raw functions of `take` and of the four run functions of `runtime.widl` (4.7).
+The raw headers of the same directory have the other kinds. In `drm_raw.h`, a `string` is two raw parameters, `key_system` and `key_system_len` of `cobalt_drm_create_system`, and a buffer is two, `metrics` and `metrics_count` of `cobalt_drm_get_metrics`. In `player_raw.h`, `cobalt_player_seek` has a `uint64_t` for an `i64`, and `cobalt_player_set_volume` has a `double` for an `f64`. In `sample_store_raw.h`, the member `timestamp` of `wire::CobaltSampleStoreAudioSample` has `alignas(8)`, which the host's struct does not have (R16.11). In `media_raw.h`, the member `color_metadata` of `wire::CobaltMediaVideoStreamInfo` is a `CobaltMediaColorMetadata` of `media_host.h`: a plain struct needs no wire struct (R16.31). `runtime_raw.h` declares the raw functions of `take` and of the four run functions of `runtime.widl` (4.7).
 
 The raw functions of exports are those of `app` (10.2), in its `app_raw.h`. `on_suspend` passes its parameter as a Wasm value: `void cobalt_app_on_suspend(WasmEnv& env, uint32_t will_resume);`. The string of `on_deep_link` is in the payload, so its raw function has one parameter after `env`, `payload_size` (R16.28): `uint32_t cobalt_app_on_deep_link(WasmEnv& env, uint32_t payload_size);`. `ReadyCallback` of `app` has a result, and it runs through the run function `run_i`. The `runtime` of 10.2 declares `run_i`, and the `runtime` of the source tree does not: the `runtime_raw.h` of 10.2 has one more line, `uint32_t cobalt_runtime_run_i(WasmEnv& env, uint32_t id);`.
 
@@ -1768,12 +1761,14 @@ void cobalt_system_cancel_timer(WasmEnv& env, uint32_t timer) {
 
 }  // namespace cobalt::wasm
 ```
-`system` has no string, no array, no struct and no export. Other glue files of the same directory have them. `cobalt_media_can_change_type` in `media_glue.cc` has two strings and a `bool` result. `cobalt_drm_get_metrics` in `drm_glue.cc` has a buffer. In `player_glue.cc`, `cobalt_player_get_preferred_output_mode` has an indirect struct, and an enum as its result, and `cobalt_player_write_audio_samples` has an array of indirect structs (R16.35). `RunCobaltPlayerStatusCallback` there runs through `run_viii`, with three Wasm values, and `RunCobaltPlayerErrorCallback` through `run_vi`, with a payload. `cobalt_app_set_tags`, in the `app_glue.cc` of `app` (10.2), has an array of strings.
+`system` has no string, no array, no struct and no export. Other glue files of the same directory have them. `cobalt_media_can_change_type` in `media_glue.cc` has two strings and a `bool` result. `cobalt_drm_get_metrics` in `drm_glue.cc` has a buffer. In `player_glue.cc`, `cobalt_player_get_preferred_output_mode` has two indirect structs, and an enum as its result. In `sample_store_glue.cc`, `cobalt_sample_store_add_audio_samples` has an array of indirect structs (R16.35). `RunCobaltPlayerStatusCallback` in `player_glue.cc` runs through `run_vii`, with two Wasm values, and `RunCobaltPlayerErrorCallback` through `run_vi`, with a payload. `cobalt_app_set_tags`, in the `app_glue.cc` of `app` (10.2), has an array of strings.
 
-The `GuestValue` overload of an indirect struct (R16.36), from `cobalt/wasm/gen/host/player_glue.cc`. It views the bytes of `buffer` in place, copies `timestamp`, reads the indirect struct `info` at its address, and reads `drm_info`, an array of indirect structs, into a temporary array (R16.35). `CobaltMediaAudioSampleInfo` is a struct of `media.widl`, and `CobaltDrmSampleInfo` is one of `drm.widl`: an import of `player` receives them, so `player_glue.cc` has their overloads:
+The `GuestValue` overload of an indirect struct (R16.36), from `cobalt/wasm/gen/host/sample_store_glue.cc`. It views the bytes of `buffer` in place, copies `timestamp` and the two durations, and reads `drm_info`, an array of indirect structs, into a temporary array (R16.35). `CobaltDrmSampleInfo` is a struct of `drm.widl`: an import of `sample_store` receives it, so `sample_store_glue.cc` has its overload:
 ```cpp
-bool GuestValue(WasmEnv& env, uint32_t address, CobaltPlayerAudioSample* out) {
-  const wire::CobaltPlayerAudioSample* in_;
+bool GuestValue(WasmEnv& env,
+                uint32_t address,
+                CobaltSampleStoreAudioSample* out) {
+  const wire::CobaltSampleStoreAudioSample* in_;
   if (!GuestValue(env, address, &in_)) {
     return false;
   }
@@ -1781,10 +1776,8 @@ bool GuestValue(WasmEnv& env, uint32_t address, CobaltPlayerAudioSample* out) {
     return false;
   }
   out->timestamp = in_->timestamp;
-  if (!GuestValue(env, address + offsetof(wire::CobaltPlayerAudioSample, info),
-                  &out->info)) {
-    return false;
-  }
+  out->discarded_duration_from_front = in_->discarded_duration_from_front;
+  out->discarded_duration_from_back = in_->discarded_duration_from_back;
   base::span<const wire::CobaltDrmSampleInfo> drm_info_wire_;
   if (!GuestArray(env, in_->drm_info.address, in_->drm_info.count,
                   &drm_info_wire_)) {
@@ -2130,7 +2123,7 @@ pub fn cobalt_system_set_timer(
     system_glue::cobalt_system_set_timer(delay_ms, repeat, callback)
 }
 ```
-The other types of parameters are in these functions. In the same file, `cobalt_system_monotonic_time` takes `time: &mut CobaltSystemTimestamp` for `Timestamp* time`. In `player.rs`, `cobalt_player_get_preferred_output_mode` takes an indirect struct, `creation_param: &CobaltPlayerCreationParam<'_>`, and returns the enum `CobaltPlayerOutputMode`, and `cobalt_player_write_audio_samples` takes an array of indirect structs, `samples: &[CobaltPlayerAudioSample<'_>]`. In `drm.rs`, `cobalt_drm_get_metrics` takes a buffer, `metrics: &mut [u8]`. In `app.rs`, the generated API of `app` (10.2), `cobalt_app_set_tags` takes an array of strings, `tags: &[&str]`.
+The other types of parameters are in these functions. In the same file, `cobalt_system_monotonic_time` takes `time: &mut CobaltSystemTimestamp` for `Timestamp* time`. In `player.rs`, `cobalt_player_update_audio_stream_info` takes an indirect struct, `stream_info: &CobaltMediaAudioStreamInfo<'_>`, and `cobalt_player_get_preferred_output_mode` returns the enum `CobaltPlayerOutputMode`. In `sample_store.rs`, `cobalt_sample_store_add_audio_samples` takes an array of indirect structs, `samples: &[CobaltSampleStoreAudioSample<'_>]`. In `drm.rs`, `cobalt_drm_get_metrics` takes a buffer, `metrics: &mut [u8]`. In `app.rs`, the generated API of `app` (10.2), `cobalt_app_set_tags` takes an array of strings, `tags: &[&str]`.
 
 ### 17.5 Callbacks
 - **R17.17** For each callback type, `<interface>.rs` has a public struct with the type's generated name, and a function `new` that makes one from a closure. For `typedef void ErrorCallback(Handle player, Error error, string message);`, from `cobalt/wasm/gen/guest/player.rs`:
@@ -2332,7 +2325,7 @@ pub(crate) fn cobalt_system_set_timer(
     unsafe { system_raw::cobalt_system_set_timer(delay_ms, repeat as u32, callback.id) }
 }
 ```
-In the same file, `cobalt_system_monotonic_time` passes its `T*` value as `time as *mut CobaltSystemTimestamp as u32`. In `player_glue.rs`, `cobalt_player_get_preferred_output_mode` passes an indirect struct at its own address and returns `CobaltPlayerOutputMode::from_raw(result_)`, and `cobalt_player_seek` passes `seek_to_timestamp as u64` and `ticket as u32`. In `drm_glue.rs`, `cobalt_drm_get_metrics` passes its buffer as `metrics.as_mut_ptr() as u32` and `metrics.len() as u32`, and returns `result_ as i32`. In `app_glue.rs`, the generated glue of `app` (10.2), `cobalt_app_set_tags` passes an array of strings as any other array, as `tags.as_ptr() as u32` and `tags.len() as u32`.
+In the same file, `cobalt_system_monotonic_time` passes its `T*` value as `time as *mut CobaltSystemTimestamp as u32`. In `player_glue.rs`, `cobalt_player_get_preferred_output_mode` passes each of its two indirect structs at its own address and returns `CobaltPlayerOutputMode::from_raw(result_)`, and `cobalt_player_seek` passes `seek_to_timestamp as u64`. In `sample_store_glue.rs`, `cobalt_sample_store_create` passes `max_size as u32`. In `drm_glue.rs`, `cobalt_drm_get_metrics` passes its buffer as `metrics.as_mut_ptr() as u32` and `metrics.len() as u32`, and returns `result_ as i32`. In `app_glue.rs`, the generated glue of `app` (10.2), `cobalt_app_set_tags` passes an array of strings as any other array, as `tags.as_ptr() as u32` and `tags.len() as u32`.
 
 **Exports**
 
@@ -2429,20 +2422,18 @@ macro_rules! cobalt_app_exports {
 
 *Informative.* The support code makes an id from the index of a slot in one table, and the slot's generation, 16 bits each (`callbacks.rs`). A slot is used again when its callback is dropped, with the next generation, and after generation 65,535 comes 1 again. So if the host still has the id of a dropped callback, and runs it when the same slot is in its 65,535th use after that one, it runs the later callback. If that one has another callback type of the same signature, its glue reads the payload as the wrong header. A correct app does not let that happen: it keeps a callback for as long as the host may run it (R17.19).
 
-*Example.* `StatusCallback` of `player` has scalar parameters only and the signature `viii`, so `run_` binds them by their IDL names. From `cobalt/wasm/gen/guest/player_glue.rs`:
+*Example.* `StatusCallback` of `player` has scalar parameters only and the signature `vii`, so `run_` binds them by their IDL names. From `cobalt/wasm/gen/guest/player_glue.rs`:
 ```rust
 pub(crate) fn new_cobalt_player_status_callback(
-    mut f_: impl FnMut(CobaltRuntimeHandle, CobaltPlayerState, i32) + 'static,
+    mut f_: impl FnMut(CobaltRuntimeHandle, CobaltPlayerState) + 'static,
 ) -> CobaltPlayerStatusCallback {
-    let run_ = move |(player, state, ticket): (u32, u32, u32)| {
-        f_(player, CobaltPlayerState::from_raw(state), ticket as i32)
-    };
-    CobaltPlayerStatusCallback { id: runtime_glue::CALLBACKS_VIII.register(run_) }
+    let run_ = move |(player, state): (u32, u32)| f_(player, CobaltPlayerState::from_raw(state));
+    CobaltPlayerStatusCallback { id: runtime_glue::CALLBACKS_VII.register(run_) }
 }
 
 impl Drop for CobaltPlayerStatusCallback {
     fn drop(&mut self) {
-        runtime_glue::CALLBACKS_VIII.unregister(self.id);
+        runtime_glue::CALLBACKS_VII.unregister(self.id);
     }
 }
 ```
@@ -2454,16 +2445,15 @@ In the same file, `new_cobalt_player_error_callback` is the glue of `ErrorCallba
 
 *Informative.* One struct serves in both directions, with no wire struct: an import passes the app's struct at its own address (R17.31), and an export or a callback gets the struct in the payload, where the host wrote it. The C++ side needs wire structs (R16.31), because the host can't use the guest's bytes as its own types: a host pointer has 64 bits and a wire address 32.
 
-*Example.* `AudioSample` of `player` has an array of bytes, an `AudioSampleInfo` of `media` and an array of `SampleInfo` of `drm`, so its `resolve` has the three kinds of statement, and calls the `resolve` of two other interfaces. From `cobalt/wasm/gen/guest/player_glue.rs`:
+*Example.* `AudioSample` of `sample_store` has an array of bytes and an array of `SampleInfo` of `drm`, so its `resolve` has a statement for each of the two, and calls the `resolve` of another interface. From `cobalt/wasm/gen/guest/sample_store_glue.rs`:
 ```rust
-impl CobaltPlayerAudioSample<'_> {
+impl CobaltSampleStoreAudioSample<'_> {
     // ...
     #[allow(dead_code)]
     pub(crate) unsafe fn resolve(at_: *mut Self, payload_: &mut Payload) {
         // SAFETY: the caller's condition: each field is in the payload.
         unsafe {
             payload_.resolve_slice(&raw mut (*at_).buffer);
-            CobaltMediaAudioSampleInfo::resolve(&raw mut (*at_).info, payload_);
             payload_.resolve_slice_with(&raw mut (*at_).drm_info, |payload_, element_| {
                 CobaltDrmSampleInfo::resolve(element_, payload_)
             });
@@ -2471,7 +2461,7 @@ impl CobaltPlayerAudioSample<'_> {
     }
 }
 ```
-The struct itself is in `player.rs`, and its layout check in `player_raw.rs`. In `drm_glue.rs`, the glue of `SessionKeyStatusesChangedCallback`, which has a parameter `ARRAY(KeyInfo) keys`, calls `CobaltDrmKeyInfo::resolve` for each element in the same way.
+No struct of the source tree has a field that is an indirect struct. For such a field `info`, of the type `S`, the statement is `S::resolve(&raw mut (*at_).info, payload_);`. The struct itself is in `sample_store.rs`, and its layout check in `sample_store_raw.rs`. In `drm_glue.rs`, the glue of `SessionKeyStatusesChangedCallback`, which has a parameter `ARRAY(KeyInfo) keys`, calls `CobaltDrmKeyInfo::resolve` for each element in the same way.
 
 **Enums**
 
@@ -2507,8 +2497,8 @@ impl CobaltDrmEncryptionScheme {
 // the run function's parameters after the id, and the second is its result.
 pub(crate) static CALLBACKS_V: Registry<(), ()> = Registry::new();
 pub(crate) static CALLBACKS_VI: Registry<(u32,), ()> = Registry::new();
+pub(crate) static CALLBACKS_VII: Registry<(u32, u32), ()> = Registry::new();
 pub(crate) static CALLBACKS_VIII: Registry<(u32, u32, u32), ()> = Registry::new();
-pub(crate) static CALLBACKS_VIIII: Registry<(u32, u32, u32, u32), ()> = Registry::new();
 
 // The run functions (R13.6). An id that is not in use for the signature does
 // nothing (R13.8).

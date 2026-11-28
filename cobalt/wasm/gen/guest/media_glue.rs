@@ -20,10 +20,9 @@
 
 use crate::media::{
     CobaltMediaAudioCodec, CobaltMediaAudioCodingType, CobaltMediaAudioConfiguration,
-    CobaltMediaAudioConnector, CobaltMediaAudioFrameStorageType, CobaltMediaAudioSampleInfo,
-    CobaltMediaAudioSampleType, CobaltMediaAudioStreamInfo, CobaltMediaMatrixId,
-    CobaltMediaPrimaryId, CobaltMediaRangeId, CobaltMediaTransferId, CobaltMediaType,
-    CobaltMediaVideoCodec, CobaltMediaVideoSampleInfo, CobaltMediaVideoStreamInfo,
+    CobaltMediaAudioConnector, CobaltMediaAudioFrameStorageType, CobaltMediaAudioSampleType,
+    CobaltMediaAudioStreamInfo, CobaltMediaMatrixId, CobaltMediaPrimaryId, CobaltMediaRangeId,
+    CobaltMediaTransferId, CobaltMediaType, CobaltMediaVideoCodec, CobaltMediaVideoStreamInfo,
 };
 use crate::media_raw;
 use crate::panics::undeclared_enum_value;
@@ -250,21 +249,6 @@ impl CobaltMediaVideoStreamInfo<'_> {
     }
 }
 
-impl CobaltMediaVideoSampleInfo<'_> {
-    /// Resolves the struct at `at_`, in place.
-    ///
-    /// # Safety
-    /// `at_` is in `payload_`, and holds the struct as the host wrote it
-    /// (R13.11): it is not resolved yet.
-    #[allow(dead_code)]
-    pub(crate) unsafe fn resolve(at_: *mut Self, payload_: &mut Payload) {
-        // SAFETY: the caller's condition: each field is in the payload.
-        unsafe {
-            CobaltMediaVideoStreamInfo::resolve(&raw mut (*at_).stream_info, payload_);
-        }
-    }
-}
-
 impl CobaltMediaAudioStreamInfo<'_> {
     /// Resolves the struct at `at_`, in place.
     ///
@@ -277,21 +261,6 @@ impl CobaltMediaAudioStreamInfo<'_> {
         unsafe {
             payload_.resolve_str(&raw mut (*at_).mime);
             payload_.resolve_slice(&raw mut (*at_).audio_specific_config);
-        }
-    }
-}
-
-impl CobaltMediaAudioSampleInfo<'_> {
-    /// Resolves the struct at `at_`, in place.
-    ///
-    /// # Safety
-    /// `at_` is in `payload_`, and holds the struct as the host wrote it
-    /// (R13.11): it is not resolved yet.
-    #[allow(dead_code)]
-    pub(crate) unsafe fn resolve(at_: *mut Self, payload_: &mut Payload) {
-        // SAFETY: the caller's condition: each field is in the payload.
-        unsafe {
-            CobaltMediaAudioStreamInfo::resolve(&raw mut (*at_).stream_info, payload_);
         }
     }
 }

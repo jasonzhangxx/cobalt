@@ -286,16 +286,6 @@ pub struct CobaltMediaVideoStreamInfo<'a> {
     pub color_metadata: CobaltMediaColorMetadata,
 }
 
-// What the decoder or the player needs to know of a video sample.
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct CobaltMediaVideoSampleInfo<'a> {
-    pub stream_info: CobaltMediaVideoStreamInfo<'a>,
-    // Whether the sample is a key frame. An AVC key frame starts with the SPS
-    // and PPS NAL units.
-    pub is_key_frame: bool,
-}
-
 // The audio configuration of one audio output.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -326,16 +316,6 @@ pub struct CobaltMediaAudioStreamInfo<'a> {
     pub bits_per_sample: u32,
     // The AudioSpecificConfig of ISO/IEC 14496-3, section 1.6.2.1.
     pub audio_specific_config: &'a [u8],
-}
-
-// What the decoder or the player needs to know of an audio sample.
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct CobaltMediaAudioSampleInfo<'a> {
-    pub stream_info: CobaltMediaAudioStreamInfo<'a>,
-    // In microseconds.
-    pub discarded_duration_from_front: i64,
-    pub discarded_duration_from_back: i64,
 }
 
 // Imports: app code calls these.

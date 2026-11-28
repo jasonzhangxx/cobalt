@@ -22,11 +22,10 @@ use core::mem::offset_of;
 
 use crate::media::{
     CobaltMediaAudioCodec, CobaltMediaAudioCodingType, CobaltMediaAudioConfiguration,
-    CobaltMediaAudioConnector, CobaltMediaAudioFrameStorageType, CobaltMediaAudioSampleInfo,
-    CobaltMediaAudioSampleType, CobaltMediaAudioStreamInfo, CobaltMediaColorMetadata,
-    CobaltMediaMasteringMetadata, CobaltMediaMatrixId, CobaltMediaPrimaryId, CobaltMediaRangeId,
-    CobaltMediaTransferId, CobaltMediaType, CobaltMediaVideoCodec, CobaltMediaVideoSampleInfo,
-    CobaltMediaVideoStreamInfo,
+    CobaltMediaAudioConnector, CobaltMediaAudioFrameStorageType, CobaltMediaAudioSampleType,
+    CobaltMediaAudioStreamInfo, CobaltMediaColorMetadata, CobaltMediaMasteringMetadata,
+    CobaltMediaMatrixId, CobaltMediaPrimaryId, CobaltMediaRangeId, CobaltMediaTransferId,
+    CobaltMediaType, CobaltMediaVideoCodec, CobaltMediaVideoStreamInfo,
 };
 use crate::wire::assert_slice_layout;
 
@@ -86,15 +85,6 @@ const _: () = {
 };
 const _: () = {
     assert!(
-        size_of::<CobaltMediaVideoSampleInfo>() == 172
-            && align_of::<CobaltMediaVideoSampleInfo>() == 4
-    );
-    assert!(offset_of!(CobaltMediaVideoSampleInfo, stream_info) == 0);
-    assert!(offset_of!(CobaltMediaVideoSampleInfo, is_key_frame) == 168);
-    assert_slice_layout::<CobaltMediaVideoSampleInfo>(&[]);
-};
-const _: () = {
-    assert!(
         size_of::<CobaltMediaAudioConfiguration>() == 24
             && align_of::<CobaltMediaAudioConfiguration>() == 8
     );
@@ -116,16 +106,6 @@ const _: () = {
     assert!(offset_of!(CobaltMediaAudioStreamInfo, bits_per_sample) == 20);
     assert!(offset_of!(CobaltMediaAudioStreamInfo, audio_specific_config) == 24);
     assert_slice_layout::<CobaltMediaAudioStreamInfo>(&[]);
-};
-const _: () = {
-    assert!(
-        size_of::<CobaltMediaAudioSampleInfo>() == 48
-            && align_of::<CobaltMediaAudioSampleInfo>() == 8
-    );
-    assert!(offset_of!(CobaltMediaAudioSampleInfo, stream_info) == 0);
-    assert!(offset_of!(CobaltMediaAudioSampleInfo, discarded_duration_from_front) == 32);
-    assert!(offset_of!(CobaltMediaAudioSampleInfo, discarded_duration_from_back) == 40);
-    assert_slice_layout::<CobaltMediaAudioSampleInfo>(&[]);
 };
 
 // The enums: an array of the enum is passed as an address and a count too.
