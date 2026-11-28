@@ -1,6 +1,7 @@
 include_rules = [
   # The host code of the media APIs asks Starboard: media through
-  # media::SbMediaInterface, and the rest directly.
-  "+media/base/starboard",
+  # media::SbMediaInterface, and the rest directly. The samples of a media
+  # store are in memory of the media allocator of //media.
+  "+media/base",
   "+starboard",
 ]

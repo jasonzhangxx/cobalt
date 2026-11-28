@@ -128,11 +128,13 @@ static_assert(offsetof(CobaltDrmEncryptionPattern, skip_byte_block) == 4);
 struct CobaltDrmSampleInfo {
   CobaltDrmEncryptionScheme encryption_scheme;
   CobaltDrmEncryptionPattern encryption_pattern;
-  // At most INITIALIZATION_VECTOR_MAX_SIZE bytes.
+  // At most INITIALIZATION_VECTOR_MAX_SIZE bytes, and not empty. A shorter
+  // one, as of 8 bytes, is filled with zeros to that size.
   base::span<const uint8_t> initialization_vector;
-  // The key that decrypts the sample.
+  // The key that decrypts the sample. It is not empty.
   base::span<const uint8_t> key_id;
-  // The subsamples of the sample: at least one.
+  // The subsamples of the sample: at least one. Together they are all the
+  // bytes of the sample.
   base::span<const CobaltDrmSubSampleMapping> subsample_mapping;
 };
 

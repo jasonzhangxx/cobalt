@@ -38,7 +38,9 @@ use crate::media_store_glue;
 use crate::runtime::CobaltRuntimeHandle;
 
 // Names a sample of a media store. The store gives it when the sample is
-// added, and it means nothing to another store. It is not a Handle.
+// added, and it means nothing to another store. It is not a Handle. The id
+// of a sample that was removed can be the id of a sample that is added much
+// later.
 pub type CobaltMediaStoreSampleId = u32;
 
 // Not the id of a sample.
@@ -92,7 +94,8 @@ pub struct CobaltMediaStoreVideoSample<'a> {
     // Whether the sample is a key frame. An AVC key frame starts with the SPS
     // and PPS NAL units.
     pub is_key_frame: bool,
-    // The side data of the sample, if it has any.
+    // The side data of the sample: one element if the sample has side data,
+    // and none if it has not.
     pub side_data: &'a [CobaltMediaStoreSampleSideData<'a>],
     // What decrypts the sample: one element if the sample is encrypted, and
     // none if it is not.
@@ -101,11 +104,11 @@ pub struct CobaltMediaStoreVideoSample<'a> {
 
 // Imports: app code calls these.
 
-// Makes a media store that holds at most `max_size` bytes of samples. The
-// result is 0 if `max_size` is not more than 0, or if the platform does not
-// allow a store of that size: the maximum sizes of the stores that exist
-// are, together, at most what the platform has for the buffers of the audio
-// and of the largest video that it can play.
+// Makes a media store that holds at most `max_size` bytes of samples, and at
+// most 1,048,576 samples. The result is 0 if `max_size` is not more than 0,
+// or if the platform does not allow a store of that size: the maximum sizes
+// of the stores that exist are, together, at most what the platform has for
+// the buffers of the audio and of the largest video that it can play.
 // MODULE_IMPORT Handle create(int32_t max_size);
 pub fn cobalt_media_store_create(max_size: i32) -> CobaltRuntimeHandle {
     media_store_glue::cobalt_media_store_create(max_size)
@@ -137,7 +140,9 @@ pub fn cobalt_media_store_add_audio_samples(
     media_store_glue::cobalt_media_store_add_audio_samples(media_store, samples, ids)
 }
 
-// Adds video samples to the store, as add_audio_samples() does for audio.
+// Adds video samples to the store, as add_audio_samples() does for audio. A
+// video sample is also not valid if its `side_data` has more than one
+// element, or one whose type is not of the enum.
 // MODULE_IMPORT uint32_t add_video_samples(Handle media_store,
 //                                          ARRAY(VideoSample) samples,
 //                                          ARRAY(SampleId)* ids);

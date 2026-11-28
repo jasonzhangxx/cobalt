@@ -105,11 +105,13 @@ struct EncryptionPattern {
 struct SampleInfo {
   EncryptionScheme encryption_scheme;
   EncryptionPattern encryption_pattern;
-  // At most INITIALIZATION_VECTOR_MAX_SIZE bytes.
+  // At most INITIALIZATION_VECTOR_MAX_SIZE bytes, and not empty. A shorter
+  // one, as of 8 bytes, is filled with zeros to that size.
   ARRAY(uint8_t) initialization_vector;
-  // The key that decrypts the sample.
+  // The key that decrypts the sample. It is not empty.
   KeyId key_id;
-  // The subsamples of the sample: at least one.
+  // The subsamples of the sample: at least one. Together they are all the
+  // bytes of the sample.
   ARRAY(SubSampleMapping) subsample_mapping;
 };
 

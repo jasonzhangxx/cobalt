@@ -15,6 +15,7 @@
 #ifndef COBALT_WASM_HOST_COMMON_STARBOARD_CONVERSIONS_H_
 #define COBALT_WASM_HOST_COMMON_STARBOARD_CONVERSIONS_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include <string>
@@ -52,6 +53,21 @@ std::vector<uint8_t> FromSbBytes(const void* data, int size);
 // IDL to Starboard.
 
 SbMediaVideoCodec ToSbMediaVideoCodec(CobaltMediaVideoCodec codec);
+
+// The DRM info of a sample of `sample_size` bytes, for Starboard.
+// `subsample_mapping` gets the subsamples that have bytes, and `to` points at
+// them: `to` is valid for as long as `subsample_mapping` is not changed. An
+// initialization vector of fewer than 16 bytes is filled with zeros to 16.
+// False, and `to` is not to be used, if Starboard can't be given `from`: its
+// encryption scheme is not one of the enum, a number of its encryption
+// pattern is more than 2^31 - 1, its initialization vector or its
+// key id is empty or has more than 16 bytes, a subsample has a negative
+// count, or its subsamples together are not the `sample_size` bytes of the
+// sample, which are more than 0.
+bool ToSbDrmSampleInfo(const CobaltDrmSampleInfo& from,
+                       size_t sample_size,
+                       SbDrmSampleInfo* to,
+                       std::vector<SbDrmSubSampleMapping>* subsample_mapping);
 
 // Starboard to IDL.
 

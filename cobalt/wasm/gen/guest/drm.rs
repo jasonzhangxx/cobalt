@@ -122,11 +122,13 @@ pub struct CobaltDrmEncryptionPattern {
 pub struct CobaltDrmSampleInfo<'a> {
     pub encryption_scheme: CobaltDrmEncryptionScheme,
     pub encryption_pattern: CobaltDrmEncryptionPattern,
-    // At most INITIALIZATION_VECTOR_MAX_SIZE bytes.
+    // At most INITIALIZATION_VECTOR_MAX_SIZE bytes, and not empty. A shorter
+    // one, as of 8 bytes, is filled with zeros to that size.
     pub initialization_vector: &'a [u8],
-    // The key that decrypts the sample.
+    // The key that decrypts the sample. It is not empty.
     pub key_id: &'a [u8],
-    // The subsamples of the sample: at least one.
+    // The subsamples of the sample: at least one. Together they are all the
+    // bytes of the sample.
     pub subsample_mapping: &'a [CobaltDrmSubSampleMapping],
 }
 

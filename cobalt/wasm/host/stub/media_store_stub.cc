@@ -13,10 +13,11 @@
 // limitations under the License.
 
 // Stubs of the imports of the interface `media_store`
-// (idl/media_store.widl), so that the generated code links while the host
-// code of the interface is not written. Each logs once that it is not
-// implemented. No media store is made: create() gives the handle 0, and no
-// sample is added. The host code of `media_store` replaces this file.
+// (idl/media_store.widl), for a build that has no Starboard media:
+// `use_starboard_media` is false. With Starboard media,
+// host/media/media_store_host.cc has the host code of the interface, and
+// this file is not built. Each stub logs once that it is not implemented. No
+// media store is made: create() gives the handle 0, and no sample is added.
 
 #include <stdint.h>
 

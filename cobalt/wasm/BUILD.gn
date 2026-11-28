@@ -43,7 +43,6 @@ source_set("host") {
     "host/system/timer.h",
 
     # Stubs of the imports whose host code is not written yet.
-    "host/stub/media_store_stub.cc",
     "host/stub/player_stub.cc",
   ]
   sources += cobalt_wasm_gen_host_sources
@@ -60,6 +59,9 @@ source_set("host") {
       "host/media/drm_system.cc",
       "host/media/drm_system.h",
       "host/media/media_host.cc",
+      "host/media/media_store.cc",
+      "host/media/media_store.h",
+      "host/media/media_store_host.cc",
     ]
     deps += [
       "//media",
@@ -69,6 +71,7 @@ source_set("host") {
     # There is no Starboard media to ask: the imports are stubs.
     sources += [
       "host/stub/drm_stub.cc",
+      "host/stub/media_store_stub.cc",
       "host/stub/media_stub.cc",
     ]
   }
