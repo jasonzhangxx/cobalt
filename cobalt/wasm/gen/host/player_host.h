@@ -23,7 +23,7 @@
 // player run on the instance's thread, after the import that caused them has
 // returned.
 //
-// A player plays samples of a sample store (sample_store.widl). The app
+// A player plays samples of a media store (media_store.widl). The app
 // writes them ahead of time, with write_samples(), and the player gives them
 // to its decoders when they can take them: it does not ask the app for
 // samples.
@@ -45,8 +45,8 @@
 #include "base/containers/span.h"
 #include "base/functional/callback.h"
 #include "cobalt/wasm/gen/host/media_host.h"
+#include "cobalt/wasm/gen/host/media_store_host.h"
 #include "cobalt/wasm/gen/host/runtime_host.h"
-#include "cobalt/wasm/gen/host/sample_store_host.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
 
 namespace cobalt::wasm {
@@ -170,7 +170,7 @@ using CobaltPlayerErrorCallback =
 // a handle is not what it has to be, if the platform can't have one more
 // player, or if it can't make this one.
 //
-// `sample_store` is the sample store whose samples the player plays.
+// `media_store` is the media store whose samples the player plays.
 // `drm_system` is a DRM system of the interface drm if the stream has
 // encrypted parts, and 0 if it has none. `video_surface` is where the player
 // shows its video: it has to be 0, which is the surface that the platform
@@ -180,7 +180,7 @@ using CobaltPlayerErrorCallback =
 // If the codec of one is NONE, the media has no such track. `output_mode`
 // has to be PUNCH_OUT: no other mode is supported yet. The callbacks are
 // those of the player for as long as it exists.
-// MODULE_IMPORT Handle create(Handle sample_store, Handle drm_system,
+// MODULE_IMPORT Handle create(Handle media_store, Handle drm_system,
 //                             Handle video_surface,
 //                             media::AudioStreamInfo audio_stream_info,
 //                             media::VideoStreamInfo video_stream_info,
@@ -190,7 +190,7 @@ using CobaltPlayerErrorCallback =
 //                             ErrorCallback error_callback);
 CobaltRuntimeHandle cobalt_player_create(
     const WasmEnvPtr& env,
-    CobaltRuntimeHandle sample_store,
+    CobaltRuntimeHandle media_store,
     CobaltRuntimeHandle drm_system,
     CobaltRuntimeHandle video_surface,
     const CobaltMediaAudioStreamInfo& audio_stream_info,
@@ -226,7 +226,7 @@ void cobalt_player_destroy(const WasmEnvPtr& env, CobaltRuntimeHandle player);
 // nearest that it can. The app calls it before it writes the first sample.
 // The player lets go of the samples that were written and that it has not
 // played: after the call, the app writes the samples of the new position.
-// They are still in the sample store, if the app has not removed them. A
+// They are still in the media store, if the app has not removed them. A
 // seek can come before an earlier one has ended.
 // MODULE_IMPORT void seek(Handle player, int64_t seek_to_timestamp);
 void cobalt_player_seek(const WasmEnvPtr& env,
@@ -255,7 +255,7 @@ bool cobalt_player_update_video_stream_info(
     CobaltRuntimeHandle player,
     const CobaltMediaVideoStreamInfo& stream_info);
 
-// Writes samples of the player's sample store to the player. It puts them
+// Writes samples of the player's media store to the player. It puts them
 // after the samples that it has still to play, in the order of `samples`:
 // the audio samples after its audio, and the video samples after its video.
 // Each sample is of the stream info that the player has now. The player
@@ -264,11 +264,11 @@ bool cobalt_player_update_video_stream_info(
 // The result is false, and nothing is written, if one of `samples` is not
 // the id of a sample of the store, or if the store is destroyed.
 // MODULE_IMPORT bool write_samples(Handle player,
-//                                  ARRAY(sample_store::SampleId) samples);
+//                                  ARRAY(media_store::SampleId) samples);
 bool cobalt_player_write_samples(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle player,
-    base::span<const CobaltSampleStoreSampleId> samples);
+    base::span<const CobaltMediaStoreSampleId> samples);
 
 // Tells the player that the stream of `media_type` has no more samples
 // after those that were written. A call of seek() undoes it, as it does the

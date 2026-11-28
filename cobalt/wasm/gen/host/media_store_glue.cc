@@ -12,16 +12,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Generated from sample_store.widl. The glue of the interface `sample_store`:
-// the code between the raw functions (`sample_store_raw.h`) and the functions
-// of host code (`sample_store_host.h`). Do not edit.
+// Generated from media_store.widl. The glue of the interface `media_store`:
+// the code between the raw functions (`media_store_raw.h`) and the functions
+// of host code (`media_store_host.h`). Do not edit.
 //
 // To change this file, change the IDL file and run
 // cobalt/wasm/tools/regen.py.
 
 #include "cobalt/wasm/gen/host/drm_raw.h"
-#include "cobalt/wasm/gen/host/sample_store_host.h"
-#include "cobalt/wasm/gen/host/sample_store_raw.h"
+#include "cobalt/wasm/gen/host/media_store_host.h"
+#include "cobalt/wasm/gen/host/media_store_raw.h"
 #include "cobalt/wasm/host/core/guest_memory.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
 
@@ -53,8 +53,8 @@ bool GuestValue(WasmEnv& env, uint32_t address, CobaltDrmSampleInfo* out) {
 
 bool GuestValue(WasmEnv& env,
                 uint32_t address,
-                CobaltSampleStoreSampleSideData* out) {
-  const wire::CobaltSampleStoreSampleSideData* in_;
+                CobaltMediaStoreSampleSideData* out) {
+  const wire::CobaltMediaStoreSampleSideData* in_;
   if (!GuestValue(env, address, &in_)) {
     return false;
   }
@@ -67,8 +67,8 @@ bool GuestValue(WasmEnv& env,
 
 bool GuestValue(WasmEnv& env,
                 uint32_t address,
-                CobaltSampleStoreAudioSample* out) {
-  const wire::CobaltSampleStoreAudioSample* in_;
+                CobaltMediaStoreAudioSample* out) {
+  const wire::CobaltMediaStoreAudioSample* in_;
   if (!GuestValue(env, address, &in_)) {
     return false;
   }
@@ -102,8 +102,8 @@ bool GuestValue(WasmEnv& env,
 
 bool GuestValue(WasmEnv& env,
                 uint32_t address,
-                CobaltSampleStoreVideoSample* out) {
-  const wire::CobaltSampleStoreVideoSample* in_;
+                CobaltMediaStoreVideoSample* out) {
+  const wire::CobaltMediaStoreVideoSample* in_;
   if (!GuestValue(env, address, &in_)) {
     return false;
   }
@@ -112,21 +112,21 @@ bool GuestValue(WasmEnv& env,
   }
   out->timestamp = in_->timestamp;
   out->is_key_frame = in_->is_key_frame;
-  base::span<const wire::CobaltSampleStoreSampleSideData> side_data_wire_;
+  base::span<const wire::CobaltMediaStoreSampleSideData> side_data_wire_;
   if (!GuestArray(env, in_->side_data.address, in_->side_data.count,
                   &side_data_wire_)) {
     return false;
   }
   auto* side_data_data_ =
-      static_cast<CobaltSampleStoreSampleSideData*>(env.import_arena().Allocate(
-          side_data_wire_.size() * sizeof(CobaltSampleStoreSampleSideData)));
-  base::span<CobaltSampleStoreSampleSideData> side_data_ =
-      UNSAFE_BUFFERS(base::span<CobaltSampleStoreSampleSideData>(
+      static_cast<CobaltMediaStoreSampleSideData*>(env.import_arena().Allocate(
+          side_data_wire_.size() * sizeof(CobaltMediaStoreSampleSideData)));
+  base::span<CobaltMediaStoreSampleSideData> side_data_ =
+      UNSAFE_BUFFERS(base::span<CobaltMediaStoreSampleSideData>(
           side_data_data_, side_data_wire_.size()));
   for (uint32_t i0_ = 0; i0_ < side_data_wire_.size(); ++i0_) {
     if (!GuestValue(env,
                     in_->side_data.address +
-                        i0_ * sizeof(wire::CobaltSampleStoreSampleSideData),
+                        i0_ * sizeof(wire::CobaltMediaStoreSampleSideData),
                     &side_data_[i0_])) {
       return false;
     }
@@ -159,108 +159,108 @@ bool GuestValue(WasmEnv& env,
 namespace raw {
 
 // MODULE_IMPORT Handle create(int32_t max_size);
-uint32_t cobalt_sample_store_create(WasmEnv& env, uint32_t max_size) {
+uint32_t cobalt_media_store_create(WasmEnv& env, uint32_t max_size) {
   auto import_scope_ = env.BeginImport();
-  return cobalt::wasm::cobalt_sample_store_create(env.GetWeakPtr(), max_size);
+  return cobalt::wasm::cobalt_media_store_create(env.GetWeakPtr(), max_size);
 }
 
-// MODULE_IMPORT void destroy(Handle sample_store);
-void cobalt_sample_store_destroy(WasmEnv& env, uint32_t sample_store) {
+// MODULE_IMPORT void destroy(Handle media_store);
+void cobalt_media_store_destroy(WasmEnv& env, uint32_t media_store) {
   auto import_scope_ = env.BeginImport();
-  cobalt::wasm::cobalt_sample_store_destroy(env.GetWeakPtr(), sample_store);
+  cobalt::wasm::cobalt_media_store_destroy(env.GetWeakPtr(), media_store);
 }
 
-// MODULE_IMPORT uint32_t add_audio_samples(Handle sample_store,
+// MODULE_IMPORT uint32_t add_audio_samples(Handle media_store,
 //                                          ARRAY(AudioSample) samples,
 //                                          ARRAY(SampleId)* ids);
-uint32_t cobalt_sample_store_add_audio_samples(WasmEnv& env,
-                                               uint32_t sample_store,
-                                               uint32_t samples,
-                                               uint32_t samples_count,
-                                               uint32_t ids,
-                                               uint32_t ids_count) {
+uint32_t cobalt_media_store_add_audio_samples(WasmEnv& env,
+                                              uint32_t media_store,
+                                              uint32_t samples,
+                                              uint32_t samples_count,
+                                              uint32_t ids,
+                                              uint32_t ids_count) {
   auto import_scope_ = env.BeginImport();
-  base::span<const wire::CobaltSampleStoreAudioSample> samples_wire_;
+  base::span<const wire::CobaltMediaStoreAudioSample> samples_wire_;
   if (!GuestArray(env, samples, samples_count, &samples_wire_)) {
     return 0;
   }
   auto* samples_data_ =
-      static_cast<CobaltSampleStoreAudioSample*>(env.import_arena().Allocate(
-          samples_wire_.size() * sizeof(CobaltSampleStoreAudioSample)));
-  base::span<CobaltSampleStoreAudioSample> samples_ =
-      UNSAFE_BUFFERS(base::span<CobaltSampleStoreAudioSample>(
+      static_cast<CobaltMediaStoreAudioSample*>(env.import_arena().Allocate(
+          samples_wire_.size() * sizeof(CobaltMediaStoreAudioSample)));
+  base::span<CobaltMediaStoreAudioSample> samples_ =
+      UNSAFE_BUFFERS(base::span<CobaltMediaStoreAudioSample>(
           samples_data_, samples_wire_.size()));
   for (uint32_t i0_ = 0; i0_ < samples_wire_.size(); ++i0_) {
     if (!GuestValue(env,
-                    samples + i0_ * sizeof(wire::CobaltSampleStoreAudioSample),
+                    samples + i0_ * sizeof(wire::CobaltMediaStoreAudioSample),
                     &samples_[i0_])) {
       return 0;
     }
   }
-  base::span<CobaltSampleStoreSampleId> ids_;
+  base::span<CobaltMediaStoreSampleId> ids_;
   if (!GuestArray(env, ids, ids_count, &ids_)) {
     return 0;
   }
-  return cobalt::wasm::cobalt_sample_store_add_audio_samples(
-      env.GetWeakPtr(), sample_store, samples_, ids_);
+  return cobalt::wasm::cobalt_media_store_add_audio_samples(
+      env.GetWeakPtr(), media_store, samples_, ids_);
 }
 
-// MODULE_IMPORT uint32_t add_video_samples(Handle sample_store,
+// MODULE_IMPORT uint32_t add_video_samples(Handle media_store,
 //                                          ARRAY(VideoSample) samples,
 //                                          ARRAY(SampleId)* ids);
-uint32_t cobalt_sample_store_add_video_samples(WasmEnv& env,
-                                               uint32_t sample_store,
-                                               uint32_t samples,
-                                               uint32_t samples_count,
-                                               uint32_t ids,
-                                               uint32_t ids_count) {
+uint32_t cobalt_media_store_add_video_samples(WasmEnv& env,
+                                              uint32_t media_store,
+                                              uint32_t samples,
+                                              uint32_t samples_count,
+                                              uint32_t ids,
+                                              uint32_t ids_count) {
   auto import_scope_ = env.BeginImport();
-  base::span<const wire::CobaltSampleStoreVideoSample> samples_wire_;
+  base::span<const wire::CobaltMediaStoreVideoSample> samples_wire_;
   if (!GuestArray(env, samples, samples_count, &samples_wire_)) {
     return 0;
   }
   auto* samples_data_ =
-      static_cast<CobaltSampleStoreVideoSample*>(env.import_arena().Allocate(
-          samples_wire_.size() * sizeof(CobaltSampleStoreVideoSample)));
-  base::span<CobaltSampleStoreVideoSample> samples_ =
-      UNSAFE_BUFFERS(base::span<CobaltSampleStoreVideoSample>(
+      static_cast<CobaltMediaStoreVideoSample*>(env.import_arena().Allocate(
+          samples_wire_.size() * sizeof(CobaltMediaStoreVideoSample)));
+  base::span<CobaltMediaStoreVideoSample> samples_ =
+      UNSAFE_BUFFERS(base::span<CobaltMediaStoreVideoSample>(
           samples_data_, samples_wire_.size()));
   for (uint32_t i0_ = 0; i0_ < samples_wire_.size(); ++i0_) {
     if (!GuestValue(env,
-                    samples + i0_ * sizeof(wire::CobaltSampleStoreVideoSample),
+                    samples + i0_ * sizeof(wire::CobaltMediaStoreVideoSample),
                     &samples_[i0_])) {
       return 0;
     }
   }
-  base::span<CobaltSampleStoreSampleId> ids_;
+  base::span<CobaltMediaStoreSampleId> ids_;
   if (!GuestArray(env, ids, ids_count, &ids_)) {
     return 0;
   }
-  return cobalt::wasm::cobalt_sample_store_add_video_samples(
-      env.GetWeakPtr(), sample_store, samples_, ids_);
+  return cobalt::wasm::cobalt_media_store_add_video_samples(
+      env.GetWeakPtr(), media_store, samples_, ids_);
 }
 
-// MODULE_IMPORT void remove_samples(Handle sample_store,
+// MODULE_IMPORT void remove_samples(Handle media_store,
 //                                   ARRAY(SampleId) samples);
-void cobalt_sample_store_remove_samples(WasmEnv& env,
-                                        uint32_t sample_store,
-                                        uint32_t samples,
-                                        uint32_t samples_count) {
+void cobalt_media_store_remove_samples(WasmEnv& env,
+                                       uint32_t media_store,
+                                       uint32_t samples,
+                                       uint32_t samples_count) {
   auto import_scope_ = env.BeginImport();
-  base::span<const CobaltSampleStoreSampleId> samples_;
+  base::span<const CobaltMediaStoreSampleId> samples_;
   if (!GuestArray(env, samples, samples_count, &samples_)) {
     return;
   }
-  cobalt::wasm::cobalt_sample_store_remove_samples(env.GetWeakPtr(),
-                                                   sample_store, samples_);
+  cobalt::wasm::cobalt_media_store_remove_samples(env.GetWeakPtr(), media_store,
+                                                  samples_);
 }
 
-// MODULE_IMPORT int32_t get_bytes_in_use(Handle sample_store);
-uint32_t cobalt_sample_store_get_bytes_in_use(WasmEnv& env,
-                                              uint32_t sample_store) {
+// MODULE_IMPORT int32_t get_bytes_in_use(Handle media_store);
+uint32_t cobalt_media_store_get_bytes_in_use(WasmEnv& env,
+                                             uint32_t media_store) {
   auto import_scope_ = env.BeginImport();
-  return cobalt::wasm::cobalt_sample_store_get_bytes_in_use(env.GetWeakPtr(),
-                                                            sample_store);
+  return cobalt::wasm::cobalt_media_store_get_bytes_in_use(env.GetWeakPtr(),
+                                                           media_store);
 }
 
 }  // namespace raw

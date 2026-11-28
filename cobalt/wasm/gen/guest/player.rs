@@ -25,7 +25,7 @@
 // player run on the instance's thread, after the import that caused them has
 // returned.
 //
-// A player plays samples of a sample store (sample_store.widl). The app
+// A player plays samples of a media store (media_store.widl). The app
 // writes them ahead of time, with write_samples(), and the player gives them
 // to its decoders when they can take them: it does not ask the app for
 // samples.
@@ -34,9 +34,9 @@
 // result is then false.
 
 use crate::media::{CobaltMediaAudioStreamInfo, CobaltMediaType, CobaltMediaVideoStreamInfo};
+use crate::media_store::CobaltMediaStoreSampleId;
 use crate::player_glue;
 use crate::runtime::CobaltRuntimeHandle;
-use crate::sample_store::CobaltSampleStoreSampleId;
 
 // The duration of media whose duration is not known, such as a live stream.
 pub const COBALT_PLAYER_NO_DURATION: i64 = -1;
@@ -177,7 +177,7 @@ impl CobaltPlayerErrorCallback {
 // a handle is not what it has to be, if the platform can't have one more
 // player, or if it can't make this one.
 //
-// `sample_store` is the sample store whose samples the player plays.
+// `media_store` is the media store whose samples the player plays.
 // `drm_system` is a DRM system of the interface drm if the stream has
 // encrypted parts, and 0 if it has none. `video_surface` is where the player
 // shows its video: it has to be 0, which is the surface that the platform
@@ -187,7 +187,7 @@ impl CobaltPlayerErrorCallback {
 // If the codec of one is NONE, the media has no such track. `output_mode`
 // has to be PUNCH_OUT: no other mode is supported yet. The callbacks are
 // those of the player for as long as it exists.
-// MODULE_IMPORT Handle create(Handle sample_store, Handle drm_system,
+// MODULE_IMPORT Handle create(Handle media_store, Handle drm_system,
 //                             Handle video_surface,
 //                             media::AudioStreamInfo audio_stream_info,
 //                             media::VideoStreamInfo video_stream_info,
@@ -196,7 +196,7 @@ impl CobaltPlayerErrorCallback {
 //                             StatusCallback status_callback,
 //                             ErrorCallback error_callback);
 pub fn cobalt_player_create(
-    sample_store: CobaltRuntimeHandle,
+    media_store: CobaltRuntimeHandle,
     drm_system: CobaltRuntimeHandle,
     video_surface: CobaltRuntimeHandle,
     audio_stream_info: &CobaltMediaAudioStreamInfo<'_>,
@@ -207,7 +207,7 @@ pub fn cobalt_player_create(
     error_callback: &CobaltPlayerErrorCallback,
 ) -> CobaltRuntimeHandle {
     player_glue::cobalt_player_create(
-        sample_store,
+        media_store,
         drm_system,
         video_surface,
         audio_stream_info,
@@ -254,7 +254,7 @@ pub fn cobalt_player_destroy(player: CobaltRuntimeHandle) {
 // nearest that it can. The app calls it before it writes the first sample.
 // The player lets go of the samples that were written and that it has not
 // played: after the call, the app writes the samples of the new position.
-// They are still in the sample store, if the app has not removed them. A
+// They are still in the media store, if the app has not removed them. A
 // seek can come before an earlier one has ended.
 // MODULE_IMPORT void seek(Handle player, int64_t seek_to_timestamp);
 pub fn cobalt_player_seek(player: CobaltRuntimeHandle, seek_to_timestamp: i64) {
@@ -287,7 +287,7 @@ pub fn cobalt_player_update_video_stream_info(
     player_glue::cobalt_player_update_video_stream_info(player, stream_info)
 }
 
-// Writes samples of the player's sample store to the player. It puts them
+// Writes samples of the player's media store to the player. It puts them
 // after the samples that it has still to play, in the order of `samples`:
 // the audio samples after its audio, and the video samples after its video.
 // Each sample is of the stream info that the player has now. The player
@@ -296,10 +296,10 @@ pub fn cobalt_player_update_video_stream_info(
 // The result is false, and nothing is written, if one of `samples` is not
 // the id of a sample of the store, or if the store is destroyed.
 // MODULE_IMPORT bool write_samples(Handle player,
-//                                  ARRAY(sample_store::SampleId) samples);
+//                                  ARRAY(media_store::SampleId) samples);
 pub fn cobalt_player_write_samples(
     player: CobaltRuntimeHandle,
-    samples: &[CobaltSampleStoreSampleId],
+    samples: &[CobaltMediaStoreSampleId],
 ) -> bool {
     player_glue::cobalt_player_write_samples(player, samples)
 }

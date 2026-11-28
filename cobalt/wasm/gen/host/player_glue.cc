@@ -138,7 +138,7 @@ void RunCobaltPlayerErrorCallback(const WasmEnvPtr& env_,
 
 namespace raw {
 
-// MODULE_IMPORT Handle create(Handle sample_store, Handle drm_system,
+// MODULE_IMPORT Handle create(Handle media_store, Handle drm_system,
 //                             Handle video_surface,
 //                             media::AudioStreamInfo audio_stream_info,
 //                             media::VideoStreamInfo video_stream_info,
@@ -147,7 +147,7 @@ namespace raw {
 //                             StatusCallback status_callback,
 //                             ErrorCallback error_callback);
 uint32_t cobalt_player_create(WasmEnv& env,
-                              uint32_t sample_store,
+                              uint32_t media_store,
                               uint32_t drm_system,
                               uint32_t video_surface,
                               uint32_t audio_stream_info,
@@ -166,7 +166,7 @@ uint32_t cobalt_player_create(WasmEnv& env,
     return 0;
   }
   return cobalt::wasm::cobalt_player_create(
-      env.GetWeakPtr(), sample_store, drm_system, video_surface,
+      env.GetWeakPtr(), media_store, drm_system, video_surface,
       audio_stream_info_, video_stream_info_,
       static_cast<CobaltPlayerOutputMode>(output_mode),
       base::BindRepeating(&RunCobaltPlayerDecoderStatusCallback,
@@ -247,13 +247,13 @@ uint32_t cobalt_player_update_video_stream_info(WasmEnv& env,
 }
 
 // MODULE_IMPORT bool write_samples(Handle player,
-//                                  ARRAY(sample_store::SampleId) samples);
+//                                  ARRAY(media_store::SampleId) samples);
 uint32_t cobalt_player_write_samples(WasmEnv& env,
                                      uint32_t player,
                                      uint32_t samples,
                                      uint32_t samples_count) {
   auto import_scope_ = env.BeginImport();
-  base::span<const CobaltSampleStoreSampleId> samples_;
+  base::span<const CobaltMediaStoreSampleId> samples_;
   if (!GuestArray(env, samples, samples_count, &samples_)) {
     return 0;
   }

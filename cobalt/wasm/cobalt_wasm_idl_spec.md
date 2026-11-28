@@ -817,7 +817,7 @@ MODULE_IMPORT void cancel_timer(Handle timer);
 
 }
 ```
-The file includes `runtime.widl`, which is shown in 4.7. `Handle` is declared there. What `system` does not have is shown with declarations of the other interfaces of the source tree, which are `media.widl`, `drm.widl`, `sample_store.widl` and `player.widl` in the same directory, and with `app.widl` (10.2).
+The file includes `runtime.widl`, which is shown in 4.7. `Handle` is declared there. What `system` does not have is shown with declarations of the other interfaces of the source tree, which are `media.widl`, `drm.widl`, `media_store.widl` and `player.widl` in the same directory, and with `app.widl` (10.2).
 
 ### 10.2 `app.widl`
 `app.widl` declares the interface `app`, which is an example for this document and the two others: it is not in the source tree. It shows what no interface of the source tree has: exports other than the run functions of `runtime`, a callback type with a result, and an array of strings. This is the whole file, without its licence header:
@@ -935,7 +935,7 @@ In memory, a `string` or a variable-length array is a *pair* of two `uint32_t` w
   The table has no row for the `*` forms that R6.37 does not allow: `string`, an indirect struct, a variable-length array whose elements are not plain, and a callback type. These never reach the wire.
 - **R12.3** The result follows R11.9.
 
-*Examples, from `system.widl` (10.1) and from `media.widl`, `drm.widl`, `sample_store.widl` and `player.widl`, in `cobalt/wasm/idl/`.*
+*Examples, from `system.widl` (10.1) and from `media.widl`, `drm.widl`, `media_store.widl` and `player.widl`, in `cobalt/wasm/idl/`.*
 
 | Declaration | Import | Wasm type |
 |---|---|---|
@@ -944,7 +944,7 @@ In memory, a `string` or a variable-length array is a *pair* of two `uint32_t` w
 | `bool can_change_type(string current_mime, string new_mime)` | `cobalt_media.can_change_type` | `[i32 i32 i32 i32] -> [i32]` |
 | `void close_session(Handle drm_system, ARRAY(uint8_t) session_id)` | `cobalt_drm.close_session` | `[i32 i32 i32] -> []` |
 | `int32_t get_metrics(Handle drm_system, ARRAY(uint8_t)* metrics)` | `cobalt_drm.get_metrics` | `[i32 i32 i32] -> [i32]` |
-| `uint32_t add_audio_samples(Handle sample_store, ARRAY(AudioSample) samples, ARRAY(SampleId)* ids)` | `cobalt_sample_store.add_audio_samples` | `[i32 i32 i32 i32 i32] -> [i32]` |
+| `uint32_t add_audio_samples(Handle media_store, ARRAY(AudioSample) samples, ARRAY(SampleId)* ids)` | `cobalt_media_store.add_audio_samples` | `[i32 i32 i32 i32 i32] -> [i32]` |
 | `bool update_audio_stream_info(Handle player, media::AudioStreamInfo stream_info)` | `cobalt_player.update_audio_stream_info` | `[i32 i32] -> [i32]` |
 | `void seek(Handle player, int64_t seek_to_timestamp)` | `cobalt_player.seek` | `[i32 i64] -> []` |
 | `bool set_playback_rate(Handle player, double playback_rate)` | `cobalt_player.set_playback_rate` | `[i32 f64] -> [i32]` |
@@ -957,7 +957,7 @@ In memory, a `string` or a variable-length array is a *pair* of two `uint32_t` w
   - the address in every pair inside that data whose count is not 0, at every depth (R11.6).
 - **R12.5** The guest MUST leave the data in place and unchanged until the import returns.
 
-*Example.* A call to `cobalt_sample_store.add_audio_samples`, declared in `sample_store.widl` as `uint32_t add_audio_samples(Handle sample_store, ARRAY(AudioSample) samples, ARRAY(SampleId)* ids)`, adds one encrypted sample. Its first Wasm parameters are the handle of the sample store, the address of the array, here 0x11000, and the count, 1. The last two are the address and the count of the buffer `ids` (12.4). An `AudioSample` is 40 bytes:
+*Example.* A call to `cobalt_media_store.add_audio_samples`, declared in `media_store.widl` as `uint32_t add_audio_samples(Handle media_store, ARRAY(AudioSample) samples, ARRAY(SampleId)* ids)`, adds one encrypted sample. Its first Wasm parameters are the handle of the media store, the address of the array, here 0x11000, and the count, 1. The last two are the address and the count of the buffer `ids` (12.4). An `AudioSample` is 40 bytes:
 
 | Offset | Size | Field | Content |
 |---|---|---|---|
@@ -1395,17 +1395,17 @@ CobaltRuntimeHandle cobalt_system_set_timer(const WasmEnvPtr& env,
                                             bool repeat,
                                             CobaltSystemTimerCallback callback);
 ```
-An import with an array of indirect structs and a buffer, from `cobalt/wasm/gen/host/sample_store_host.h`:
+An import with an array of indirect structs and a buffer, from `cobalt/wasm/gen/host/media_store_host.h`:
 ```cpp
 // ...
-// MODULE_IMPORT uint32_t add_audio_samples(Handle sample_store,
+// MODULE_IMPORT uint32_t add_audio_samples(Handle media_store,
 //                                          ARRAY(AudioSample) samples,
 //                                          ARRAY(SampleId)* ids);
-uint32_t cobalt_sample_store_add_audio_samples(
+uint32_t cobalt_media_store_add_audio_samples(
     const WasmEnvPtr& env,
-    CobaltRuntimeHandle sample_store,
-    base::span<const CobaltSampleStoreAudioSample> samples,
-    base::span<CobaltSampleStoreSampleId> ids);
+    CobaltRuntimeHandle media_store,
+    base::span<const CobaltMediaStoreAudioSample> samples,
+    base::span<CobaltMediaStoreSampleId> ids);
 ```
 The source tree has no host code for `system`: `cobalt/wasm/host/stub/system_stub.cc` defines its four functions (R16.14), as stubs. `cobalt_media_can_change_type` in `media_host.h` has two strings. `cobalt_player_get_preferred_output_mode` in `player_host.h` has two indirect structs, and an enum as its result.
 
@@ -1577,7 +1577,7 @@ static_assert(offsetof(CobaltDrmSampleInfo, initialization_vector) == 12);
 static_assert(offsetof(CobaltDrmSampleInfo, key_id) == 20);
 static_assert(offsetof(CobaltDrmSampleInfo, subsample_mapping) == 28);
 ```
-The raw headers of the same directory have the other kinds. In `drm_raw.h`, a `string` is two raw parameters, `key_system` and `key_system_len` of `cobalt_drm_create_system`, and a buffer is two, `metrics` and `metrics_count` of `cobalt_drm_get_metrics`. In `player_raw.h`, `cobalt_player_seek` has a `uint64_t` for an `i64`, and `cobalt_player_set_volume` has a `double` for an `f64`. In `sample_store_raw.h`, the member `timestamp` of `wire::CobaltSampleStoreAudioSample` has `alignas(8)`, which the host's struct does not have (R16.11). In `media_raw.h`, the member `color_metadata` of `wire::CobaltMediaVideoStreamInfo` is a `CobaltMediaColorMetadata` of `media_host.h`: a plain struct needs no wire struct (R16.31). `runtime_raw.h` declares the raw functions of `take` and of the four run functions of `runtime.widl` (4.7).
+The raw headers of the same directory have the other kinds. In `drm_raw.h`, a `string` is two raw parameters, `key_system` and `key_system_len` of `cobalt_drm_create_system`, and a buffer is two, `metrics` and `metrics_count` of `cobalt_drm_get_metrics`. In `player_raw.h`, `cobalt_player_seek` has a `uint64_t` for an `i64`, and `cobalt_player_set_volume` has a `double` for an `f64`. In `media_store_raw.h`, the member `timestamp` of `wire::CobaltMediaStoreAudioSample` has `alignas(8)`, which the host's struct does not have (R16.11). In `media_raw.h`, the member `color_metadata` of `wire::CobaltMediaVideoStreamInfo` is a `CobaltMediaColorMetadata` of `media_host.h`: a plain struct needs no wire struct (R16.31). `runtime_raw.h` declares the raw functions of `take` and of the four run functions of `runtime.widl` (4.7).
 
 The raw functions of exports are those of `app` (10.2), in its `app_raw.h`. `on_suspend` passes its parameter as a Wasm value: `void cobalt_app_on_suspend(WasmEnv& env, uint32_t will_resume);`. The string of `on_deep_link` is in the payload, so its raw function has one parameter after `env`, `payload_size` (R16.28): `uint32_t cobalt_app_on_deep_link(WasmEnv& env, uint32_t payload_size);`. `ReadyCallback` of `app` has a result, and it runs through the run function `run_i`. The `runtime` of 10.2 declares `run_i`, and the `runtime` of the source tree does not: the `runtime_raw.h` of 10.2 has one more line, `uint32_t cobalt_runtime_run_i(WasmEnv& env, uint32_t id);`.
 
@@ -1761,14 +1761,14 @@ void cobalt_system_cancel_timer(WasmEnv& env, uint32_t timer) {
 
 }  // namespace cobalt::wasm
 ```
-`system` has no string, no array, no struct and no export. Other glue files of the same directory have them. `cobalt_media_can_change_type` in `media_glue.cc` has two strings and a `bool` result. `cobalt_drm_get_metrics` in `drm_glue.cc` has a buffer. In `player_glue.cc`, `cobalt_player_get_preferred_output_mode` has two indirect structs, and an enum as its result. In `sample_store_glue.cc`, `cobalt_sample_store_add_audio_samples` has an array of indirect structs (R16.35). `RunCobaltPlayerStatusCallback` in `player_glue.cc` runs through `run_vii`, with two Wasm values, and `RunCobaltPlayerErrorCallback` through `run_vi`, with a payload. `cobalt_app_set_tags`, in the `app_glue.cc` of `app` (10.2), has an array of strings.
+`system` has no string, no array, no struct and no export. Other glue files of the same directory have them. `cobalt_media_can_change_type` in `media_glue.cc` has two strings and a `bool` result. `cobalt_drm_get_metrics` in `drm_glue.cc` has a buffer. In `player_glue.cc`, `cobalt_player_get_preferred_output_mode` has two indirect structs, and an enum as its result. In `media_store_glue.cc`, `cobalt_media_store_add_audio_samples` has an array of indirect structs (R16.35). `RunCobaltPlayerStatusCallback` in `player_glue.cc` runs through `run_vii`, with two Wasm values, and `RunCobaltPlayerErrorCallback` through `run_vi`, with a payload. `cobalt_app_set_tags`, in the `app_glue.cc` of `app` (10.2), has an array of strings.
 
-The `GuestValue` overload of an indirect struct (R16.36), from `cobalt/wasm/gen/host/sample_store_glue.cc`. It views the bytes of `buffer` in place, copies `timestamp` and the two durations, and reads `drm_info`, an array of indirect structs, into a temporary array (R16.35). `CobaltDrmSampleInfo` is a struct of `drm.widl`: an import of `sample_store` receives it, so `sample_store_glue.cc` has its overload:
+The `GuestValue` overload of an indirect struct (R16.36), from `cobalt/wasm/gen/host/media_store_glue.cc`. It views the bytes of `buffer` in place, copies `timestamp` and the two durations, and reads `drm_info`, an array of indirect structs, into a temporary array (R16.35). `CobaltDrmSampleInfo` is a struct of `drm.widl`: an import of `media_store` receives it, so `media_store_glue.cc` has its overload:
 ```cpp
 bool GuestValue(WasmEnv& env,
                 uint32_t address,
-                CobaltSampleStoreAudioSample* out) {
-  const wire::CobaltSampleStoreAudioSample* in_;
+                CobaltMediaStoreAudioSample* out) {
+  const wire::CobaltMediaStoreAudioSample* in_;
   if (!GuestValue(env, address, &in_)) {
     return false;
   }
@@ -2123,7 +2123,7 @@ pub fn cobalt_system_set_timer(
     system_glue::cobalt_system_set_timer(delay_ms, repeat, callback)
 }
 ```
-The other types of parameters are in these functions. In the same file, `cobalt_system_monotonic_time` takes `time: &mut CobaltSystemTimestamp` for `Timestamp* time`. In `player.rs`, `cobalt_player_update_audio_stream_info` takes an indirect struct, `stream_info: &CobaltMediaAudioStreamInfo<'_>`, and `cobalt_player_get_preferred_output_mode` returns the enum `CobaltPlayerOutputMode`. In `sample_store.rs`, `cobalt_sample_store_add_audio_samples` takes an array of indirect structs, `samples: &[CobaltSampleStoreAudioSample<'_>]`. In `drm.rs`, `cobalt_drm_get_metrics` takes a buffer, `metrics: &mut [u8]`. In `app.rs`, the generated API of `app` (10.2), `cobalt_app_set_tags` takes an array of strings, `tags: &[&str]`.
+The other types of parameters are in these functions. In the same file, `cobalt_system_monotonic_time` takes `time: &mut CobaltSystemTimestamp` for `Timestamp* time`. In `player.rs`, `cobalt_player_update_audio_stream_info` takes an indirect struct, `stream_info: &CobaltMediaAudioStreamInfo<'_>`, and `cobalt_player_get_preferred_output_mode` returns the enum `CobaltPlayerOutputMode`. In `media_store.rs`, `cobalt_media_store_add_audio_samples` takes an array of indirect structs, `samples: &[CobaltMediaStoreAudioSample<'_>]`. In `drm.rs`, `cobalt_drm_get_metrics` takes a buffer, `metrics: &mut [u8]`. In `app.rs`, the generated API of `app` (10.2), `cobalt_app_set_tags` takes an array of strings, `tags: &[&str]`.
 
 ### 17.5 Callbacks
 - **R17.17** For each callback type, `<interface>.rs` has a public struct with the type's generated name, and a function `new` that makes one from a closure. For `typedef void ErrorCallback(Handle player, Error error, string message);`, from `cobalt/wasm/gen/guest/player.rs`:
@@ -2325,7 +2325,7 @@ pub(crate) fn cobalt_system_set_timer(
     unsafe { system_raw::cobalt_system_set_timer(delay_ms, repeat as u32, callback.id) }
 }
 ```
-In the same file, `cobalt_system_monotonic_time` passes its `T*` value as `time as *mut CobaltSystemTimestamp as u32`. In `player_glue.rs`, `cobalt_player_get_preferred_output_mode` passes each of its two indirect structs at its own address and returns `CobaltPlayerOutputMode::from_raw(result_)`, and `cobalt_player_seek` passes `seek_to_timestamp as u64`. In `sample_store_glue.rs`, `cobalt_sample_store_create` passes `max_size as u32`. In `drm_glue.rs`, `cobalt_drm_get_metrics` passes its buffer as `metrics.as_mut_ptr() as u32` and `metrics.len() as u32`, and returns `result_ as i32`. In `app_glue.rs`, the generated glue of `app` (10.2), `cobalt_app_set_tags` passes an array of strings as any other array, as `tags.as_ptr() as u32` and `tags.len() as u32`.
+In the same file, `cobalt_system_monotonic_time` passes its `T*` value as `time as *mut CobaltSystemTimestamp as u32`. In `player_glue.rs`, `cobalt_player_get_preferred_output_mode` passes each of its two indirect structs at its own address and returns `CobaltPlayerOutputMode::from_raw(result_)`, and `cobalt_player_seek` passes `seek_to_timestamp as u64`. In `media_store_glue.rs`, `cobalt_media_store_create` passes `max_size as u32`. In `drm_glue.rs`, `cobalt_drm_get_metrics` passes its buffer as `metrics.as_mut_ptr() as u32` and `metrics.len() as u32`, and returns `result_ as i32`. In `app_glue.rs`, the generated glue of `app` (10.2), `cobalt_app_set_tags` passes an array of strings as any other array, as `tags.as_ptr() as u32` and `tags.len() as u32`.
 
 **Exports**
 
@@ -2445,9 +2445,9 @@ In the same file, `new_cobalt_player_error_callback` is the glue of `ErrorCallba
 
 *Informative.* One struct serves in both directions, with no wire struct: an import passes the app's struct at its own address (R17.31), and an export or a callback gets the struct in the payload, where the host wrote it. The C++ side needs wire structs (R16.31), because the host can't use the guest's bytes as its own types: a host pointer has 64 bits and a wire address 32.
 
-*Example.* `AudioSample` of `sample_store` has an array of bytes and an array of `SampleInfo` of `drm`, so its `resolve` has a statement for each of the two, and calls the `resolve` of another interface. From `cobalt/wasm/gen/guest/sample_store_glue.rs`:
+*Example.* `AudioSample` of `media_store` has an array of bytes and an array of `SampleInfo` of `drm`, so its `resolve` has a statement for each of the two, and calls the `resolve` of another interface. From `cobalt/wasm/gen/guest/media_store_glue.rs`:
 ```rust
-impl CobaltSampleStoreAudioSample<'_> {
+impl CobaltMediaStoreAudioSample<'_> {
     // ...
     #[allow(dead_code)]
     pub(crate) unsafe fn resolve(at_: *mut Self, payload_: &mut Payload) {
@@ -2461,7 +2461,7 @@ impl CobaltSampleStoreAudioSample<'_> {
     }
 }
 ```
-No struct of the source tree has a field that is an indirect struct. For such a field `info`, of the type `S`, the statement is `S::resolve(&raw mut (*at_).info, payload_);`. The struct itself is in `sample_store.rs`, and its layout check in `sample_store_raw.rs`. In `drm_glue.rs`, the glue of `SessionKeyStatusesChangedCallback`, which has a parameter `ARRAY(KeyInfo) keys`, calls `CobaltDrmKeyInfo::resolve` for each element in the same way.
+No struct of the source tree has a field that is an indirect struct. For such a field `info`, of the type `S`, the statement is `S::resolve(&raw mut (*at_).info, payload_);`. The struct itself is in `media_store.rs`, and its layout check in `media_store_raw.rs`. In `drm_glue.rs`, the glue of `SessionKeyStatusesChangedCallback`, which has a parameter `ARRAY(KeyInfo) keys`, calls `CobaltDrmKeyInfo::resolve` for each element in the same way.
 
 **Enums**
 

@@ -12,65 +12,65 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Stubs of the imports of the interface `sample_store`
-// (idl/sample_store.widl), so that the generated code links while the host
+// Stubs of the imports of the interface `media_store`
+// (idl/media_store.widl), so that the generated code links while the host
 // code of the interface is not written. Each logs once that it is not
-// implemented. No sample store is made: create() gives the handle 0, and no
-// sample is added. The host code of `sample_store` replaces this file.
+// implemented. No media store is made: create() gives the handle 0, and no
+// sample is added. The host code of `media_store` replaces this file.
 
 #include <stdint.h>
 
 #include "base/containers/span.h"
 #include "base/notimplemented.h"
+#include "cobalt/wasm/gen/host/media_store_host.h"
 #include "cobalt/wasm/gen/host/runtime_host.h"
-#include "cobalt/wasm/gen/host/sample_store_host.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
 
 namespace cobalt::wasm {
 
-// COBALT_RUNTIME_INVALID_HANDLE is not the handle of a sample store: the
+// COBALT_RUNTIME_INVALID_HANDLE is not the handle of a media store: the
 // platform does not allow this one.
-CobaltRuntimeHandle cobalt_sample_store_create(const WasmEnvPtr& env,
-                                               int32_t max_size) {
+CobaltRuntimeHandle cobalt_media_store_create(const WasmEnvPtr& env,
+                                              int32_t max_size) {
   NOTIMPLEMENTED_LOG_ONCE();
   return COBALT_RUNTIME_INVALID_HANDLE;
 }
 
-void cobalt_sample_store_destroy(const WasmEnvPtr& env,
-                                 CobaltRuntimeHandle sample_store) {
+void cobalt_media_store_destroy(const WasmEnvPtr& env,
+                                CobaltRuntimeHandle media_store) {
   NOTIMPLEMENTED_LOG_ONCE();
 }
 
 // 0: no sample is added, and `ids` is left as it is.
-uint32_t cobalt_sample_store_add_audio_samples(
+uint32_t cobalt_media_store_add_audio_samples(
     const WasmEnvPtr& env,
-    CobaltRuntimeHandle sample_store,
-    base::span<const CobaltSampleStoreAudioSample> samples,
-    base::span<CobaltSampleStoreSampleId> ids) {
+    CobaltRuntimeHandle media_store,
+    base::span<const CobaltMediaStoreAudioSample> samples,
+    base::span<CobaltMediaStoreSampleId> ids) {
   NOTIMPLEMENTED_LOG_ONCE();
   return 0;
 }
 
 // 0: no sample is added, and `ids` is left as it is.
-uint32_t cobalt_sample_store_add_video_samples(
+uint32_t cobalt_media_store_add_video_samples(
     const WasmEnvPtr& env,
-    CobaltRuntimeHandle sample_store,
-    base::span<const CobaltSampleStoreVideoSample> samples,
-    base::span<CobaltSampleStoreSampleId> ids) {
+    CobaltRuntimeHandle media_store,
+    base::span<const CobaltMediaStoreVideoSample> samples,
+    base::span<CobaltMediaStoreSampleId> ids) {
   NOTIMPLEMENTED_LOG_ONCE();
   return 0;
 }
 
-void cobalt_sample_store_remove_samples(
+void cobalt_media_store_remove_samples(
     const WasmEnvPtr& env,
-    CobaltRuntimeHandle sample_store,
-    base::span<const CobaltSampleStoreSampleId> samples) {
+    CobaltRuntimeHandle media_store,
+    base::span<const CobaltMediaStoreSampleId> samples) {
   NOTIMPLEMENTED_LOG_ONCE();
 }
 
 // 0: no sample is in a store.
-int32_t cobalt_sample_store_get_bytes_in_use(const WasmEnvPtr& env,
-                                             CobaltRuntimeHandle sample_store) {
+int32_t cobalt_media_store_get_bytes_in_use(const WasmEnvPtr& env,
+                                            CobaltRuntimeHandle media_store) {
   NOTIMPLEMENTED_LOG_ONCE();
   return 0;
 }

@@ -12,38 +12,38 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//! Generated from sample_store.widl. The glue of the interface
-//! `sample_store`: the code between the API (`sample_store.rs`) and the raw
-//! ABI (`sample_store_raw.rs`).
+//! Generated from media_store.widl. The glue of the interface `media_store`:
+//! the code between the API (`media_store.rs`) and the raw ABI
+//! (`media_store_raw.rs`).
 //!
 //! To change this file, change the IDL file and run
 //! cobalt/wasm/tools/regen.py.
 
 use crate::drm::CobaltDrmSampleInfo;
+use crate::media_store::{
+    CobaltMediaStoreAudioSample, CobaltMediaStoreSampleId, CobaltMediaStoreSampleSideData,
+    CobaltMediaStoreSampleSideDataType, CobaltMediaStoreVideoSample,
+};
+use crate::media_store_raw;
 use crate::panics::undeclared_enum_value;
 use crate::payload::Payload;
 use crate::runtime::CobaltRuntimeHandle;
-use crate::sample_store::{
-    CobaltSampleStoreAudioSample, CobaltSampleStoreSampleId, CobaltSampleStoreSampleSideData,
-    CobaltSampleStoreSampleSideDataType, CobaltSampleStoreVideoSample,
-};
-use crate::sample_store_raw;
 
 // ---- Enums: a value that the host sent (R17.12) ----
 
-impl CobaltSampleStoreSampleSideDataType {
+impl CobaltMediaStoreSampleSideDataType {
     #[allow(dead_code)]
-    pub(crate) fn from_raw(value_: u32) -> CobaltSampleStoreSampleSideDataType {
+    pub(crate) fn from_raw(value_: u32) -> CobaltMediaStoreSampleSideDataType {
         match value_ {
-            0 => CobaltSampleStoreSampleSideDataType::MatroskaBlockAdditional,
-            _ => undeclared_enum_value("CobaltSampleStoreSampleSideDataType", value_),
+            0 => CobaltMediaStoreSampleSideDataType::MatroskaBlockAdditional,
+            _ => undeclared_enum_value("CobaltMediaStoreSampleSideDataType", value_),
         }
     }
 }
 
 // ---- Indirect structs: resolved in a payload ----
 
-impl CobaltSampleStoreSampleSideData<'_> {
+impl CobaltMediaStoreSampleSideData<'_> {
     /// Resolves the struct at `at_`, in place.
     ///
     /// # Safety
@@ -58,7 +58,7 @@ impl CobaltSampleStoreSampleSideData<'_> {
     }
 }
 
-impl CobaltSampleStoreAudioSample<'_> {
+impl CobaltMediaStoreAudioSample<'_> {
     /// Resolves the struct at `at_`, in place.
     ///
     /// # Safety
@@ -76,7 +76,7 @@ impl CobaltSampleStoreAudioSample<'_> {
     }
 }
 
-impl CobaltSampleStoreVideoSample<'_> {
+impl CobaltMediaStoreVideoSample<'_> {
     /// Resolves the struct at `at_`, in place.
     ///
     /// # Safety
@@ -88,7 +88,7 @@ impl CobaltSampleStoreVideoSample<'_> {
         unsafe {
             payload_.resolve_slice(&raw mut (*at_).buffer);
             payload_.resolve_slice_with(&raw mut (*at_).side_data, |payload_, element_| {
-                CobaltSampleStoreSampleSideData::resolve(element_, payload_)
+                CobaltMediaStoreSampleSideData::resolve(element_, payload_)
             });
             payload_.resolve_slice_with(&raw mut (*at_).drm_info, |payload_, element_| {
                 CobaltDrmSampleInfo::resolve(element_, payload_)
@@ -100,27 +100,27 @@ impl CobaltSampleStoreVideoSample<'_> {
 // ---- Imports ----
 
 // MODULE_IMPORT Handle create(int32_t max_size);
-pub(crate) fn cobalt_sample_store_create(max_size: i32) -> CobaltRuntimeHandle {
-    unsafe { sample_store_raw::cobalt_sample_store_create(max_size as u32) }
+pub(crate) fn cobalt_media_store_create(max_size: i32) -> CobaltRuntimeHandle {
+    unsafe { media_store_raw::cobalt_media_store_create(max_size as u32) }
 }
 
-// MODULE_IMPORT void destroy(Handle sample_store);
-pub(crate) fn cobalt_sample_store_destroy(sample_store: CobaltRuntimeHandle) {
-    unsafe { sample_store_raw::cobalt_sample_store_destroy(sample_store) }
+// MODULE_IMPORT void destroy(Handle media_store);
+pub(crate) fn cobalt_media_store_destroy(media_store: CobaltRuntimeHandle) {
+    unsafe { media_store_raw::cobalt_media_store_destroy(media_store) }
 }
 
-// MODULE_IMPORT uint32_t add_audio_samples(Handle sample_store,
+// MODULE_IMPORT uint32_t add_audio_samples(Handle media_store,
 //                                          ARRAY(AudioSample) samples,
 //                                          ARRAY(SampleId)* ids);
-pub(crate) fn cobalt_sample_store_add_audio_samples(
-    sample_store: CobaltRuntimeHandle,
-    samples: &[CobaltSampleStoreAudioSample<'_>],
-    ids: &mut [CobaltSampleStoreSampleId],
+pub(crate) fn cobalt_media_store_add_audio_samples(
+    media_store: CobaltRuntimeHandle,
+    samples: &[CobaltMediaStoreAudioSample<'_>],
+    ids: &mut [CobaltMediaStoreSampleId],
 ) -> u32 {
     // SAFETY: the addresses are valid for the call (R12.4, R12.5, R12.7).
     unsafe {
-        sample_store_raw::cobalt_sample_store_add_audio_samples(
-            sample_store,
+        media_store_raw::cobalt_media_store_add_audio_samples(
+            media_store,
             samples.as_ptr() as u32,
             samples.len() as u32,
             ids.as_mut_ptr() as u32,
@@ -129,18 +129,18 @@ pub(crate) fn cobalt_sample_store_add_audio_samples(
     }
 }
 
-// MODULE_IMPORT uint32_t add_video_samples(Handle sample_store,
+// MODULE_IMPORT uint32_t add_video_samples(Handle media_store,
 //                                          ARRAY(VideoSample) samples,
 //                                          ARRAY(SampleId)* ids);
-pub(crate) fn cobalt_sample_store_add_video_samples(
-    sample_store: CobaltRuntimeHandle,
-    samples: &[CobaltSampleStoreVideoSample<'_>],
-    ids: &mut [CobaltSampleStoreSampleId],
+pub(crate) fn cobalt_media_store_add_video_samples(
+    media_store: CobaltRuntimeHandle,
+    samples: &[CobaltMediaStoreVideoSample<'_>],
+    ids: &mut [CobaltMediaStoreSampleId],
 ) -> u32 {
     // SAFETY: the addresses are valid for the call (R12.4, R12.5, R12.7).
     unsafe {
-        sample_store_raw::cobalt_sample_store_add_video_samples(
-            sample_store,
+        media_store_raw::cobalt_media_store_add_video_samples(
+            media_store,
             samples.as_ptr() as u32,
             samples.len() as u32,
             ids.as_mut_ptr() as u32,
@@ -149,24 +149,24 @@ pub(crate) fn cobalt_sample_store_add_video_samples(
     }
 }
 
-// MODULE_IMPORT void remove_samples(Handle sample_store,
+// MODULE_IMPORT void remove_samples(Handle media_store,
 //                                   ARRAY(SampleId) samples);
-pub(crate) fn cobalt_sample_store_remove_samples(
-    sample_store: CobaltRuntimeHandle,
-    samples: &[CobaltSampleStoreSampleId],
+pub(crate) fn cobalt_media_store_remove_samples(
+    media_store: CobaltRuntimeHandle,
+    samples: &[CobaltMediaStoreSampleId],
 ) {
     // SAFETY: the addresses are valid for the call (R12.4, R12.5).
     unsafe {
-        sample_store_raw::cobalt_sample_store_remove_samples(
-            sample_store,
+        media_store_raw::cobalt_media_store_remove_samples(
+            media_store,
             samples.as_ptr() as u32,
             samples.len() as u32,
         )
     }
 }
 
-// MODULE_IMPORT int32_t get_bytes_in_use(Handle sample_store);
-pub(crate) fn cobalt_sample_store_get_bytes_in_use(sample_store: CobaltRuntimeHandle) -> i32 {
-    let result_ = unsafe { sample_store_raw::cobalt_sample_store_get_bytes_in_use(sample_store) };
+// MODULE_IMPORT int32_t get_bytes_in_use(Handle media_store);
+pub(crate) fn cobalt_media_store_get_bytes_in_use(media_store: CobaltRuntimeHandle) -> i32 {
+    let result_ = unsafe { media_store_raw::cobalt_media_store_get_bytes_in_use(media_store) };
     result_ as i32
 }

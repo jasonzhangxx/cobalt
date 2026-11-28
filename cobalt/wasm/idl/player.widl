@@ -13,8 +13,8 @@
 // limitations under the License.
 
 #include "cobalt/wasm/idl/media.widl"
+#include "cobalt/wasm/idl/media_store.widl"
 #include "cobalt/wasm/idl/runtime.widl"
-#include "cobalt/wasm/idl/sample_store.widl"
 
 // Players: the playback of the elementary streams of media.
 //
@@ -23,7 +23,7 @@
 // player run on the instance's thread, after the import that caused them has
 // returned.
 //
-// A player plays samples of a sample store (sample_store.widl). The app
+// A player plays samples of a media store (media_store.widl). The app
 // writes them ahead of time, with write_samples(), and the player gives them
 // to its decoders when they can take them: it does not ask the app for
 // samples.
@@ -126,7 +126,7 @@ typedef void ErrorCallback(Handle player, Error error, string message);
 // a handle is not what it has to be, if the platform can't have one more
 // player, or if it can't make this one.
 //
-// `sample_store` is the sample store whose samples the player plays.
+// `media_store` is the media store whose samples the player plays.
 // `drm_system` is a DRM system of the interface drm if the stream has
 // encrypted parts, and 0 if it has none. `video_surface` is where the player
 // shows its video: it has to be 0, which is the surface that the platform
@@ -136,7 +136,7 @@ typedef void ErrorCallback(Handle player, Error error, string message);
 // If the codec of one is NONE, the media has no such track. `output_mode`
 // has to be PUNCH_OUT: no other mode is supported yet. The callbacks are
 // those of the player for as long as it exists.
-MODULE_IMPORT Handle create(Handle sample_store, Handle drm_system,
+MODULE_IMPORT Handle create(Handle media_store, Handle drm_system,
                             Handle video_surface,
                             media::AudioStreamInfo audio_stream_info,
                             media::VideoStreamInfo video_stream_info,
@@ -164,7 +164,7 @@ MODULE_IMPORT void destroy(Handle player);
 // nearest that it can. The app calls it before it writes the first sample.
 // The player lets go of the samples that were written and that it has not
 // played: after the call, the app writes the samples of the new position.
-// They are still in the sample store, if the app has not removed them. A
+// They are still in the media store, if the app has not removed them. A
 // seek can come before an earlier one has ended.
 MODULE_IMPORT void seek(Handle player, int64_t seek_to_timestamp);
 
@@ -182,7 +182,7 @@ MODULE_IMPORT bool update_audio_stream_info(Handle player,
 MODULE_IMPORT bool update_video_stream_info(Handle player,
                                             media::VideoStreamInfo stream_info);
 
-// Writes samples of the player's sample store to the player. It puts them
+// Writes samples of the player's media store to the player. It puts them
 // after the samples that it has still to play, in the order of `samples`:
 // the audio samples after its audio, and the video samples after its video.
 // Each sample is of the stream info that the player has now. The player
@@ -191,7 +191,7 @@ MODULE_IMPORT bool update_video_stream_info(Handle player,
 // The result is false, and nothing is written, if one of `samples` is not
 // the id of a sample of the store, or if the store is destroyed.
 MODULE_IMPORT bool write_samples(Handle player,
-                                 ARRAY(sample_store::SampleId) samples);
+                                 ARRAY(media_store::SampleId) samples);
 
 // Tells the player that the stream of `media_type` has no more samples
 // after those that were written. A call of seek() undoes it, as it does the

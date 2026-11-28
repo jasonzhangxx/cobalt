@@ -19,6 +19,7 @@
 //! cobalt/wasm/tools/regen.py.
 
 use crate::media::{CobaltMediaAudioStreamInfo, CobaltMediaType, CobaltMediaVideoStreamInfo};
+use crate::media_store::CobaltMediaStoreSampleId;
 use crate::panics::undeclared_enum_value;
 use crate::payload::Payload;
 use crate::player::{
@@ -29,7 +30,6 @@ use crate::player::{
 use crate::player_raw;
 use crate::runtime::CobaltRuntimeHandle;
 use crate::runtime_glue;
-use crate::sample_store::CobaltSampleStoreSampleId;
 
 // ---- Enums: a value that the host sent (R17.12) ----
 
@@ -142,7 +142,7 @@ impl Drop for CobaltPlayerErrorCallback {
 
 // ---- Imports ----
 
-// MODULE_IMPORT Handle create(Handle sample_store, Handle drm_system,
+// MODULE_IMPORT Handle create(Handle media_store, Handle drm_system,
 //                             Handle video_surface,
 //                             media::AudioStreamInfo audio_stream_info,
 //                             media::VideoStreamInfo video_stream_info,
@@ -151,7 +151,7 @@ impl Drop for CobaltPlayerErrorCallback {
 //                             StatusCallback status_callback,
 //                             ErrorCallback error_callback);
 pub(crate) fn cobalt_player_create(
-    sample_store: CobaltRuntimeHandle,
+    media_store: CobaltRuntimeHandle,
     drm_system: CobaltRuntimeHandle,
     video_surface: CobaltRuntimeHandle,
     audio_stream_info: &CobaltMediaAudioStreamInfo<'_>,
@@ -164,7 +164,7 @@ pub(crate) fn cobalt_player_create(
     // SAFETY: the addresses are valid for the call (R12.4, R12.5).
     unsafe {
         player_raw::cobalt_player_create(
-            sample_store,
+            media_store,
             drm_system,
             video_surface,
             audio_stream_info as *const CobaltMediaAudioStreamInfo<'_> as u32,
@@ -241,10 +241,10 @@ pub(crate) fn cobalt_player_update_video_stream_info(
 }
 
 // MODULE_IMPORT bool write_samples(Handle player,
-//                                  ARRAY(sample_store::SampleId) samples);
+//                                  ARRAY(media_store::SampleId) samples);
 pub(crate) fn cobalt_player_write_samples(
     player: CobaltRuntimeHandle,
-    samples: &[CobaltSampleStoreSampleId],
+    samples: &[CobaltMediaStoreSampleId],
 ) -> bool {
     // SAFETY: the addresses are valid for the call (R12.4, R12.5).
     let result_ = unsafe {

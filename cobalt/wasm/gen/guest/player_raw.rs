@@ -56,7 +56,7 @@ const _: () = assert_slice_layout::<CobaltPlayerOutputMode>(&[]);
 unsafe extern "C" {
     #[link_name = "create"]
     pub(crate) fn cobalt_player_create(
-        sample_store: u32,
+        media_store: u32,
         drm_system: u32,
         video_surface: u32,
         audio_stream_info: u32,
