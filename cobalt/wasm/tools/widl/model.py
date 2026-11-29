@@ -338,7 +338,6 @@ class Interface:
     self.pos = node.name_pos
     self.doc = list(node.doc or [])
     self.file = file  # the model.File that declares it
-    self.is_declared = bool(node.decls)  # whether its block has anything
     self.has_bad_name = False
     self.decls = []  # in the order of the IDL file
     self.symbols = {}  # name -> Decl

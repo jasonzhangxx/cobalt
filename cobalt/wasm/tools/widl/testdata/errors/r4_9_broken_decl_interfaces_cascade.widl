@@ -1,5 +1,0 @@
-// args: --interfaces=runtime,r4_9_broken_decl_interfaces_cascade
-// expect: 4: error: [R6.15]
-interface r4_9_broken_decl_interfaces_cascade {
-const uint32_t BAD = 1 << 99;
-}

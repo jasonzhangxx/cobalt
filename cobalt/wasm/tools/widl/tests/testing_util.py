@@ -98,7 +98,6 @@ def parse_text(text, name='test.widl'):
 
 def analyze_files(files_dict,
                   order=None,
-                  expected_interfaces=None,
                   support_modules=analyzer.DEFAULT_SUPPORT_MODULES):
   """Writes `files_dict` to a temporary dir and runs `analyzer.analyze`."""
   with tempfile.TemporaryDirectory() as tmp:
@@ -114,25 +113,20 @@ def analyze_files(files_dict,
     names = order if order is not None else list(files_dict.keys())
     paths = [os.path.join(tmp, name) for name in names]
     rep = Reporter()
-    mod = analyzer.analyze(paths, tmp, rep, expected_interfaces,
-                           support_modules)
+    mod = analyzer.analyze(paths, tmp, rep, support_modules)
     return mod, rep
 
 
 def analyze_idl(demo_idl,
                 runtime_idl=None,
                 extra_files=None,
-                expected_interfaces=None,
                 support_modules=analyzer.DEFAULT_SUPPORT_MODULES):
   """Analyzes `runtime.widl` and `demo.widl` (plus optional `extra_files`)."""
   files = {'runtime.widl': runtime_idl or runtime_text()}
   if extra_files:
     files.update(extra_files)
   files['demo.widl'] = demo_idl
-  return analyze_files(
-      files,
-      expected_interfaces=expected_interfaces,
-      support_modules=support_modules)
+  return analyze_files(files, support_modules=support_modules)
 
 
 def analyze_zoo():
@@ -143,7 +137,7 @@ def analyze_zoo():
       os.path.join(ZOO_DIR, 'zoo.widl'),
   ]
   rep = Reporter()
-  mod = analyzer.analyze(paths, ZOO_DIR, rep, ['runtime', 'shapes', 'zoo'])
+  mod = analyzer.analyze(paths, ZOO_DIR, rep)
   return mod, rep
 
 
@@ -154,7 +148,7 @@ def analyze_wide():
       os.path.join(WIDE_DIR, 'wide.widl'),
   ]
   rep = Reporter()
-  mod = analyzer.analyze(paths, WIDE_DIR, rep, ['runtime', 'wide'])
+  mod = analyzer.analyze(paths, WIDE_DIR, rep)
   return mod, rep
 
 

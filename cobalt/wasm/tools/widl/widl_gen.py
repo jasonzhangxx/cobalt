@@ -114,12 +114,6 @@ def _parse_args(argv):
       help='the directory that the paths of #include '
       'lines are relative to')
   parser.add_argument(
-      '--interfaces',
-      type=_names,
-      help='the interfaces that the build expects, '
-      'separated by commas: the run fails if the IDL '
-      'files declare other ones')
-  parser.add_argument(
       '--host-out-dir', help='where to write the C++ host binding')
   parser.add_argument(
       '--guest-out-dir', help='where to write the Rust guest binding')
@@ -185,7 +179,7 @@ def main(argv):
   args = _parse_args(argv)
   reporter = Reporter()
   model = analyzer.analyze(args.files, args.include_root, reporter,
-                           args.interfaces, args.rust_support_modules)
+                           args.rust_support_modules)
   reporter.print()
   if model is None:
     return 1

@@ -1008,8 +1008,8 @@ class Analyzer:
                 "the enumerator '%s' of '%s' in '%s'" %
                 (enumerator.name, decl.name, interface.name))
 
-  def _check_files(self, expected_interfaces):
-    """R4.12, and the list of interfaces that the build expects."""
+  def _check_files(self):
+    """R4.12: a file should contain one interface, and have its name."""
     for file in self.model.files:
       base = os.path.basename(file.name)[:-len('.widl')]
       nodes = file.tree.interfaces
@@ -1021,25 +1021,6 @@ class Analyzer:
             "'%s' declares %s: a file should contain one "
             'interface, and have its name' %
             (file.name, ' and '.join("'%s'" % name for name in names)))
-    if expected_interfaces is None:
-      return
-    # An interface whose block has declarations, also ones that were
-    # given up.
-    declared = [
-        interface for interface in self.model.interfaces
-        if interface.is_declared
-    ]
-    for name in expected_interfaces:
-      if all(interface.name != name for interface in declared):
-        self.reporter.error(
-            None, 'G4.6', "the build expects the interface '%s', and the IDL "
-            'files declare none of that name that has declarations' % name)
-    for interface in declared:
-      if interface.name not in expected_interfaces:
-        self.reporter.error(
-            interface.pos, 'G4.6',
-            "the interface '%s' is not in the list of interfaces "
-            'that the build expects' % interface.name)
 
   def _check_modules(self, support_modules):
     """R5.19: the modules of the binding crate have different names, and
@@ -1191,9 +1172,7 @@ class Analyzer:
       interface.taken_callbacks = in_order(taken)
       interface.passed_structs = in_order(passed)
 
-  def analyze(self,
-              expected_interfaces=None,
-              support_modules=DEFAULT_SUPPORT_MODULES):
+  def analyze(self, support_modules=DEFAULT_SUPPORT_MODULES):
     for file in self.model.files:
       for node in file.tree.interfaces:
         self._interface(file, node)
@@ -1202,7 +1181,7 @@ class Analyzer:
     self._check_names()
     self._check_modules(support_modules)
     self._check_glue_locals()
-    self._check_files(expected_interfaces)
+    self._check_files()
     self._collect_usage()
 
 
@@ -1223,7 +1202,6 @@ def _a(kind):
 def analyze(paths,
             include_root,
             reporter,
-            expected_interfaces=None,
             support_modules=DEFAULT_SUPPORT_MODULES):
   """Reads and checks the IDL files `paths`. Returns the model, or None if
     there is an error: `reporter` then has it."""
@@ -1234,5 +1212,5 @@ def analyze(paths,
   except SyntaxFailure as failure:
     reporter.diagnostics.append(failure.diagnostic)
     return None
-  analyzer.analyze(expected_interfaces, support_modules)
+  analyzer.analyze(support_modules)
   return None if reporter.error_count else analyzer.model

@@ -1,5 +1,0 @@
-// args: --interfaces=runtime
-// expect: 3: error: [G4.6]
-interface g4_6_interfaces_mismatch_extra {
-const uint32_t X = 1;
-}

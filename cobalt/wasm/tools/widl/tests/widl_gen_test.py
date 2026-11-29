@@ -47,11 +47,10 @@ _WIDE_FILES = (
 )
 
 
-def _run_all_outputs(include_root, interfaces, files, out_dir):
+def _run_all_outputs(include_root, files, out_dir):
   """Runs `widl_gen` writing C++, Rust, and description into `out_dir`."""
   argv = [
       '--include-root=' + include_root,
-      '--interfaces=' + interfaces,
       '--host-out-dir=' + os.path.join(out_dir, 'cpp'),
       '--guest-out-dir=' + os.path.join(out_dir, 'rust'),
       '--description-out=' + os.path.join(out_dir, 'binding_description.json'),
@@ -60,7 +59,7 @@ def _run_all_outputs(include_root, interfaces, files, out_dir):
 
 
 class WidlGenCliOptionsAndStatusTest(unittest.TestCase):
-  """G3.1 to G3.4, G4.6, G6.1: CLI options, exit codes 0/1/2, all-or-nothing."""
+  """G3.1 to G3.4, G6.1: CLI options, exit codes 0/1/2, all-or-nothing."""
 
   def test_exit_statuses_0_1_2_and_subprocess_entrypoint(self):
     # Real subprocess run for exit code 0 on check-only `wide`:
@@ -70,7 +69,6 @@ class WidlGenCliOptionsAndStatusTest(unittest.TestCase):
             '-B',
             testing_util.WIDL_GEN_PATH,
             '--include-root=' + testing_util.WIDE_DIR,
-            '--interfaces=runtime,wide',
         ] + list(_WIDE_FILES),
         capture_output=True,
         text=True,
@@ -171,8 +169,7 @@ class WidlGenCliOptionsAndStatusTest(unittest.TestCase):
 
       # Full output set for `zoo`:
       zoo_out = os.path.join(tmp, 'zoo_out')
-      rc, _, zoo_err = _run_all_outputs(testing_util.ZOO_DIR,
-                                        'runtime,shapes,zoo', _ZOO_FILES,
+      rc, _, zoo_err = _run_all_outputs(testing_util.ZOO_DIR, _ZOO_FILES,
                                         zoo_out)
       self.assertEqual(rc, 0, zoo_err)
       self.assertIn('[R6.43]', zoo_err)
@@ -199,7 +196,7 @@ class WidlGenCliOptionsAndStatusTest(unittest.TestCase):
               'rust/zoo_raw.rs',
           ])
 
-  def test_werror_interfaces_custom_dirs_and_failed_runs_write_nothing(self):
+  def test_werror_custom_dirs_and_failed_runs_write_nothing(self):
     with tempfile.TemporaryDirectory() as tmp:
       rt_path = os.path.join(tmp, 'runtime.widl')
       warn_path = os.path.join(tmp, 'wrong_file_name.widl')
@@ -220,7 +217,6 @@ class WidlGenCliOptionsAndStatusTest(unittest.TestCase):
       ok_out = os.path.join(tmp, 'ok_out')
       rc, _, err = testing_util.run_widl_gen_inproc([
           '--include-root=' + tmp,
-          '--interfaces=runtime,demo',
           '--gen-include-dir=alt/gen',
           '--core-include-dir=alt/core',
           '--rust-support-modules=sup_b,sup_a',
@@ -262,21 +258,7 @@ class WidlGenCliOptionsAndStatusTest(unittest.TestCase):
       self.assertIn('[R4.12]', err)
       self.assertEqual(os.listdir(werr_out), [])
 
-      # 3. With --interfaces mismatch (G4.6): exits 1 and writes nothing.
-      if_out = os.path.join(tmp, 'if_out')
-      os.makedirs(if_out)
-      rc, _, err = testing_util.run_widl_gen_inproc([
-          '--include-root=' + tmp,
-          '--interfaces=runtime',
-          '--host-out-dir=' + if_out,
-          rt_path,
-          warn_path,
-      ])
-      self.assertEqual(rc, 1)
-      self.assertIn('[G4.6]', err)
-      self.assertEqual(os.listdir(if_out), [])
-
-      # 4. Rule error (exit 1): output directory stays empty.
+      # 3. Rule error (exit 1): output directory stays empty.
       err_out = os.path.join(tmp, 'err_out')
       os.makedirs(err_out)
       rc, _, err = testing_util.run_widl_gen_inproc([
@@ -291,7 +273,7 @@ class WidlGenCliOptionsAndStatusTest(unittest.TestCase):
       self.assertIn('[R6.16]', err)
       self.assertEqual(os.listdir(err_out), [])
 
-      # 5. Missing formatter binary (exit 2): output directory stays empty.
+      # 4. Missing formatter binary (exit 2): output directory stays empty.
       fmt_out = os.path.join(tmp, 'fmt_out')
       os.makedirs(fmt_out)
       rc, _, _ = testing_util.run_widl_gen_inproc([
@@ -575,14 +557,14 @@ class DeterminismTests(unittest.TestCase):
     # In `wide` (wide -> runtime) and `zoo` (zoo -> shapes -> runtime), the
     # include graph fixes a unique topological order, so every permutation of
     # CLI inputs yields byte-for-byte identical outputs across all files.
-    for include_root, interfaces, files in (
-        (testing_util.WIDE_DIR, 'runtime,wide', _WIDE_FILES),
-        (testing_util.ZOO_DIR, 'runtime,shapes,zoo', _ZOO_FILES),
+    for include_root, files in (
+        (testing_util.WIDE_DIR, _WIDE_FILES),
+        (testing_util.ZOO_DIR, _ZOO_FILES),
     ):
       baseline = None
       for perm in itertools.permutations(files):
         with tempfile.TemporaryDirectory() as tmp:
-          rc, _, err = _run_all_outputs(include_root, interfaces, perm, tmp)
+          rc, _, err = _run_all_outputs(include_root, perm, tmp)
           self.assertEqual(rc, 0, err)
           tree = testing_util.collect_tree(tmp)
         if baseline is None:
@@ -619,8 +601,7 @@ class DeterminismTests(unittest.TestCase):
       trees = []
       for order in orders:
         with tempfile.TemporaryDirectory() as tmp:
-          rc, _, err = _run_all_outputs(src_dir, 'runtime,shapes,zoo,extra',
-                                        order, tmp)
+          rc, _, err = _run_all_outputs(src_dir, order, tmp)
           self.assertEqual(rc, 0, err)
           trees.append(testing_util.collect_tree(tmp))
 
@@ -680,10 +661,9 @@ class DeterminismTests(unittest.TestCase):
       with tempfile.TemporaryDirectory() as out1, \
            tempfile.TemporaryDirectory() as out1_rep, \
            tempfile.TemporaryDirectory() as out2:
-        r1, _, e1 = _run_all_outputs(src_dir, 'runtime,a,b,z', order_ab, out1)
-        r1r, _, e1r = _run_all_outputs(src_dir, 'runtime,a,b,z', order_ab,
-                                       out1_rep)
-        r2, _, e2 = _run_all_outputs(src_dir, 'runtime,a,b,z', order_ba, out2)
+        r1, _, e1 = _run_all_outputs(src_dir, order_ab, out1)
+        r1r, _, e1r = _run_all_outputs(src_dir, order_ab, out1_rep)
+        r2, _, e2 = _run_all_outputs(src_dir, order_ba, out2)
         self.assertEqual(r1, 0, e1)
         self.assertEqual(r1r, 0, e1r)
         self.assertEqual(r2, 0, e2)
@@ -740,10 +720,8 @@ class DeterminismTests(unittest.TestCase):
         lf_files.append(lf_dest)
         crlf_files.append(crlf_dest)
 
-      r_lf, _, e_lf = _run_all_outputs(lf_src, 'runtime,shapes,zoo', lf_files,
-                                       lf_out)
-      r_cr, _, e_cr = _run_all_outputs(crlf_src, 'runtime,shapes,zoo',
-                                       crlf_files, crlf_out)
+      r_lf, _, e_lf = _run_all_outputs(lf_src, lf_files, lf_out)
+      r_cr, _, e_cr = _run_all_outputs(crlf_src, crlf_files, crlf_out)
       self.assertEqual(r_lf, 0, e_lf)
       self.assertEqual(r_cr, 0, e_cr)
       self.assertEqual(

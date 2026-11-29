@@ -13,7 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 """Tests for v8_binding/description.py: what a binding description has to be
-(G11.1 of the generators document)."""
+(chapter 11 of the generators document)."""
 
 import copy
 import json

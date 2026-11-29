@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 """Reads and checks a binding description (chapter 3 of the engine binding
-document; G11.1 of the generators document).
+document; chapter 11 of the generators document).
 
 The binding description is all that an engine generator reads of the IDL.
 This file checks it, and gives its imports and its exports to the code that

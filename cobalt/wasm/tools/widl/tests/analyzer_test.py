@@ -38,7 +38,7 @@ from widl.diagnostics import Reporter
 
 
 class IncludeOrderAndFilesTest(unittest.TestCase):
-  """G4.2 to G4.6: file loading, include postorder, symlinks, `--interfaces`."""
+  """G4.2 to G4.5: file loading, include postorder, symlinks."""
 
   def test_include_postorder_and_interface_order_g4_5(self):
     files = {
@@ -98,27 +98,6 @@ class IncludeOrderAndFilesTest(unittest.TestCase):
     mod, rep = testing_util.analyze_files(files, order=order)
     self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
     self.assertEqual(len(mod.interfaces), n + 1)
-
-  def test_expected_interfaces_check_g4_6(self):
-    files = {
-        'runtime.widl': testing_util.runtime_text(),
-        'empty.widl': 'interface empty {}\n',
-        'demo.widl': 'interface demo { const uint32_t X = 1; }\n',
-    }
-    # Empty interfaces have `is_declared == False`, so G4.6 ignores them.
-    mod, rep = testing_util.analyze_files(
-        files, expected_interfaces=['runtime', 'demo'])
-    self.assertIsNotNone(mod, [d.format() for d in rep.diagnostics])
-
-    mod_missing, rep_missing = testing_util.analyze_files(
-        files, expected_interfaces=['runtime', 'demo', 'other'])
-    self.assertIsNone(mod_missing)
-    self.assertEqual([d.rule for d in rep_missing.diagnostics], ['G4.6'])
-
-    mod_extra, rep_extra = testing_util.analyze_files(
-        files, expected_interfaces=['runtime'])
-    self.assertIsNone(mod_extra)
-    self.assertEqual([d.rule for d in rep_extra.diagnostics], ['G4.6'])
 
 
 class ConstantExpressionTests(unittest.TestCase):
