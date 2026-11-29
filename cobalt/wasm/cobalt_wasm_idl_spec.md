@@ -945,7 +945,7 @@ In memory, a `string` or a variable-length array is a *pair* of two `uint32_t` w
 | `void close_session(Handle drm_system, ARRAY(uint8_t) session_id)` | `cobalt_drm.close_session` | `[i32 i32 i32] -> []` |
 | `int32_t get_metrics(Handle drm_system, ARRAY(uint8_t)* metrics)` | `cobalt_drm.get_metrics` | `[i32 i32 i32] -> [i32]` |
 | `uint32_t add_audio_samples(Handle media_store, ARRAY(AudioSample) samples, ARRAY(SampleId)* ids)` | `cobalt_media_store.add_audio_samples` | `[i32 i32 i32 i32 i32] -> [i32]` |
-| `bool update_audio_stream_info(Handle player, media::AudioStreamInfo stream_info)` | `cobalt_player.update_audio_stream_info` | `[i32 i32] -> [i32]` |
+| `void update_audio_stream_info(Handle player, media::AudioStreamInfo stream_info)` | `cobalt_player.update_audio_stream_info` | `[i32 i32] -> []` |
 | `void seek(Handle player, int64_t seek_to_timestamp)` | `cobalt_player.seek` | `[i32 i64] -> []` |
 | `bool set_playback_rate(Handle player, double playback_rate)` | `cobalt_player.set_playback_rate` | `[i32 f64] -> [i32]` |
 | `void get_info(Handle player, Info* info)` | `cobalt_player.get_info` | `[i32 i32] -> []` |

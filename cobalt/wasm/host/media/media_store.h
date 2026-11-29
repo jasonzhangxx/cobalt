@@ -24,8 +24,11 @@
 #include "base/containers/span.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/memory/weak_ptr.h"
 #include "cobalt/wasm/gen/host/drm_host.h"
 #include "cobalt/wasm/gen/host/media_store_host.h"
+#include "cobalt/wasm/gen/host/runtime_host.h"
+#include "cobalt/wasm/host/core/wasm_env.h"
 #include "cobalt/wasm/host/core/wasm_resource.h"
 #include "media/base/decoder_buffer.h"
 #include "starboard/drm.h"
@@ -98,6 +101,13 @@ class MediaStore final : public WasmResource {
     std::vector<SbDrmSubSampleMapping> subsample_mapping_;
   };
 
+  // The media store with `store_handle`. Null, with a line in the log, if it
+  // is not the handle of a media store: the guest can give any number. A
+  // player keeps the result: it is null from when the store is destroyed.
+  static base::WeakPtr<MediaStore> GetMediaStore(
+      WasmEnv& env,
+      CobaltRuntimeHandle store_handle);
+
   // Reserves `max_size` bytes of what the platform allows for all the stores
   // of the process together: the audio buffer budget of Starboard, and its
   // video buffer budget for the largest video that the device plays. If
@@ -152,6 +162,7 @@ class MediaStore final : public WasmResource {
   std::vector<Slot> slots_;
   // The indexes of the slots that are free.
   std::vector<uint32_t> free_slots_;
+  base::WeakPtrFactory<MediaStore> weak_factory_{this};
 };
 
 }  // namespace cobalt::wasm

@@ -15,7 +15,8 @@
 // The host code of the interface `media_store` (idl/media_store.widl): the
 // functions of its imports, which gen/host/media_store_host.h declares. Each
 // finds the MediaStore of the guest's handle, and calls the function of the
-// same name on it: the samples are in media_store.cc.
+// same name on it: the samples are in media_store.cc. An import with a handle
+// that is not one of a media store does nothing.
 
 #include "cobalt/wasm/gen/host/media_store_host.h"
 
@@ -25,26 +26,12 @@
 #include <utility>
 
 #include "base/containers/span.h"
-#include "base/logging.h"
+#include "base/memory/weak_ptr.h"
 #include "cobalt/wasm/gen/host/runtime_host.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
 #include "cobalt/wasm/host/media/media_store.h"
 
 namespace cobalt::wasm {
-
-namespace {
-
-// The media store with `handle`, or null: the guest can give any number. An
-// import with a handle that is not one of a media store does nothing.
-MediaStore* GetMediaStore(const WasmEnvPtr& env, CobaltRuntimeHandle handle) {
-  auto* store =
-      static_cast<MediaStore*>(env->GetResource(handle, MediaStore::kType));
-  LOG_IF(ERROR, !store) << "media_store: " << handle
-                        << " is not the handle of a media store.";
-  return store;
-}
-
-}  // namespace
 
 // The env owns the media store. 0 if the platform does not allow a store of
 // `max_size` bytes: the object is destroyed here.
@@ -57,43 +44,47 @@ CobaltRuntimeHandle cobalt_media_store_create(const WasmEnvPtr& env,
   return env->AddResource(std::move(store));
 }
 
-// Does nothing if `media_store` is not the handle of a media store.
+// Does nothing if `store_handle` is not the handle of a media store.
 void cobalt_media_store_destroy(const WasmEnvPtr& env,
-                                CobaltRuntimeHandle media_store) {
-  env->RemoveResource(media_store, MediaStore::kType);
+                                CobaltRuntimeHandle store_handle) {
+  env->RemoveResource(store_handle, MediaStore::kType);
 }
 
 uint32_t cobalt_media_store_add_audio_samples(
     const WasmEnvPtr& env,
-    CobaltRuntimeHandle media_store,
+    CobaltRuntimeHandle store_handle,
     base::span<const CobaltMediaStoreAudioSample> samples,
     base::span<CobaltMediaStoreSampleId> ids) {
-  MediaStore* store = GetMediaStore(env, media_store);
+  const base::WeakPtr<MediaStore> store =
+      MediaStore::GetMediaStore(*env, store_handle);
   return store ? store->AddAudioSamples(samples, ids) : 0;
 }
 
 uint32_t cobalt_media_store_add_video_samples(
     const WasmEnvPtr& env,
-    CobaltRuntimeHandle media_store,
+    CobaltRuntimeHandle store_handle,
     base::span<const CobaltMediaStoreVideoSample> samples,
     base::span<CobaltMediaStoreSampleId> ids) {
-  MediaStore* store = GetMediaStore(env, media_store);
+  const base::WeakPtr<MediaStore> store =
+      MediaStore::GetMediaStore(*env, store_handle);
   return store ? store->AddVideoSamples(samples, ids) : 0;
 }
 
 void cobalt_media_store_remove_samples(
     const WasmEnvPtr& env,
-    CobaltRuntimeHandle media_store,
+    CobaltRuntimeHandle store_handle,
     base::span<const CobaltMediaStoreSampleId> samples) {
-  MediaStore* store = GetMediaStore(env, media_store);
+  const base::WeakPtr<MediaStore> store =
+      MediaStore::GetMediaStore(*env, store_handle);
   if (store) {
     store->RemoveSamples(samples);
   }
 }
 
 int32_t cobalt_media_store_get_bytes_in_use(const WasmEnvPtr& env,
-                                            CobaltRuntimeHandle media_store) {
-  MediaStore* store = GetMediaStore(env, media_store);
+                                            CobaltRuntimeHandle store_handle) {
+  const base::WeakPtr<MediaStore> store =
+      MediaStore::GetMediaStore(*env, store_handle);
   return store ? store->GetBytesInUse() : 0;
 }
 

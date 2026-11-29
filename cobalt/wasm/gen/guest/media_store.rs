@@ -39,8 +39,8 @@ use crate::runtime::CobaltRuntimeHandle;
 
 // Names a sample of a media store. The store gives it when the sample is
 // added, and it means nothing to another store. It is not a Handle. The id
-// of a sample that was removed can be the id of a sample that is added much
-// later.
+// of a sample that was removed can be the id of a sample that is added
+// later: at the soonest, the 4,095th sample that takes its place.
 pub type CobaltMediaStoreSampleId = u32;
 
 // Not the id of a sample.
@@ -126,9 +126,9 @@ pub fn cobalt_media_store_destroy(media_store: CobaltRuntimeHandle) {
 // each sample that is added, in the order of `samples`. The result is how
 // many samples were added, from the first one. It is less than the count of
 // `samples` if `ids` has no room for one more id, if the store has no room
-// for the next sample, or if the next sample is not valid: its buffer is
-// empty, or its `drm_info` has more than one element, or one that is not
-// valid.
+// for the next sample or has 1,048,576 samples, or if the next sample is not
+// valid: its buffer is empty, or its `drm_info` has more than one element,
+// or one that is not valid.
 // MODULE_IMPORT uint32_t add_audio_samples(Handle media_store,
 //                                          ARRAY(AudioSample) samples,
 //                                          ARRAY(SampleId)* ids);
@@ -169,7 +169,7 @@ pub fn cobalt_media_store_remove_samples(
 
 // Gives the bytes of the samples that are in the store: those of their
 // buffers and of their side data. The store has room for a sample that has
-// at most `max_size` less this.
+// at most `max_size` less this, if it has fewer than 1,048,576 samples.
 // MODULE_IMPORT int32_t get_bytes_in_use(Handle media_store);
 pub fn cobalt_media_store_get_bytes_in_use(media_store: CobaltRuntimeHandle) -> i32 {
     media_store_glue::cobalt_media_store_get_bytes_in_use(media_store)

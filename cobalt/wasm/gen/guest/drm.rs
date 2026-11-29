@@ -112,6 +112,7 @@ pub enum CobaltDrmEncryptionScheme {
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct CobaltDrmEncryptionPattern {
+    // Each is at most 2147483647.
     pub crypt_byte_block: u32,
     pub skip_byte_block: u32,
 }

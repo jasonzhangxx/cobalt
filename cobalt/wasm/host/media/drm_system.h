@@ -44,10 +44,11 @@ class DrmSystem final : public WasmResource {
  public:
   static constexpr WasmResourceType kType = WasmResourceType::kDrmSystem;
 
-  // The SbDrmSystem of the DRM system with `handle`, for a player that uses
-  // it. kSbDrmSystemInvalid if `handle` is not the handle of a DRM system:
+  // The SbDrmSystem of the DRM system with `drm_system_handle`, for a player
+  // that uses it. kSbDrmSystemInvalid if it is not the handle of a DRM system:
   // the guest can give any number.
-  static SbDrmSystem GetSbDrmSystem(WasmEnv& env, CobaltRuntimeHandle handle);
+  static SbDrmSystem GetSbDrmSystem(WasmEnv& env,
+                                    CobaltRuntimeHandle drm_system_handle);
 
   // Asks Starboard for a DRM system of `key_system`. The callbacks run from
   // tasks on the instance's thread. `env` is not null. If is_valid() is

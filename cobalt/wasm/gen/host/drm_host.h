@@ -116,6 +116,7 @@ enum CobaltDrmEncryptionScheme : uint32_t {
 
 // The encryption pattern of a sample, as ISO/IEC 23001 part 7 defines it.
 struct CobaltDrmEncryptionPattern {
+  // Each is at most 2147483647.
   uint32_t crypt_byte_block;
   uint32_t skip_byte_block;
 };

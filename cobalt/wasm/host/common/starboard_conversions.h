@@ -24,8 +24,10 @@
 
 #include "cobalt/wasm/gen/host/drm_host.h"
 #include "cobalt/wasm/gen/host/media_host.h"
+#include "cobalt/wasm/gen/host/player_host.h"
 #include "starboard/drm.h"
 #include "starboard/media.h"
+#include "starboard/player.h"
 
 // Conversions between the types of the Cobalt Wasm IDL (gen/host/*_host.h)
 // and the types of Starboard, for the host code of media, drm and player.
@@ -53,6 +55,14 @@ std::vector<uint8_t> FromSbBytes(const void* data, int size);
 // IDL to Starboard.
 
 SbMediaVideoCodec ToSbMediaVideoCodec(CobaltMediaVideoCodec codec);
+SbMediaAudioCodec ToSbMediaAudioCodec(CobaltMediaAudioCodec codec);
+SbPlayerOutputMode ToSbPlayerOutputMode(CobaltPlayerOutputMode output_mode);
+
+// The color metadata of a video stream. For a number that an enum of
+// Starboard does not have, it gives the "unknown" or the "unspecified" value
+// of the enum. It gives 8 bits for a channel if the bits are not 10 or 12.
+void ToSbMediaColorMetadata(const CobaltMediaColorMetadata& from,
+                            SbMediaColorMetadata* to);
 
 // The DRM info of a sample of `sample_size` bytes, for Starboard.
 // `subsample_mapping` gets the subsamples that have bytes, and `to` points at
@@ -78,6 +88,11 @@ CobaltDrmStatus FromSbDrmStatus(SbDrmStatus status);
 CobaltDrmSessionRequestType FromSbDrmSessionRequestType(
     SbDrmSessionRequestType type);
 CobaltDrmKeyStatus FromSbDrmKeyStatus(SbDrmKeyStatus status);
+
+CobaltPlayerState FromSbPlayerState(SbPlayerState state);
+CobaltPlayerError FromSbPlayerError(SbPlayerError error);
+CobaltPlayerOutputMode FromSbPlayerOutputMode(SbPlayerOutputMode output_mode);
+void FromSbPlayerInfo(const SbPlayerInfo& from, CobaltPlayerInfo* to);
 
 }  // namespace cobalt::wasm
 

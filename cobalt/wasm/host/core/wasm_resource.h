@@ -26,6 +26,8 @@ enum class WasmResourceType : uint16_t {
   kSystemTimer = 1,
   kDrmSystem = 2,
   kMediaStore = 3,
+  kPlayer = 4,
+  kVideoSurface = 5,  // No class has it yet.
 };
 
 // Something that host code creates for an instance, and that the guest names

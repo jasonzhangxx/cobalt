@@ -216,8 +216,10 @@ MediaStore::Sample::~Sample() {
   if (media_memory_ != ::media::DecoderBuffer::Allocator::kInvalidHandle) {
     // The media allocator of the process is there for as long as the process
     // is: ~DecoderBuffer() gives its memory back in the same way.
-    ::media::DecoderBuffer::Allocator::Get()->Free(ToDemuxerStreamType(type_),
-                                                   media_memory_, buffer_size_);
+    ::media::DecoderBuffer::Allocator* allocator =
+        ::media::DecoderBuffer::Allocator::Get();
+    CHECK(allocator);
+    allocator->Free(ToDemuxerStreamType(type_), media_memory_, buffer_size_);
   }
 }
 
@@ -232,6 +234,19 @@ void MediaStore::Sample::FillSbSampleInfo(SbPlayerSampleInfo* info) {
   info->buffer_size = static_cast<int>(buffer_size_);
   info->timestamp = timestamp_;
   info->drm_info = is_encrypted_ ? &sb_drm_info_ : nullptr;
+}
+
+// static
+base::WeakPtr<MediaStore> MediaStore::GetMediaStore(
+    WasmEnv& env,
+    CobaltRuntimeHandle store_handle) {
+  auto* store = static_cast<MediaStore*>(env.GetResource(store_handle, kType));
+  if (!store) {
+    LOG(ERROR) << "media_store: " << store_handle
+               << " is not the handle of a media store.";
+    return nullptr;
+  }
+  return store->weak_factory_.GetWeakPtr();
 }
 
 MediaStore::MediaStore(int32_t max_size) : WasmResource(kType) {

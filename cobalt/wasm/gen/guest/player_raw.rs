@@ -78,12 +78,11 @@ unsafe extern "C" {
     #[link_name = "seek"]
     pub(crate) fn cobalt_player_seek(player: u32, seek_to_timestamp: u64);
     #[link_name = "update_audio_stream_info"]
-    pub(crate) fn cobalt_player_update_audio_stream_info(player: u32, stream_info: u32) -> u32;
+    pub(crate) fn cobalt_player_update_audio_stream_info(player: u32, stream_info: u32);
     #[link_name = "update_video_stream_info"]
-    pub(crate) fn cobalt_player_update_video_stream_info(player: u32, stream_info: u32) -> u32;
+    pub(crate) fn cobalt_player_update_video_stream_info(player: u32, stream_info: u32);
     #[link_name = "write_samples"]
-    pub(crate) fn cobalt_player_write_samples(player: u32, samples: u32, samples_count: u32)
-        -> u32;
+    pub(crate) fn cobalt_player_write_samples(player: u32, samples: u32, samples_count: u32);
     #[link_name = "write_end_of_stream"]
     pub(crate) fn cobalt_player_write_end_of_stream(player: u32, media_type: u32);
     #[link_name = "set_bounds"]

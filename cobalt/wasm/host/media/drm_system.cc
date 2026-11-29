@@ -43,9 +43,10 @@ int32_t NextTicket(int32_t& next_ticket) {
 
 // static
 SbDrmSystem DrmSystem::GetSbDrmSystem(WasmEnv& env,
-                                      CobaltRuntimeHandle handle) {
-  auto* system = static_cast<DrmSystem*>(env.GetResource(handle, kType));
-  return system ? system->sb_drm_system_ : kSbDrmSystemInvalid;
+                                      CobaltRuntimeHandle drm_system_handle) {
+  auto* drm_system =
+      static_cast<DrmSystem*>(env.GetResource(drm_system_handle, kType));
+  return drm_system ? drm_system->sb_drm_system_ : kSbDrmSystemInvalid;
 }
 
 DrmSystem::DrmSystem(

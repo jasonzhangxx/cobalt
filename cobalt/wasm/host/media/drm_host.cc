@@ -36,14 +36,16 @@ namespace cobalt::wasm {
 
 namespace {
 
-// The DRM system with `handle`, or null: the guest can give any number. An
-// import with a handle that is not one of a DRM system does nothing.
-DrmSystem* GetDrmSystem(const WasmEnvPtr& env, CobaltRuntimeHandle handle) {
-  auto* system =
-      static_cast<DrmSystem*>(env->GetResource(handle, DrmSystem::kType));
-  LOG_IF(ERROR, !system) << "drm: " << handle
-                         << " is not the handle of a DRM system.";
-  return system;
+// The DRM system with `drm_system_handle`, or null: the guest can give any
+// number. An import with a handle that is not one of a DRM system does
+// nothing.
+DrmSystem* GetDrmSystem(const WasmEnvPtr& env,
+                        CobaltRuntimeHandle drm_system_handle) {
+  auto* drm_system = static_cast<DrmSystem*>(
+      env->GetResource(drm_system_handle, DrmSystem::kType));
+  LOG_IF(ERROR, !drm_system)
+      << "drm: " << drm_system_handle << " is not the handle of a DRM system.";
+  return drm_system;
 }
 
 }  // namespace
@@ -59,74 +61,74 @@ CobaltRuntimeHandle cobalt_drm_create_system(
     CobaltDrmServerCertificateUpdatedCallback
         server_certificate_updated_callback,
     CobaltDrmSessionClosedCallback session_closed_callback) {
-  auto system = std::make_unique<DrmSystem>(
+  auto drm_system = std::make_unique<DrmSystem>(
       env, ToCString(key_system), std::move(update_request_callback),
       std::move(session_updated_callback),
       std::move(key_statuses_changed_callback),
       std::move(server_certificate_updated_callback),
       std::move(session_closed_callback));
-  if (!system->is_valid()) {
+  if (!drm_system->is_valid()) {
     return COBALT_RUNTIME_INVALID_HANDLE;
   }
-  return env->AddResource(std::move(system));
+  return env->AddResource(std::move(drm_system));
 }
 
 int32_t cobalt_drm_generate_session_update_request(
     const WasmEnvPtr& env,
-    CobaltRuntimeHandle drm_system,
+    CobaltRuntimeHandle drm_system_handle,
     std::string_view init_data_type,
     base::span<const uint8_t> initialization_data) {
-  DrmSystem* system = GetDrmSystem(env, drm_system);
-  return system ? system->GenerateSessionUpdateRequest(init_data_type,
-                                                       initialization_data)
-                : COBALT_DRM_TICKET_INVALID;
+  DrmSystem* drm_system = GetDrmSystem(env, drm_system_handle);
+  return drm_system ? drm_system->GenerateSessionUpdateRequest(
+                          init_data_type, initialization_data)
+                    : COBALT_DRM_TICKET_INVALID;
 }
 
 int32_t cobalt_drm_update_session(const WasmEnvPtr& env,
-                                  CobaltRuntimeHandle drm_system,
+                                  CobaltRuntimeHandle drm_system_handle,
                                   base::span<const uint8_t> key,
                                   base::span<const uint8_t> session_id) {
-  DrmSystem* system = GetDrmSystem(env, drm_system);
-  return system ? system->UpdateSession(key, session_id)
-                : COBALT_DRM_TICKET_INVALID;
+  DrmSystem* drm_system = GetDrmSystem(env, drm_system_handle);
+  return drm_system ? drm_system->UpdateSession(key, session_id)
+                    : COBALT_DRM_TICKET_INVALID;
 }
 
 void cobalt_drm_close_session(const WasmEnvPtr& env,
-                              CobaltRuntimeHandle drm_system,
+                              CobaltRuntimeHandle drm_system_handle,
                               base::span<const uint8_t> session_id) {
-  DrmSystem* system = GetDrmSystem(env, drm_system);
-  if (system) {
-    system->CloseSession(session_id);
+  DrmSystem* drm_system = GetDrmSystem(env, drm_system_handle);
+  if (drm_system) {
+    drm_system->CloseSession(session_id);
   }
 }
 
 bool cobalt_drm_is_server_certificate_updatable(
     const WasmEnvPtr& env,
-    CobaltRuntimeHandle drm_system) {
-  DrmSystem* system = GetDrmSystem(env, drm_system);
-  return system && system->IsServerCertificateUpdatable();
+    CobaltRuntimeHandle drm_system_handle) {
+  DrmSystem* drm_system = GetDrmSystem(env, drm_system_handle);
+  return drm_system && drm_system->IsServerCertificateUpdatable();
 }
 
 int32_t cobalt_drm_update_server_certificate(
     const WasmEnvPtr& env,
-    CobaltRuntimeHandle drm_system,
+    CobaltRuntimeHandle drm_system_handle,
     base::span<const uint8_t> certificate) {
-  DrmSystem* system = GetDrmSystem(env, drm_system);
-  return system ? system->UpdateServerCertificate(certificate)
-                : COBALT_DRM_TICKET_INVALID;
+  DrmSystem* drm_system = GetDrmSystem(env, drm_system_handle);
+  return drm_system ? drm_system->UpdateServerCertificate(certificate)
+                    : COBALT_DRM_TICKET_INVALID;
 }
 
 int32_t cobalt_drm_get_metrics(const WasmEnvPtr& env,
-                               CobaltRuntimeHandle drm_system,
+                               CobaltRuntimeHandle drm_system_handle,
                                base::span<uint8_t> metrics) {
-  DrmSystem* system = GetDrmSystem(env, drm_system);
-  return system ? system->GetMetrics(metrics) : -1;
+  DrmSystem* drm_system = GetDrmSystem(env, drm_system_handle);
+  return drm_system ? drm_system->GetMetrics(metrics) : -1;
 }
 
-// Does nothing if `drm_system` is not the handle of a DRM system.
+// Does nothing if `drm_system_handle` is not the handle of a DRM system.
 void cobalt_drm_destroy_system(const WasmEnvPtr& env,
-                               CobaltRuntimeHandle drm_system) {
-  env->RemoveResource(drm_system, DrmSystem::kType);
+                               CobaltRuntimeHandle drm_system_handle) {
+  env->RemoveResource(drm_system_handle, DrmSystem::kType);
 }
 
 }  // namespace cobalt::wasm

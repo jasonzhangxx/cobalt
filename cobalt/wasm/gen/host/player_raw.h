@@ -48,16 +48,16 @@ void cobalt_player_destroy(WasmEnv& env, uint32_t player);
 void cobalt_player_seek(WasmEnv& env,
                         uint32_t player,
                         uint64_t seek_to_timestamp);
-uint32_t cobalt_player_update_audio_stream_info(WasmEnv& env,
-                                                uint32_t player,
-                                                uint32_t stream_info);
-uint32_t cobalt_player_update_video_stream_info(WasmEnv& env,
-                                                uint32_t player,
-                                                uint32_t stream_info);
-uint32_t cobalt_player_write_samples(WasmEnv& env,
-                                     uint32_t player,
-                                     uint32_t samples,
-                                     uint32_t samples_count);
+void cobalt_player_update_audio_stream_info(WasmEnv& env,
+                                            uint32_t player,
+                                            uint32_t stream_info);
+void cobalt_player_update_video_stream_info(WasmEnv& env,
+                                            uint32_t player,
+                                            uint32_t stream_info);
+void cobalt_player_write_samples(WasmEnv& env,
+                                 uint32_t player,
+                                 uint32_t samples,
+                                 uint32_t samples_count);
 void cobalt_player_write_end_of_stream(WasmEnv& env,
                                        uint32_t player,
                                        uint32_t media_type);

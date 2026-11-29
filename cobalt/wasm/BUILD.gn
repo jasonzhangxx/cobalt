@@ -41,9 +41,6 @@ source_set("host") {
     "host/system/system_host.cc",
     "host/system/timer.cc",
     "host/system/timer.h",
-
-    # Stubs of the imports whose host code is not written yet.
-    "host/stub/player_stub.cc",
   ]
   sources += cobalt_wasm_gen_host_sources
 
@@ -62,6 +59,9 @@ source_set("host") {
       "host/media/media_store.cc",
       "host/media/media_store.h",
       "host/media/media_store_host.cc",
+      "host/media/player.cc",
+      "host/media/player.h",
+      "host/media/player_host.cc",
     ]
     deps += [
       "//media",
@@ -73,6 +73,7 @@ source_set("host") {
       "host/stub/drm_stub.cc",
       "host/stub/media_store_stub.cc",
       "host/stub/media_stub.cc",
+      "host/stub/player_stub.cc",
     ]
   }
 }

@@ -12,11 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Stubs of the imports of the interface `player` (idl/player.widl), so that
-// the generated code links while the host code of the interface is not
-// written. Each logs once that it is not implemented. No player is made:
-// create() gives the handle 0, and no callback ever runs. The host code of
-// `player` replaces this file.
+// Stubs of the imports of the interface `player` (idl/player.widl), for a
+// build that has no Starboard media: `use_starboard_media` is false. With
+// Starboard media, host/media/player_host.cc has the host code of the
+// interface, and this file is not built. Each stub logs once that it is not
+// implemented. No player is made: create() gives the handle 0, and no
+// callback ever runs.
 
 #include <stdint.h>
 
@@ -67,31 +68,26 @@ void cobalt_player_seek(const WasmEnvPtr& env,
   NOTIMPLEMENTED_LOG_ONCE();
 }
 
-// false: the player can't take the stream info.
-bool cobalt_player_update_audio_stream_info(
+void cobalt_player_update_audio_stream_info(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle player,
     const CobaltMediaAudioStreamInfo& stream_info) {
   NOTIMPLEMENTED_LOG_ONCE();
-  return false;
 }
 
-// false: the player can't take the stream info.
-bool cobalt_player_update_video_stream_info(
+void cobalt_player_update_video_stream_info(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle player,
     const CobaltMediaVideoStreamInfo& stream_info) {
   NOTIMPLEMENTED_LOG_ONCE();
-  return false;
 }
 
-// false: nothing is written.
-bool cobalt_player_write_samples(
+// Nothing is written.
+void cobalt_player_write_samples(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle player,
     base::span<const CobaltMediaStoreSampleId> samples) {
   NOTIMPLEMENTED_LOG_ONCE();
-  return false;
 }
 
 void cobalt_player_write_end_of_stream(const WasmEnvPtr& env,

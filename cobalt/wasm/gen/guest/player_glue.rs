@@ -208,53 +208,50 @@ pub(crate) fn cobalt_player_seek(player: CobaltRuntimeHandle, seek_to_timestamp:
     unsafe { player_raw::cobalt_player_seek(player, seek_to_timestamp as u64) }
 }
 
-// MODULE_IMPORT bool update_audio_stream_info(
+// MODULE_IMPORT void update_audio_stream_info(
 //     Handle player, media::AudioStreamInfo stream_info);
 pub(crate) fn cobalt_player_update_audio_stream_info(
     player: CobaltRuntimeHandle,
     stream_info: &CobaltMediaAudioStreamInfo<'_>,
-) -> bool {
+) {
     // SAFETY: the addresses are valid for the call (R12.4, R12.5).
-    let result_ = unsafe {
+    unsafe {
         player_raw::cobalt_player_update_audio_stream_info(
             player,
             stream_info as *const CobaltMediaAudioStreamInfo<'_> as u32,
         )
-    };
-    result_ != 0
+    }
 }
 
-// MODULE_IMPORT bool update_video_stream_info(
+// MODULE_IMPORT void update_video_stream_info(
 //     Handle player, media::VideoStreamInfo stream_info);
 pub(crate) fn cobalt_player_update_video_stream_info(
     player: CobaltRuntimeHandle,
     stream_info: &CobaltMediaVideoStreamInfo<'_>,
-) -> bool {
+) {
     // SAFETY: the addresses are valid for the call (R12.4, R12.5).
-    let result_ = unsafe {
+    unsafe {
         player_raw::cobalt_player_update_video_stream_info(
             player,
             stream_info as *const CobaltMediaVideoStreamInfo<'_> as u32,
         )
-    };
-    result_ != 0
+    }
 }
 
-// MODULE_IMPORT bool write_samples(Handle player,
+// MODULE_IMPORT void write_samples(Handle player,
 //                                  ARRAY(media_store::SampleId) samples);
 pub(crate) fn cobalt_player_write_samples(
     player: CobaltRuntimeHandle,
     samples: &[CobaltMediaStoreSampleId],
-) -> bool {
+) {
     // SAFETY: the addresses are valid for the call (R12.4, R12.5).
-    let result_ = unsafe {
+    unsafe {
         player_raw::cobalt_player_write_samples(
             player,
             samples.as_ptr() as u32,
             samples.len() as u32,
         )
-    };
-    result_ != 0
+    }
 }
 
 // MODULE_IMPORT void write_end_of_stream(Handle player,

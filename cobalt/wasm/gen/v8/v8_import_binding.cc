@@ -445,46 +445,43 @@ void cobalt_player_seek(v8::Local<v8::Object> receiver_,
   raw::cobalt_player_seek(*env_, player, seek_to_timestamp);
 }
 
-// cobalt_player.update_audio_stream_info: [i32 i32] -> [i32]
-uint32_t cobalt_player_update_audio_stream_info(
+// cobalt_player.update_audio_stream_info: [i32 i32] -> []
+void cobalt_player_update_audio_stream_info(
     v8::Local<v8::Object> receiver_,
     uint32_t player,
     uint32_t stream_info,
     v8::FastApiCallbackOptions& options_) {
   V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
   if (!env_) {
-    return 0;
+    return;
   }
-  return raw::cobalt_player_update_audio_stream_info(*env_, player,
-                                                     stream_info);
+  raw::cobalt_player_update_audio_stream_info(*env_, player, stream_info);
 }
 
-// cobalt_player.update_video_stream_info: [i32 i32] -> [i32]
-uint32_t cobalt_player_update_video_stream_info(
+// cobalt_player.update_video_stream_info: [i32 i32] -> []
+void cobalt_player_update_video_stream_info(
     v8::Local<v8::Object> receiver_,
     uint32_t player,
     uint32_t stream_info,
     v8::FastApiCallbackOptions& options_) {
   V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
   if (!env_) {
-    return 0;
+    return;
   }
-  return raw::cobalt_player_update_video_stream_info(*env_, player,
-                                                     stream_info);
+  raw::cobalt_player_update_video_stream_info(*env_, player, stream_info);
 }
 
-// cobalt_player.write_samples: [i32 i32 i32] -> [i32]
-uint32_t cobalt_player_write_samples(v8::Local<v8::Object> receiver_,
-                                     uint32_t player,
-                                     uint32_t samples,
-                                     uint32_t samples_count,
-                                     v8::FastApiCallbackOptions& options_) {
+// cobalt_player.write_samples: [i32 i32 i32] -> []
+void cobalt_player_write_samples(v8::Local<v8::Object> receiver_,
+                                 uint32_t player,
+                                 uint32_t samples,
+                                 uint32_t samples_count,
+                                 v8::FastApiCallbackOptions& options_) {
   V8WasmEnv* env_ = V8WasmEnv::FromOptions(options_);
   if (!env_) {
-    return 0;
+    return;
   }
-  return raw::cobalt_player_write_samples(*env_, player, samples,
-                                          samples_count);
+  raw::cobalt_player_write_samples(*env_, player, samples, samples_count);
 }
 
 // cobalt_player.write_end_of_stream: [i32 i32] -> []
@@ -1208,7 +1205,7 @@ void cobalt_player_seek(const v8::FunctionCallbackInfo<v8::Value>& info_) {
   raw::cobalt_player_seek(*env_, player, seek_to_timestamp);
 }
 
-// cobalt_player.update_audio_stream_info: [i32 i32] -> [i32]
+// cobalt_player.update_audio_stream_info: [i32 i32] -> []
 void cobalt_player_update_audio_stream_info(
     const v8::FunctionCallbackInfo<v8::Value>& info_) {
   v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
@@ -1222,14 +1219,12 @@ void cobalt_player_update_audio_stream_info(
   // instance down.
   V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
   if (!env_) {
-    SetResult(info_, uint32_t{0});
     return;
   }
-  SetResult(info_, raw::cobalt_player_update_audio_stream_info(*env_, player,
-                                                               stream_info));
+  raw::cobalt_player_update_audio_stream_info(*env_, player, stream_info);
 }
 
-// cobalt_player.update_video_stream_info: [i32 i32] -> [i32]
+// cobalt_player.update_video_stream_info: [i32 i32] -> []
 void cobalt_player_update_video_stream_info(
     const v8::FunctionCallbackInfo<v8::Value>& info_) {
   v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
@@ -1243,14 +1238,12 @@ void cobalt_player_update_video_stream_info(
   // instance down.
   V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
   if (!env_) {
-    SetResult(info_, uint32_t{0});
     return;
   }
-  SetResult(info_, raw::cobalt_player_update_video_stream_info(*env_, player,
-                                                               stream_info));
+  raw::cobalt_player_update_video_stream_info(*env_, player, stream_info);
 }
 
-// cobalt_player.write_samples: [i32 i32 i32] -> [i32]
+// cobalt_player.write_samples: [i32 i32 i32] -> []
 void cobalt_player_write_samples(
     const v8::FunctionCallbackInfo<v8::Value>& info_) {
   v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
@@ -1266,11 +1259,9 @@ void cobalt_player_write_samples(
   // instance down.
   V8WasmEnv* env_ = V8WasmEnv::FromV8Info(info_);
   if (!env_) {
-    SetResult(info_, uint32_t{0});
     return;
   }
-  SetResult(info_, raw::cobalt_player_write_samples(*env_, player, samples,
-                                                    samples_count));
+  raw::cobalt_player_write_samples(*env_, player, samples, samples_count);
 }
 
 // cobalt_player.write_end_of_stream: [i32 i32] -> []

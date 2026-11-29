@@ -52,6 +52,83 @@ SbMediaVideoCodec ToSbMediaVideoCodec(CobaltMediaVideoCodec codec) {
              : kSbMediaVideoCodecNone;
 }
 
+SbMediaAudioCodec ToSbMediaAudioCodec(CobaltMediaAudioCodec codec) {
+  // IAMF is the last codec of the enum.
+  return codec <= COBALT_MEDIA_AUDIO_CODEC_IAMF
+             ? static_cast<SbMediaAudioCodec>(codec)
+             : kSbMediaAudioCodecNone;
+}
+
+SbPlayerOutputMode ToSbPlayerOutputMode(CobaltPlayerOutputMode output_mode) {
+  // INVALID is the last output mode of the enum.
+  return output_mode <= COBALT_PLAYER_OUTPUT_MODE_INVALID
+             ? static_cast<SbPlayerOutputMode>(output_mode)
+             : kSbPlayerOutputModeInvalid;
+}
+
+void ToSbMediaColorMetadata(const CobaltMediaColorMetadata& from,
+                            SbMediaColorMetadata* to) {
+  *to = {};
+  // Starboard gets 8, 10 or 12 bits: its Android code ends the process for
+  // another number. 0 is "not given", and it and every other number become 8
+  // bits, which the MSE path gives if it does not know them.
+  to->bits_per_channel =
+      from.bits_per_channel == 10 || from.bits_per_channel == 12
+          ? from.bits_per_channel
+          : 8;
+  to->chroma_subsampling_horizontal = from.chroma_subsampling_horizontal;
+  to->chroma_subsampling_vertical = from.chroma_subsampling_vertical;
+  to->cb_subsampling_horizontal = from.cb_subsampling_horizontal;
+  to->cb_subsampling_vertical = from.cb_subsampling_vertical;
+  to->chroma_siting_horizontal = from.chroma_siting_horizontal;
+  to->chroma_siting_vertical = from.chroma_siting_vertical;
+
+  const CobaltMediaMasteringMetadata& mastering = from.mastering_metadata;
+  to->mastering_metadata.primary_r_chromaticity_x =
+      mastering.primary_r_chromaticity_x;
+  to->mastering_metadata.primary_r_chromaticity_y =
+      mastering.primary_r_chromaticity_y;
+  to->mastering_metadata.primary_g_chromaticity_x =
+      mastering.primary_g_chromaticity_x;
+  to->mastering_metadata.primary_g_chromaticity_y =
+      mastering.primary_g_chromaticity_y;
+  to->mastering_metadata.primary_b_chromaticity_x =
+      mastering.primary_b_chromaticity_x;
+  to->mastering_metadata.primary_b_chromaticity_y =
+      mastering.primary_b_chromaticity_y;
+  to->mastering_metadata.white_point_chromaticity_x =
+      mastering.white_point_chromaticity_x;
+  to->mastering_metadata.white_point_chromaticity_y =
+      mastering.white_point_chromaticity_y;
+  to->mastering_metadata.luminance_max = mastering.luminance_max;
+  to->mastering_metadata.luminance_min = mastering.luminance_min;
+
+  to->max_cll = from.max_cll;
+  to->max_fall = from.max_fall;
+
+  // Each of the four enums has its standard values from 0 up, and the first
+  // two have three or four values of their own from 1000 up.
+  to->primaries = from.primaries <= COBALT_MEDIA_PRIMARY_ID_SMPTE_ST432_1 ||
+                          (from.primaries >= COBALT_MEDIA_PRIMARY_ID_UNKNOWN &&
+                           from.primaries <= COBALT_MEDIA_PRIMARY_ID_CUSTOM)
+                      ? static_cast<SbMediaPrimaryId>(from.primaries)
+                      : kSbMediaPrimaryIdUnknown;
+  to->transfer = from.transfer <= COBALT_MEDIA_TRANSFER_ID_ARIB_STD_B67 ||
+                         (from.transfer >= COBALT_MEDIA_TRANSFER_ID_UNKNOWN &&
+                          from.transfer <= COBALT_MEDIA_TRANSFER_ID_CUSTOM)
+                     ? static_cast<SbMediaTransferId>(from.transfer)
+                     : kSbMediaTransferIdUnknown;
+  to->matrix = from.matrix <= COBALT_MEDIA_MATRIX_ID_YDZDX ||
+                       from.matrix == COBALT_MEDIA_MATRIX_ID_INVALID
+                   ? static_cast<SbMediaMatrixId>(from.matrix)
+                   : kSbMediaMatrixIdUnspecified;
+  to->range = from.range <= COBALT_MEDIA_RANGE_ID_DERIVED
+                  ? static_cast<SbMediaRangeId>(from.range)
+                  : kSbMediaRangeIdUnspecified;
+
+  base::span(to->custom_primary_matrix).copy_from(from.custom_primary_matrix);
+}
+
 bool ToSbDrmSampleInfo(const CobaltDrmSampleInfo& from,
                        size_t sample_size,
                        SbDrmSampleInfo* to,
@@ -131,9 +208,9 @@ void FromSbMediaAudioConfiguration(const SbMediaAudioConfiguration& from,
   to->number_of_channels = from.number_of_channels;
 }
 
-// The guest has the results of the three functions below as enums: Starboard
-// has to give values that the enums of the IDL have, which are those from 0
-// to the last one.
+// The guest has the results of the functions below as enums, but for that
+// of the last one: Starboard has to give values that the enums of the IDL
+// have, which are those from 0 to the last one.
 
 CobaltDrmStatus FromSbDrmStatus(SbDrmStatus status) {
   DCHECK_GE(static_cast<int>(status), 0);
@@ -156,6 +233,41 @@ CobaltDrmKeyStatus FromSbDrmKeyStatus(SbDrmKeyStatus status) {
   DCHECK_LE(static_cast<int>(status),
             static_cast<int>(COBALT_DRM_KEY_STATUS_ERROR));
   return static_cast<CobaltDrmKeyStatus>(status);
+}
+
+CobaltPlayerState FromSbPlayerState(SbPlayerState state) {
+  DCHECK_GE(static_cast<int>(state), 0);
+  DCHECK_LE(static_cast<int>(state),
+            static_cast<int>(COBALT_PLAYER_STATE_DESTROYED));
+  return static_cast<CobaltPlayerState>(state);
+}
+
+CobaltPlayerError FromSbPlayerError(SbPlayerError error) {
+  DCHECK_GE(static_cast<int>(error), 0);
+  DCHECK_LE(static_cast<int>(error),
+            static_cast<int>(COBALT_PLAYER_ERROR_CAPABILITY_CHANGED));
+  return static_cast<CobaltPlayerError>(error);
+}
+
+CobaltPlayerOutputMode FromSbPlayerOutputMode(SbPlayerOutputMode output_mode) {
+  DCHECK_GE(static_cast<int>(output_mode), 0);
+  DCHECK_LE(static_cast<int>(output_mode),
+            static_cast<int>(COBALT_PLAYER_OUTPUT_MODE_INVALID));
+  return static_cast<CobaltPlayerOutputMode>(output_mode);
+}
+
+void FromSbPlayerInfo(const SbPlayerInfo& from, CobaltPlayerInfo* to) {
+  to->current_media_timestamp = from.current_media_timestamp;
+  to->duration = from.duration;
+  to->start_date = from.start_date;
+  to->frame_width = from.frame_width;
+  to->frame_height = from.frame_height;
+  to->is_paused = from.is_paused;
+  to->volume = from.volume;
+  to->total_video_frames = from.total_video_frames;
+  to->dropped_video_frames = from.dropped_video_frames;
+  to->corrupted_video_frames = from.corrupted_video_frames;
+  to->playback_rate = from.playback_rate;
 }
 
 }  // namespace cobalt::wasm
