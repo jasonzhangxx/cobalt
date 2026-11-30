@@ -468,7 +468,7 @@ v8_binding_gen.py --description=FILE --out-dir=DIR [options]
 
 ## 12. The engine binding files
 
-Part II of the engine binding document shows the three files of the engine binding for V8, as informative text. For the engine generator they are normative: it writes these files, in this form.
+Part III of the engine binding document shows the three files of the engine binding for V8, as informative text. For the engine generator they are normative: it writes these files, in this form.
 
 - **G12.1** *The binding table.* `v8_binding_table.h` has `V8Import`, the declaration of `GetV8Imports()`, the `enum class V8Export`, and `kV8ExportNames`. `V8Export` has one enumerator for each export, named as the export's Wasm name, in the order of the binding description. For a description with no export, `kV8ExportNames` is a `std::array<const char*, 0>`.
 - **G12.2** *The import binding.* `v8_import_binding.cc` has two functions for each import: one in the namespace `fast` and one in the namespace `slow`, each with the name of the import's raw function. Both do the steps of E5.2. All fast functions come first, and then all slow ones, each group in the order of the binding description. Then comes the definition of `GetV8Imports()`, with one row for each import.

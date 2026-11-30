@@ -1,77 +1,40 @@
 # Cobalt Wasm IDL
 
-Cobalt runs an app that is compiled to WebAssembly. Cobalt is the *host*, written in C++. The app is the *guest*, written in Rust. The Cobalt Wasm IDL is the language in which the functions and the data types that cross between the two are declared, once. Generators read the IDL files and write the code of both sides, so that host code and app code call each other with ordinary C++ and Rust types.
+This document defines the Cobalt Wasm IDL: the language in which the functions and the data types that cross between Cobalt and its app are declared, what crosses between the two at the WebAssembly level, and the C++ and Rust code that is generated from the IDL files. It is for those who write IDL files, and for those who write host code or app code with the generated code. It is the first of three documents that together specify the Cobalt Wasm IDL (1.4).
 
-**An IDL file** looks like C declarations. From `cobalt/wasm/idl/system.widl`, which 10.1 shows whole:
-
-```c
-interface system {
-
-// A point in time, in microseconds.
-typedef int64_t Timestamp;
-
-// What a timer runs. It has no parameters and no result: whatever it needs
-// is in the guest's closure.
-typedef void TimerCallback();
-
-// Gives the time on a clock that never goes back and does not jump when the
-// clock of the device is set. Its zero is not defined: use it to measure how
-// long something takes.
-MODULE_IMPORT void monotonic_time(Timestamp* time);
-
-// ...
-MODULE_IMPORT Handle set_timer(uint32_t delay_ms, bool repeat,
-                               TimerCallback callback);
-
-// ...
-
-}
-```
-
-`Handle` is a type of the interface `runtime` (4.7), which every interface can use.
-
-**What crosses**
-
-| | Declared as | Implemented by | Called by |
-|---|---|---|---|
-| an import | `MODULE_IMPORT` | the host | the guest |
-| an export | `MODULE_EXPORT` | the guest | the host |
-| a callback | a parameter of an import, of a callback type | the guest, as a closure | the host, later |
-
-The data types are integers, floats, `bool`, enums, strings, arrays and structs.
-
-**How a call works**
-
-- **Values.** A scalar crosses as a Wasm value. A string, an array or a struct crosses as bytes in the guest's memory, in a layout that Part III fixes.
-- **From guest to host.** The guest passes addresses. The host checks every one, and uses the data where it is: nothing is copied.
-- **From host to guest.** The host puts the arguments into one block, the payload. The guest copies it once, into memory that it chooses. The guest exports no function that allocates.
-- **Lifetimes.** Arguments are borrowed: the receiver uses them until the call returns, and copies what it keeps.
-- **Threads.** An instance runs on one thread, and the host never calls the guest while an import is running. What arrives later comes through a callback.
-- **Faults.** A guest bug that the host detects is a fault. It ends the instance and nothing else: from then on every call does nothing, and returns the zero value.
-
-**What is generated**
-
-```
-IDL files -> IDL generator -> host binding (C++)       Part IV
-                           -> guest binding (Rust)     Part V
-                           -> binding description -> engine generator -> engine binding
-```
-
-Host code and app code depend on the two bindings only. Only the engine binding knows the WebAssembly engine, such as V8.
-
-**The documents**
-
-| Document | Content |
+| Part | Content |
 |---|---|
-| this document | the IDL, the wire ABI, the C++ host binding, and the Rust guest binding |
-| the engine binding document | how the host binding is connected to an engine; the binding for V8; how a guest is instantiated in Cobalt |
-| the generators document | the two generators: the IDL generator, which reads IDL files, and the engine generator for V8, which reads the binding description |
+| I. Overview | the goals, the terms, and how host and guest run together |
+| II. The IDL | the language: files and interfaces, names, types and declarations |
+| III. The wire ABI | what crosses at the WebAssembly level: the layout of the data, imports, exports and callbacks, and faults |
+| IV. The C++ host binding | the generated C++ code, and what host code provides |
+| V. The Rust guest binding | the generated Rust code, and what app code provides |
+| Appendix A | the grammar of the IDL |
 
 # Part I. Overview
 
-## 1. Goals and scope
+## 1. Why an IDL
 
-### 1.1 Goals
+### 1.1 The problem
+
+Cobalt runs an app that is compiled to WebAssembly. Cobalt is the *host*, written in C++. The app is the *guest*, written in Rust. All that the two share is what WebAssembly gives them: functions whose parameters and results are 32-bit and 64-bit numbers, and the guest's memory, which is a block of bytes.
+
+Everything else has to be built on that. A string, an array or a struct crosses as bytes at an address. Both sides have to agree on the layout of those bytes, on who owns them and for how long, and on the name and the Wasm type of every function. A callback crosses as a number that the guest gives out and the host hands back later.
+
+Written by hand, this is the same work twice for every function, in two languages:
+
+| By hand | With the IDL |
+|---|---|
+| Each function is written on both sides, and the two have to match byte for byte. | Each function is declared once. Both sides are generated from the declaration. |
+| A mismatch is not a compile error. It shows when the program runs, as wrong data or as damaged memory. | The two sides can't differ: they come from the same file. |
+| Each author picks a layout and rules of ownership for their own functions. | One layout and one set of rules, written down in Part III. |
+| The host has to check every address that the guest passes. One check that is forgotten lets a guest bug damage the host. | The generated code makes every check, for every function. |
+| Host code and app code are full of addresses, sizes and Wasm values. | Host code and app code use ordinary C++ and Rust types. |
+| Host code calls the WebAssembly engine directly, and has to change with it. | Only the engine binding knows the engine. |
+
+So the Cobalt Wasm IDL is a language in which the functions and the data types that cross are declared, and this document is the contract that the generated code of both sides keeps. Section 1.2 states its goals.
+
+### 1.2 Goals
 - **One declaration.** Every function and type that crosses between host and guest is declared once, in an IDL file. Both sides are generated from it.
 - **Plain code on both sides.** Host code and app code use ordinary C++ and Rust types. They do not deal with Wasm values, addresses or layouts: the bindings do (Parts IV and V).
 - **A wire ABI that is written down.** Part III defines every Wasm value and every byte that crosses, so each binding can be written, checked and tested against it without the other.
@@ -79,21 +42,63 @@ Host code and app code depend on the two bindings only. Only the engine binding 
 - **A guest bug does not damage the host.** The host checks every address that the guest passes (R12.9). A bug that the host detects is a fault: it ends the instance, and nothing else (chapter 15).
 - **Host code does not depend on the engine.** Only the engine binding knows the WebAssembly engine.
 
-### 1.2 Non-goals
+### 1.3 Non-goals
 - **Other languages.** The IDL and the wire ABI do not depend on C++ or Rust, but only these two bindings are specified.
 - **Defence against a hostile guest.** The guest is an app that is built with the generated guest binding. The host's checks keep a guest bug from making the host read or write outside the guest's memory (R12.9), and end the instance when they find one (chapter 15). They do not cover every value: R12.10 and 15.3 list what the host does not check.
 - **Calls that nest, and threads.** An instance runs on one thread (R7.14), and the host never calls the guest while an import is running (R7.15). A function gives its result when it returns: what arrives later is delivered through a callback.
 
-### 1.3 Web IDL and WIT *(informative)*
-Two existing interface languages were looked at. This document borrows from the way both are written, and uses neither.
-- **Web IDL** declares interfaces for JavaScript. Its bindings pass JavaScript values, so a WebAssembly guest reaches them through the engine's JavaScript layer. The Cobalt Wasm IDL declares WebAssembly functions, and data with a fixed layout in the guest's memory.
-- **WIT**, with the Canonical ABI of the WebAssembly component model, declares interfaces between components. Here the guest is a plain WebAssembly module (R14.1), and arguments are borrowed and used in place rather than copied to the other side. The guest exports no function that allocates memory for the host: it copies what the host sends into memory of its own choice (13.4).
+### 1.4 The documents
+
+Three documents together specify the Cobalt Wasm IDL. This one is the specification. The other two build on it: they use its terms and cite its rules.
+
+| Document | File | What it defines | Its rules |
+|---|---|---|---|
+| the specification, which is this document | `cobalt_wasm_idl_spec.md` | the IDL, the wire ABI, the C++ host binding and the Rust guest binding | `R`, such as R13.9 |
+| the engine binding document | `cobalt_wasm_idl_engine_binding.md` | how the host binding is connected to a WebAssembly engine, the binding for V8, and how a guest module is instantiated in Cobalt | `E`, such as E5.2 |
+| the generators document | `cobalt_wasm_idl_generators.md` | the two tools that write the generated code: the IDL generator and the engine generator for V8 | `G`, such as G6.1 |
+
+The letter of a rule says which document has it. Those who write IDL files, host code or app code need this document only. The engine binding document is for those who bring the binding to an engine, and the generators document is for those who build Cobalt and its guest or change the tools.
+
+### 1.5 The layers
+
+A call between guest and host passes through these layers. An import goes from left to right, from app code to host code. An export or a callback goes from right to left.
+
+```mermaid
+flowchart LR
+    subgraph guest["Guest module (Rust)"]
+        app["app code"]
+        guest_glue["guest glue"]
+        guest_raw["guest raw"]
+        app <--> guest_glue <--> guest_raw
+    end
+    engine["WebAssembly engine, such as V8"]
+    subgraph host["Host: Cobalt (C++)"]
+        engine_binding["engine binding"]
+        host_raw["host raw"]
+        host_glue["host glue"]
+        host_code["host code"]
+        engine_binding <--> host_raw <--> host_glue <--> host_code
+    end
+    guest_raw <--> engine <--> engine_binding
+```
+
+| Layer | What it is | Written by | Defined in |
+|---|---|---|---|
+| app code | the app: it calls the imports, and implements the exports and the callbacks | hand | |
+| guest glue | `<interface>.rs` and `<interface>_glue.rs`: turns Rust types into Wasm values and bytes, and back | the IDL generator | 17.3 to 17.6, 17.8 |
+| guest raw | `<interface>_raw.rs`: the Wasm imports and exports of the guest module | the IDL generator | 17.7 |
+| engine | runs the guest module, and passes Wasm values between the two sides | | |
+| engine binding | connects the engine to the raw functions of the host | the engine generator | the engine binding document |
+| host raw | `<interface>_raw.h`: one raw function for each import and export, with Wasm values as parameters | the IDL generator | 16.8 |
+| host glue | `<interface>_glue.cc`: checks addresses, and turns Wasm values and bytes into C++ types, and back | the IDL generator | 16.9 |
+| host code | implements the imports, and calls the exports and the callbacks | hand | 16.4 to 16.7 |
+
+Only the first and the last layer are written by hand for an interface. Only the engine binding knows the engine.
 
 ## 2. Terms and conventions
 
 ### 2.1 Conventions
 - **MUST**, **MUST NOT**, **SHOULD** and **MAY** mark normative rules. Each rule has a number, such as R4.1, which the IDL generator's error messages cite.
-- Text marked *informative*, and every example, is not normative.
 - A section is cited by its number, such as 13.4, and a rule as R13.9.
 
 ### 2.2 Terms
@@ -120,24 +125,21 @@ Two existing interface languages were looked at. This document borrows from the 
 | signature | the letters that name the Wasm type of a callback type (R13.5) |
 | fault | a guest bug that the host detects (15.1) |
 | dead | what an instance is once the host has shut it down (15.2) |
-| zero value | what a call returns when it can't reach the other side (R15.4) |
 | engine | the software that runs a guest module, such as V8. The engine binding document defines the *engine layer* and the *engine binding*, which connect the host binding to it. |
 
-## 3. Runtime model
-This chapter gathers what the other parts say about how host and guest run together, and points to the rules. It adds no rule of its own yet.
+## 3. Threads, calls and lifetimes
 
 ### 3.1 Instances and threads
 - An *instance* is one guest module that the host has instantiated (chapter 14). It has one memory (R14.1).
 - An instance runs on one thread, the *instance's thread*: imports, exports and callbacks all run on it (R7.14). Host code on another thread posts a task to the instance's thread (R16.7, R16.23).
-- *Informative.* In Cobalt, script in a dedicated worker asks for an instance, with `CobaltWebAssembly.instantiate()`, and a thread has one instance in its life. Script keeps the instance alive: the instance is dead once script has let go of it and the engine has collected it, and it is gone when the worker ends. Part III of the engine binding document describes this.
+- *Informative.* In Cobalt, script in a dedicated worker asks for an instance, with `CobaltWebAssembly.instantiate()`, and a thread has one instance in its life. Script keeps the instance alive: the instance is dead once script has let go of it and the engine has collected it, and it is gone when the worker ends. Part IV of the engine binding document describes this.
 
 ### 3.2 When each function may be called
 
 | Function | Called by | When | Rules |
 |---|---|---|---|
 | an import | the guest | whenever guest code runs, but not while the guest module is instantiated. On a dead instance it does nothing. | R14.7, R15.5 |
-| `take` | the guest | once, while the guest handles a call that has a payload | R13.13, R13.15, R13.16 |
-| an export | host code | on the instance's thread, once the guest module is instantiated in full (E7.1 of the engine binding document), while no import of the instance is running and no other call from host to guest is in progress. On a dead instance the call does nothing. | R7.15, R15.6, R16.25, R16.26 |
+| an export | host code | on the instance's thread, once the guest module is instantiated in full (E4.7 of the engine binding document), while no import of the instance is running and no other call from host to guest is in progress. On a dead instance the call does nothing. | R7.15, R15.6, R16.25, R16.26 |
 | a callback | host code | as an export. The guest passes a callback to an import, and the host can run it only after that import has returned. Host code keeps it for as long as it wants; running a callback that the guest has dropped does nothing. | R7.15, R13.4, R13.8, R16.21 to R16.23 |
 
 ### 3.3 No re-entry
@@ -1204,7 +1206,7 @@ A *fault* is a guest bug that the host detects. There are four:
 
 Host code can also report a guest bug that it finds in its own function, with `Fault()` of `WasmEnv`. The instance then ends as it does for one of the four.
 
-- **R15.1** A fault is unrecoverable. The host shuts the instance down: the instance is *dead* from the moment of the fault, and it stays dead. R15.7 defines how the host shuts an instance down. In the host binding, `Fault()` of `WasmEnv` reports a fault, and `MarkDead()` does the first step of R15.7 for an instance that ends with no fault (E4.5 of the engine binding document). Part III of the engine binding document describes the lifetime and the ownership of an instance in Cobalt.
+- **R15.1** A fault is unrecoverable. The host shuts the instance down: the instance is *dead* from the moment of the fault, and it stays dead. R15.7 defines how the host shuts an instance down. In the host binding, `Fault()` of `WasmEnv` reports a fault, and `MarkDead()` does the first step of R15.7 for an instance that ends with no fault (E4.5 of the engine binding document). Part IV of the engine binding document describes the lifetime and the ownership of an instance in Cobalt.
 - **R15.2** The call that causes a fault is itself handled as a call on a dead instance (R15.5), if the host binding finds the fault: an address that is not valid, or one of the cases of `take`. The host binding finds these before it calls the host's function. A fault that host code reports from inside its own function comes after that: `AddResource()` on an instance that has 65,536 resources (R16.44), or a call of `Fault()`. The instance is dead from the moment of the fault (R15.1), but R15.5 can't hold for the call that is running: the host's function was called, it runs to its end, and the import returns what the function returns. What the function wrote to the guest's memory stays there.
 - **R15.3** If the instance dies during a call from host to guest, because the guest traps or because a call it makes is a fault, the host code that made the call receives the zero value, whatever the guest returns.
 - **R15.4** The *zero value* is 0 for an integer type, 0.0 for a float type, false for `bool`, and the value 0 for an enum. A function whose result is `void` just returns. For an enum this is the one exception to R6.10: the value 0 is sent whether or not the enum declares it.

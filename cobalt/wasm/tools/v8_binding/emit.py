@@ -11,7 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Writes the engine binding for V8 (Part II of the engine binding document;
+"""Writes the engine binding for V8 (Part III of the engine binding document;
 G12.1 to G12.6 of the generators document) from the imports and the exports
 of a binding description:
 
