@@ -16,8 +16,10 @@
 // app (worker.js), and shows what the worker says. The .dmp files to play
 // are parameters of the URL of the page: `audio` is the URL of the file
 // whose audio is played, and `video` that of the file whose video is played.
-// The page needs one of the two at least. The page also tells the worker the
-// size of the window, where the video is shown.
+// The page needs one of the two at least. The parameter `features` has the
+// experimental features of the player, as "Key=1;Other.Key=2": the page can
+// do without it. The page also tells the worker the size of the window,
+// where the video is shown.
 
 'use strict';
 
@@ -77,6 +79,7 @@ function windowSize() {
 const parameters = new URLSearchParams(location.search);
 const audioUrl = parameters.get('audio');
 const videoUrl = parameters.get('video');
+const features = parameters.get('features');
 let worker = null;
 // The size that the worker has, if it has one: only a new size is sent.
 let sentSize = null;
@@ -119,6 +122,7 @@ if (!audioUrl && !videoUrl) {
     wasmUrl: 'dmp_player.wasm',
     audioUrl,
     videoUrl,
+    features,
   });
   // The video fills the window. The worker gets the size of the window now,
   // if the window has one, and whenever the window gets another one.

@@ -21,8 +21,8 @@
 use core::mem::offset_of;
 
 use crate::player::{
-    CobaltPlayerDecoderState, CobaltPlayerError, CobaltPlayerInfo, CobaltPlayerOutputMode,
-    CobaltPlayerState,
+    CobaltPlayerDecoderState, CobaltPlayerError, CobaltPlayerExperimentalFeature, CobaltPlayerInfo,
+    CobaltPlayerOutputMode, CobaltPlayerState,
 };
 use crate::wire::assert_slice_layout;
 
@@ -44,6 +44,15 @@ const _: () = {
     assert!(offset_of!(CobaltPlayerInfo, playback_rate) == 64);
     assert_slice_layout::<CobaltPlayerInfo>(&[]);
 };
+const _: () = {
+    assert!(
+        size_of::<CobaltPlayerExperimentalFeature>() == 16
+            && align_of::<CobaltPlayerExperimentalFeature>() == 8
+    );
+    assert!(offset_of!(CobaltPlayerExperimentalFeature, key) == 0);
+    assert!(offset_of!(CobaltPlayerExperimentalFeature, value) == 8);
+    assert_slice_layout::<CobaltPlayerExperimentalFeature>(&[]);
+};
 
 // The enums: an array of the enum is passed as an address and a count too.
 const _: () = assert_slice_layout::<CobaltPlayerDecoderState>(&[]);
@@ -62,6 +71,8 @@ unsafe extern "C" {
         audio_stream_info: u32,
         video_stream_info: u32,
         output_mode: u32,
+        experimental_features: u32,
+        experimental_features_count: u32,
         decoder_status_callback: u32,
         status_callback: u32,
         error_callback: u32,

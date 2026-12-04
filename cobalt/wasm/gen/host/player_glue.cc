@@ -77,6 +77,20 @@ bool GuestValue(WasmEnv& env,
   return true;
 }
 
+bool GuestValue(WasmEnv& env,
+                uint32_t address,
+                CobaltPlayerExperimentalFeature* out) {
+  const wire::CobaltPlayerExperimentalFeature* in_;
+  if (!GuestValue(env, address, &in_)) {
+    return false;
+  }
+  if (!GuestString(env, in_->key.address, in_->key.count, &out->key)) {
+    return false;
+  }
+  out->value = in_->value;
+  return true;
+}
+
 // typedef void DecoderStatusCallback(Handle player, media::Type media_type,
 //                                    DecoderState state);
 void RunCobaltPlayerDecoderStatusCallback(const WasmEnvPtr& env_,
@@ -143,6 +157,7 @@ namespace raw {
 //                             media::AudioStreamInfo audio_stream_info,
 //                             media::VideoStreamInfo video_stream_info,
 //                             OutputMode output_mode,
+//                             ARRAY(ExperimentalFeature) experimental_features,
 //                             DecoderStatusCallback decoder_status_callback,
 //                             StatusCallback status_callback,
 //                             ErrorCallback error_callback);
@@ -153,6 +168,8 @@ uint32_t cobalt_player_create(WasmEnv& env,
                               uint32_t audio_stream_info,
                               uint32_t video_stream_info,
                               uint32_t output_mode,
+                              uint32_t experimental_features,
+                              uint32_t experimental_features_count,
                               uint32_t decoder_status_callback,
                               uint32_t status_callback,
                               uint32_t error_callback) {
@@ -165,10 +182,31 @@ uint32_t cobalt_player_create(WasmEnv& env,
   if (!GuestValue(env, video_stream_info, &video_stream_info_)) {
     return 0;
   }
+  base::span<const wire::CobaltPlayerExperimentalFeature>
+      experimental_features_wire_;
+  if (!GuestArray(env, experimental_features, experimental_features_count,
+                  &experimental_features_wire_)) {
+    return 0;
+  }
+  auto* experimental_features_data_ =
+      static_cast<CobaltPlayerExperimentalFeature*>(
+          env.import_arena().Allocate(experimental_features_wire_.size() *
+                                      sizeof(CobaltPlayerExperimentalFeature)));
+  base::span<CobaltPlayerExperimentalFeature> experimental_features_ =
+      UNSAFE_BUFFERS(base::span<CobaltPlayerExperimentalFeature>(
+          experimental_features_data_, experimental_features_wire_.size()));
+  for (uint32_t i0_ = 0; i0_ < experimental_features_wire_.size(); ++i0_) {
+    if (!GuestValue(env,
+                    experimental_features +
+                        i0_ * sizeof(wire::CobaltPlayerExperimentalFeature),
+                    &experimental_features_[i0_])) {
+      return 0;
+    }
+  }
   return cobalt::wasm::cobalt_player_create(
       env.GetWeakPtr(), media_store, drm_system, video_surface,
       audio_stream_info_, video_stream_info_,
-      static_cast<CobaltPlayerOutputMode>(output_mode),
+      static_cast<CobaltPlayerOutputMode>(output_mode), experimental_features_,
       base::BindRepeating(&RunCobaltPlayerDecoderStatusCallback,
                           env.GetWeakPtr(), decoder_status_callback),
       base::BindRepeating(&RunCobaltPlayerStatusCallback, env.GetWeakPtr(),

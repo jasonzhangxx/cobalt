@@ -53,6 +53,12 @@ playback with a timer and with the callbacks of the player.
     out/linux-x64x11_devel/cobalt --url="http://127.0.0.1:8000/cobalt/demos/content/wasm-dmp-player-demo/index.html?audio=$D/beneath_the_canopy_opus_stereo.dmp&video=$D/beneath_the_canopy_248_vp9.dmp"
     ```
 
+    The parameter `features` gives the player experimental features of the
+    platform, each a key and a number: the page can do without it. With
+    `&features=Media.EnableFlushDuringSeek=1;Media.NdkAudioMode=2` at the end
+    of the URL, the player is made with those two. The platform does nothing
+    with a key that it does not know.
+
 The page shows what the app does, and `PASS` when the player has played to
 the end of the media, or `FAIL`. The same lines are in the log of Cobalt, each
 after `wasm-dmp-player-demo:`. For the first of the two:

@@ -52,6 +52,10 @@ thread_local! {
     // The width and the height of the rectangle where a player shows its
     // video, once set_video_bounds() has set them.
     static VIDEO_BOUNDS: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
+    // The experimental features that a player is made with: the key and the
+    // value of each, once set_experimental_features() has set them.
+    static EXPERIMENTAL_FEATURES: RefCell<Vec<(String, i64)>> =
+        const { RefCell::new(Vec::new()) };
 }
 
 // A playback: what the app has made in the host for it, and how far it is.
@@ -356,10 +360,18 @@ pub fn set_video_bounds(width: i32, height: i32) {
     }
 }
 
+/// Sets the experimental features that a player is made with: the key and
+/// the value of each. They are for the playbacks that start later: a player
+/// has those that it was made with for as long as it exists.
+pub fn set_experimental_features(features: Vec<(String, i64)>) {
+    EXPERIMENTAL_FEATURES.with(|current| *current.borrow_mut() = features);
+}
+
 /// Starts to play the audio stream of the file `audio` and the video stream
 /// of the file `video`, together, or the one of them that is given. The
 /// files are not needed after the call: the media store has a copy of their
-/// samples. The player shows its video where set_video_bounds() has said. An
+/// samples. The player shows its video where set_video_bounds() has said,
+/// and has the experimental features of set_experimental_features(). An
 /// error if the playback can't start.
 pub fn play(audio: Option<&Dmp>, video: Option<&Dmp>) -> Result<(), String> {
     if PLAYBACK.with(|playback| playback.borrow().is_some()) {
@@ -415,6 +427,16 @@ pub fn play(audio: Option<&Dmp>, video: Option<&Dmp>) -> Result<(), String> {
     let decoder_status = CobaltPlayerDecoderStatusCallback::new(|_, _, _| {});
     let status = CobaltPlayerStatusCallback::new(on_status);
     let error = CobaltPlayerErrorCallback::new(on_error);
+    let features = EXPERIMENTAL_FEATURES.with(|features| features.borrow().clone());
+    if !features.is_empty() {
+        let text: Vec<String> =
+            features.iter().map(|(key, value)| format!("{key}={value}")).collect();
+        log(&format!("the player is made with the experimental features {}", text.join(", ")));
+    }
+    let features: Vec<CobaltPlayerExperimentalFeature<'_>> = features
+        .iter()
+        .map(|(key, value)| CobaltPlayerExperimentalFeature { key, value: *value })
+        .collect();
     let player = cobalt_player_create(
         store,
         COBALT_RUNTIME_INVALID_HANDLE,
@@ -422,6 +444,7 @@ pub fn play(audio: Option<&Dmp>, video: Option<&Dmp>) -> Result<(), String> {
         &audio_info,
         &video_info,
         output_mode,
+        &features,
         &decoder_status,
         &status,
         &error,

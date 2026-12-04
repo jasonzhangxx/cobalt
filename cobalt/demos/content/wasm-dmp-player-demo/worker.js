@@ -14,10 +14,12 @@
 
 // The worker of the Wasm dmp player demo. A guest module of the Cobalt Wasm
 // IDL runs in a dedicated worker: only there is CobaltWebAssembly. The page
-// (main.js) sends one message {type: 'start', wasmUrl, audioUrl, videoUrl},
-// with the URL of the module, the URL of the .dmp file of the audio, and the
-// URL of the .dmp file of the video. One of the two files can be missing: its
-// URL is then null. The page also sends a message
+// (main.js) sends one message
+// {type: 'start', wasmUrl, audioUrl, videoUrl, features}, with the URL of the
+// module, the URL of the .dmp file of the audio, the URL of the .dmp file of
+// the video, and the experimental features of the player, as the text
+// "Key=1;Other.Key=2". One of the two files can be missing: its URL is then
+// null. So can the features. The page also sends a message
 // {type: 'bounds', width, height} with the size of the window, in the pixels
 // of the screen, when the window has a size, and for each new size: before
 // the start message, or after it. The worker answers with messages
@@ -90,7 +92,21 @@ function giveFile(app, setDmp, file, url) {
   }
 }
 
-async function run({wasmUrl, audioUrl, videoUrl}) {
+// Copies `features`, the text of the experimental features of the player,
+// into the memory of the app, and gives it to the app.
+function giveExperimentalFeatures(app, features) {
+  const text = new TextEncoder().encode(features);
+  const buffer = app.demo_alloc(text.byteLength);
+  if (buffer === 0) {
+    throw new Error(`the app has no memory for ${text.byteLength} bytes`);
+  }
+  new Uint8Array(app.memory.buffer, buffer, text.byteLength).set(text);
+  if (!app.demo_set_experimental_features(buffer)) {
+    throw new Error(`the app could not use the features "${features}"`);
+  }
+}
+
+async function run({wasmUrl, audioUrl, videoUrl, features}) {
   if (typeof CobaltWebAssembly === 'undefined') {
     throw new Error(
         'CobaltWebAssembly is not defined: the demo needs a Cobalt that has ' +
@@ -120,6 +136,9 @@ async function run({wasmUrl, audioUrl, videoUrl}) {
     if (videoBounds) {
       app.demo_set_video_bounds(videoBounds.width, videoBounds.height);
     }
+  }
+  if (features) {
+    giveExperimentalFeatures(app, features);
   }
   if (!app.demo_play()) {
     throw new Error('the app could not start the playback');

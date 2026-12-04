@@ -22,11 +22,28 @@
 #ifndef COBALT_WASM_GEN_HOST_PLAYER_RAW_H_
 #define COBALT_WASM_GEN_HOST_PLAYER_RAW_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "cobalt/wasm/host/core/wasm_env.h"
+#include "cobalt/wasm/host/core/wire.h"
 
-namespace cobalt::wasm::raw {
+namespace cobalt::wasm {
+
+namespace wire {
+
+struct CobaltPlayerExperimentalFeature {
+  Pair key;
+  alignas(8) int64_t value;
+};
+static_assert(sizeof(CobaltPlayerExperimentalFeature) == 16 &&
+              alignof(CobaltPlayerExperimentalFeature) == 8);
+static_assert(offsetof(CobaltPlayerExperimentalFeature, key) == 0);
+static_assert(offsetof(CobaltPlayerExperimentalFeature, value) == 8);
+
+}  // namespace wire
+
+namespace raw {
 
 // Imports: the glue defines these.
 uint32_t cobalt_player_create(WasmEnv& env,
@@ -36,6 +53,8 @@ uint32_t cobalt_player_create(WasmEnv& env,
                               uint32_t audio_stream_info,
                               uint32_t video_stream_info,
                               uint32_t output_mode,
+                              uint32_t experimental_features,
+                              uint32_t experimental_features_count,
                               uint32_t decoder_status_callback,
                               uint32_t status_callback,
                               uint32_t error_callback);
@@ -74,6 +93,7 @@ uint32_t cobalt_player_set_playback_rate(WasmEnv& env,
 void cobalt_player_set_volume(WasmEnv& env, uint32_t player, double volume);
 void cobalt_player_get_info(WasmEnv& env, uint32_t player, uint32_t info);
 
-}  // namespace cobalt::wasm::raw
+}  // namespace raw
+}  // namespace cobalt::wasm
 
 #endif  // COBALT_WASM_GEN_HOST_PLAYER_RAW_H_

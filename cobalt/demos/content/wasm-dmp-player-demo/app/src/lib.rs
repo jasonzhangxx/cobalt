@@ -19,11 +19,15 @@
 //! exports of this file. The app tells the page what happens with the two
 //! imports of the namespace "demo", which worker.js gives.
 //!
-//!   demo_alloc(size)            makes a buffer for a file, and gives its
-//!                               address
+//!   demo_alloc(size)            makes a buffer for a file or a text, and
+//!                               gives its address
 //!   demo_set_audio_dmp(buffer)  reads the .dmp file that the page put in the
 //!                               buffer: its audio is the audio to play
 //!   demo_set_video_dmp(buffer)  the same, for the video to play
+//!   demo_set_experimental_features(buffer)
+//!                               reads the text that the page put in the
+//!                               buffer, "Key=1;Other.Key=2": the
+//!                               experimental features of the player
 //!   demo_set_video_bounds(width, height)
 //!                               says where the video is shown: in a
 //!                               rectangle of this size, at the top left of
@@ -88,9 +92,9 @@ fn init() {
 }
 
 /// Makes a buffer of `size` bytes in the memory of the app, for the page to
-/// copy a file into. The result is its address, or 0 if there is no memory
-/// for it. The buffer is the app's until demo_set_audio_dmp() or
-/// demo_set_video_dmp() takes it.
+/// copy a file or a text into. The result is its address, or 0 if there is
+/// no memory for it. The buffer is the app's until demo_set_audio_dmp(),
+/// demo_set_video_dmp() or demo_set_experimental_features() takes it.
 #[no_mangle]
 pub extern "C" fn demo_alloc(size: usize) -> *mut u8 {
     init();
@@ -104,11 +108,10 @@ pub extern "C" fn demo_alloc(size: usize) -> *mut u8 {
     address
 }
 
-// Reads the .dmp file that the page has copied into `buffer`, a buffer of
+// Takes the bytes that the page has copied into `buffer`, a buffer of
 // demo_alloc(). The buffer is gone after the call. `None` if `buffer` is no
-// such buffer, or if the file can't be read or played: a line of the log
-// says why.
-fn read_dmp(buffer: *const u8) -> Option<Dmp> {
+// such buffer: a line of the log says so.
+fn take_buffer(buffer: *const u8) -> Option<Vec<u8>> {
     // The buffer is found by its address, so the app reads no memory at an
     // address that the page made up.
     let bytes = BUFFERS.with(|buffers| {
@@ -116,10 +119,18 @@ fn read_dmp(buffer: *const u8) -> Option<Dmp> {
         let index = buffers.iter().position(|bytes| bytes.as_ptr() == buffer)?;
         Some(buffers.swap_remove(index))
     });
-    let Some(bytes) = bytes else {
+    if bytes.is_none() {
         log("the address is not that of a buffer of demo_alloc()");
-        return None;
-    };
+    }
+    bytes
+}
+
+// Reads the .dmp file that the page has copied into `buffer`, a buffer of
+// demo_alloc(). The buffer is gone after the call. `None` if `buffer` is no
+// such buffer, or if the file can't be read or played: a line of the log
+// says why.
+fn read_dmp(buffer: *const u8) -> Option<Dmp> {
+    let bytes = take_buffer(buffer)?;
     let size = bytes.len();
     let file = match Dmp::parse(bytes) {
         Ok(file) => file,
@@ -172,6 +183,53 @@ pub extern "C" fn demo_set_video_dmp(buffer: *const u8) -> u32 {
     }
     VIDEO.with(|video| *video.borrow_mut() = Some(file));
     1
+}
+
+// The experimental features of the text `text`: "Key=1;Other.Key=2", a
+// key and a number for each, as the switch --enable-h5vcc-settings of Cobalt
+// has them. An error if a part of the text is not a key and a number.
+fn parse_experimental_features(text: &str) -> Result<Vec<(String, i64)>, String> {
+    let mut features = Vec::new();
+    for part in text.split(';').map(str::trim).filter(|part| !part.is_empty()) {
+        let feature = part.split_once('=').and_then(|(key, value)| {
+            let key = key.trim();
+            let value = value.trim().parse::<i64>().ok()?;
+            (!key.is_empty()).then(|| (key.to_string(), value))
+        });
+        match feature {
+            Some(feature) => features.push(feature),
+            None => return Err(format!("\"{part}\" is not a key and a number")),
+        }
+    }
+    Ok(features)
+}
+
+/// Sets the experimental features of the player that demo_play() makes: the
+/// text that the page has copied into `buffer`, a buffer of demo_alloc(), has
+/// them as "Key=1;Other.Key=2". They take the place of those that were set
+/// before. The buffer is gone after the call. The result is 1, or 0 if the
+/// text can't be used: a line of the log says why, and the features that
+/// were set before stay. Without them, the player has none.
+#[no_mangle]
+pub extern "C" fn demo_set_experimental_features(buffer: *const u8) -> u32 {
+    init();
+    let Some(bytes) = take_buffer(buffer) else {
+        return 0;
+    };
+    let features = match String::from_utf8(bytes) {
+        Ok(text) => parse_experimental_features(&text),
+        Err(_) => Err("the text is not UTF-8".into()),
+    };
+    match features {
+        Ok(features) => {
+            player::set_experimental_features(features);
+            1
+        }
+        Err(error) => {
+            log(&format!("can't use the experimental features: {error}"));
+            0
+        }
+    }
 }
 
 /// Says where the video is shown: in a rectangle of `width` x `height`

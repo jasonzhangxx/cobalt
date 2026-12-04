@@ -62,6 +62,7 @@ CobaltRuntimeHandle cobalt_player_create(
     const CobaltMediaAudioStreamInfo& audio_stream_info,
     const CobaltMediaVideoStreamInfo& video_stream_info,
     CobaltPlayerOutputMode output_mode,
+    base::span<const CobaltPlayerExperimentalFeature> experimental_features,
     CobaltPlayerDecoderStatusCallback decoder_status_callback,
     CobaltPlayerStatusCallback status_callback,
     CobaltPlayerErrorCallback error_callback) {
@@ -91,8 +92,9 @@ CobaltRuntimeHandle cobalt_player_create(
   }
   auto player = std::make_unique<Player>(
       env, std::move(store), sb_drm_system, audio_stream_info,
-      video_stream_info, output_mode, std::move(decoder_status_callback),
-      std::move(status_callback), std::move(error_callback));
+      video_stream_info, output_mode, experimental_features,
+      std::move(decoder_status_callback), std::move(status_callback),
+      std::move(error_callback));
   if (!player->is_valid()) {
     return COBALT_RUNTIME_INVALID_HANDLE;
   }

@@ -78,18 +78,22 @@ class Player final : public WasmResource {
   // Asks Starboard for a player. `env` is not null, and `store` is a media
   // store of that env, and not null. `sb_drm_system` is kSbDrmSystemInvalid
   // if the stream has no encrypted parts. `output_mode` is punch-out, the
-  // one that the first version has: the caller has checked it. If is_valid()
+  // one that the first version has: the caller has checked it.
+  // `experimental_features` are those that Starboard makes the player with:
+  // they are the guest's, and are read only in the constructor. If is_valid()
   // is true, the caller gives the object to that env at once, with
   // AddResource().
-  Player(const WasmEnvPtr& env,
-         base::WeakPtr<MediaStore> store,
-         SbDrmSystem sb_drm_system,
-         const CobaltMediaAudioStreamInfo& audio_stream_info,
-         const CobaltMediaVideoStreamInfo& video_stream_info,
-         CobaltPlayerOutputMode output_mode,
-         CobaltPlayerDecoderStatusCallback decoder_status_callback,
-         CobaltPlayerStatusCallback status_callback,
-         CobaltPlayerErrorCallback error_callback);
+  Player(
+      const WasmEnvPtr& env,
+      base::WeakPtr<MediaStore> store,
+      SbDrmSystem sb_drm_system,
+      const CobaltMediaAudioStreamInfo& audio_stream_info,
+      const CobaltMediaVideoStreamInfo& video_stream_info,
+      CobaltPlayerOutputMode output_mode,
+      base::span<const CobaltPlayerExperimentalFeature> experimental_features,
+      CobaltPlayerDecoderStatusCallback decoder_status_callback,
+      CobaltPlayerStatusCallback status_callback,
+      CobaltPlayerErrorCallback error_callback);
   // Destroys the SbPlayer: no callback of Starboard comes after that.
   ~Player() override;
 

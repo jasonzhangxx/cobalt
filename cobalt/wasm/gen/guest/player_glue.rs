@@ -24,8 +24,8 @@ use crate::panics::undeclared_enum_value;
 use crate::payload::Payload;
 use crate::player::{
     CobaltPlayerDecoderState, CobaltPlayerDecoderStatusCallback, CobaltPlayerError,
-    CobaltPlayerErrorCallback, CobaltPlayerInfo, CobaltPlayerOutputMode, CobaltPlayerState,
-    CobaltPlayerStatusCallback,
+    CobaltPlayerErrorCallback, CobaltPlayerExperimentalFeature, CobaltPlayerInfo,
+    CobaltPlayerOutputMode, CobaltPlayerState, CobaltPlayerStatusCallback,
 };
 use crate::player_raw;
 use crate::runtime::CobaltRuntimeHandle;
@@ -72,6 +72,23 @@ impl CobaltPlayerOutputMode {
             1 => CobaltPlayerOutputMode::PunchOut,
             2 => CobaltPlayerOutputMode::Invalid,
             _ => undeclared_enum_value("CobaltPlayerOutputMode", value_),
+        }
+    }
+}
+
+// ---- Indirect structs: resolved in a payload ----
+
+impl CobaltPlayerExperimentalFeature<'_> {
+    /// Resolves the struct at `at_`, in place.
+    ///
+    /// # Safety
+    /// `at_` is in `payload_`, and holds the struct as the host wrote it
+    /// (R13.11): it is not resolved yet.
+    #[allow(dead_code)]
+    pub(crate) unsafe fn resolve(at_: *mut Self, payload_: &mut Payload) {
+        // SAFETY: the caller's condition: each field is in the payload.
+        unsafe {
+            payload_.resolve_str(&raw mut (*at_).key);
         }
     }
 }
@@ -147,6 +164,7 @@ impl Drop for CobaltPlayerErrorCallback {
 //                             media::AudioStreamInfo audio_stream_info,
 //                             media::VideoStreamInfo video_stream_info,
 //                             OutputMode output_mode,
+//                             ARRAY(ExperimentalFeature) experimental_features,
 //                             DecoderStatusCallback decoder_status_callback,
 //                             StatusCallback status_callback,
 //                             ErrorCallback error_callback);
@@ -157,6 +175,7 @@ pub(crate) fn cobalt_player_create(
     audio_stream_info: &CobaltMediaAudioStreamInfo<'_>,
     video_stream_info: &CobaltMediaVideoStreamInfo<'_>,
     output_mode: CobaltPlayerOutputMode,
+    experimental_features: &[CobaltPlayerExperimentalFeature<'_>],
     decoder_status_callback: &CobaltPlayerDecoderStatusCallback,
     status_callback: &CobaltPlayerStatusCallback,
     error_callback: &CobaltPlayerErrorCallback,
@@ -170,6 +189,8 @@ pub(crate) fn cobalt_player_create(
             audio_stream_info as *const CobaltMediaAudioStreamInfo<'_> as u32,
             video_stream_info as *const CobaltMediaVideoStreamInfo<'_> as u32,
             output_mode as u32,
+            experimental_features.as_ptr() as u32,
+            experimental_features.len() as u32,
             decoder_status_callback.id,
             status_callback.id,
             error_callback.id,

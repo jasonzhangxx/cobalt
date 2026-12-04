@@ -384,7 +384,7 @@ uint32_t cobalt_media_store_get_bytes_in_use(
   return raw::cobalt_media_store_get_bytes_in_use(*env_, media_store);
 }
 
-// cobalt_player.create: [i32 i32 i32 i32 i32 i32 i32 i32 i32] -> [i32]
+// cobalt_player.create: [i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32] -> [i32]
 uint32_t cobalt_player_create(v8::Local<v8::Object> receiver_,
                               uint32_t media_store,
                               uint32_t drm_system,
@@ -392,6 +392,8 @@ uint32_t cobalt_player_create(v8::Local<v8::Object> receiver_,
                               uint32_t audio_stream_info,
                               uint32_t video_stream_info,
                               uint32_t output_mode,
+                              uint32_t experimental_features,
+                              uint32_t experimental_features_count,
                               uint32_t decoder_status_callback,
                               uint32_t status_callback,
                               uint32_t error_callback,
@@ -402,7 +404,8 @@ uint32_t cobalt_player_create(v8::Local<v8::Object> receiver_,
   }
   return raw::cobalt_player_create(
       *env_, media_store, drm_system, video_surface, audio_stream_info,
-      video_stream_info, output_mode, decoder_status_callback, status_callback,
+      video_stream_info, output_mode, experimental_features,
+      experimental_features_count, decoder_status_callback, status_callback,
       error_callback);
 }
 
@@ -1108,7 +1111,7 @@ void cobalt_media_store_get_bytes_in_use(
             raw::cobalt_media_store_get_bytes_in_use(*env_, media_store));
 }
 
-// cobalt_player.create: [i32 i32 i32 i32 i32 i32 i32 i32 i32] -> [i32]
+// cobalt_player.create: [i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32] -> [i32]
 void cobalt_player_create(const v8::FunctionCallbackInfo<v8::Value>& info_) {
   v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
   uint32_t media_store;
@@ -1117,6 +1120,8 @@ void cobalt_player_create(const v8::FunctionCallbackInfo<v8::Value>& info_) {
   uint32_t audio_stream_info;
   uint32_t video_stream_info;
   uint32_t output_mode;
+  uint32_t experimental_features;
+  uint32_t experimental_features_count;
   uint32_t decoder_status_callback;
   uint32_t status_callback;
   uint32_t error_callback;
@@ -1126,9 +1131,11 @@ void cobalt_player_create(const v8::FunctionCallbackInfo<v8::Value>& info_) {
       !ArgFromV8(context_, info_[3], &audio_stream_info) ||
       !ArgFromV8(context_, info_[4], &video_stream_info) ||
       !ArgFromV8(context_, info_[5], &output_mode) ||
-      !ArgFromV8(context_, info_[6], &decoder_status_callback) ||
-      !ArgFromV8(context_, info_[7], &status_callback) ||
-      !ArgFromV8(context_, info_[8], &error_callback)) {
+      !ArgFromV8(context_, info_[6], &experimental_features) ||
+      !ArgFromV8(context_, info_[7], &experimental_features_count) ||
+      !ArgFromV8(context_, info_[8], &decoder_status_callback) ||
+      !ArgFromV8(context_, info_[9], &status_callback) ||
+      !ArgFromV8(context_, info_[10], &error_callback)) {
     return;  // The conversion has thrown.
   }
   // After the conversions: they can run a script, which can shut the
@@ -1138,11 +1145,12 @@ void cobalt_player_create(const v8::FunctionCallbackInfo<v8::Value>& info_) {
     SetResult(info_, uint32_t{0});
     return;
   }
-  SetResult(info_, raw::cobalt_player_create(*env_, media_store, drm_system,
-                                             video_surface, audio_stream_info,
-                                             video_stream_info, output_mode,
-                                             decoder_status_callback,
-                                             status_callback, error_callback));
+  SetResult(info_,
+            raw::cobalt_player_create(
+                *env_, media_store, drm_system, video_surface,
+                audio_stream_info, video_stream_info, output_mode,
+                experimental_features, experimental_features_count,
+                decoder_status_callback, status_callback, error_callback));
 }
 
 // cobalt_player.get_preferred_output_mode: [i32 i32 i32 i32] -> [i32]

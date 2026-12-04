@@ -144,6 +144,16 @@ static_assert(offsetof(CobaltPlayerInfo, dropped_video_frames) == 52);
 static_assert(offsetof(CobaltPlayerInfo, corrupted_video_frames) == 56);
 static_assert(offsetof(CobaltPlayerInfo, playback_rate) == 64);
 
+// A setting of the platform that is tried out, for one player: an
+// experimental feature. `key` is its name, such as
+// "Media.EnableFlushDuringSeek": the names are those of the platform, and
+// they come and go with its versions. `value` is 1 to turn on a feature that
+// is on or off, and else the number of the feature.
+struct CobaltPlayerExperimentalFeature {
+  std::string_view key;
+  int64_t value;
+};
+
 // Not used right now: the player never runs it. The player takes samples
 // ahead of time, and gives them to its decoders by itself when they ask.
 // typedef void DecoderStatusCallback(Handle player, media::Type media_type,
@@ -186,12 +196,21 @@ using CobaltPlayerErrorCallback =
 // If the codec of one is NONE, the media has no such track: it has one track
 // at least. The result is 0 also if the codec of one is not a codec of the
 // enum. `output_mode` has to be PUNCH_OUT: no other mode is supported yet.
+//
+// `experimental_features` are the experimental features of the player. They
+// are set when the player is made, and stay as they are for as long as it
+// exists. A feature that is not given has its default, so an empty array
+// gives a player with every default. The platform does nothing with a key
+// that it does not know. If a key is given more than once, its last value
+// counts. A platform without experimental features does nothing with them.
+//
 // The callbacks are those of the player for as long as it exists.
 // MODULE_IMPORT Handle create(Handle media_store, Handle drm_system,
 //                             Handle video_surface,
 //                             media::AudioStreamInfo audio_stream_info,
 //                             media::VideoStreamInfo video_stream_info,
 //                             OutputMode output_mode,
+//                             ARRAY(ExperimentalFeature) experimental_features,
 //                             DecoderStatusCallback decoder_status_callback,
 //                             StatusCallback status_callback,
 //                             ErrorCallback error_callback);
@@ -203,6 +222,7 @@ CobaltRuntimeHandle cobalt_player_create(
     const CobaltMediaAudioStreamInfo& audio_stream_info,
     const CobaltMediaVideoStreamInfo& video_stream_info,
     CobaltPlayerOutputMode output_mode,
+    base::span<const CobaltPlayerExperimentalFeature> experimental_features,
     CobaltPlayerDecoderStatusCallback decoder_status_callback,
     CobaltPlayerStatusCallback status_callback,
     CobaltPlayerErrorCallback error_callback);

@@ -15,6 +15,7 @@
 #include "cobalt/wasm/host/media/player.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include <algorithm>
 #include <limits>
@@ -31,6 +32,8 @@
 #include "base/time/time.h"
 #include "cobalt/wasm/host/common/starboard_conversions.h"
 #include "media/starboard/sbplayer_interface.h"
+#include "starboard/extension/experimental/experimental_features.h"
+#include "starboard/system.h"
 #include "starboard/window.h"
 
 namespace cobalt::wasm {
@@ -47,6 +50,40 @@ namespace {
   static base::NoDestructor<::media::DefaultSbPlayerInterface>
       default_interface;
   return default_interface.get();
+}
+
+// Gives Starboard the experimental features of the players that the current
+// thread makes from now on: Starboard reads them when it makes a player, from
+// the thread that makes it. A feature that is not in `features` has its
+// default. On Android SbPlayerCreate() is a fatal error on a thread that has
+// set none, so they are set also when `features` is empty. The features that
+// Cobalt has, the settings of h5vcc.settings, are not added. Does nothing on
+// a platform without the extension.
+void SetExperimentalFeaturesForCurrentThread(
+    base::span<const CobaltPlayerExperimentalFeature> features) {
+  const auto* api = static_cast<
+      const StarboardExtensionExperimentalFeaturesConfigurationApi*>(
+      SbSystemGetExtension(
+          kStarboardExtensionExperimentalFeaturesConfigurationName));
+  if (!api ||
+      strcmp(api->name,
+             kStarboardExtensionExperimentalFeaturesConfigurationName) != 0 ||
+      api->version < 1) {
+    return;
+  }
+  // Starboard takes keys that end with a 0, and copies them. `keys` has its
+  // full size reserved, so that a key stays where its entry points.
+  std::vector<std::string> keys;
+  keys.reserve(features.size());
+  std::vector<StarboardExperimentalFeatureEntry> entries;
+  entries.reserve(features.size());
+  for (const CobaltPlayerExperimentalFeature& feature : features) {
+    keys.push_back(ToCString(feature.key));
+    entries.push_back({keys.back().c_str(), feature.value});
+  }
+  const StarboardExtensionExperimentalFeatures sb_features = {entries.data(),
+                                                              entries.size()};
+  api->SetExperimentalFeaturesForCurrentThread(&sb_features);
 }
 
 }  // namespace
@@ -233,15 +270,17 @@ CobaltPlayerOutputMode Player::GetPreferredOutputMode(
       GetSbPlayerInterface()->GetPreferredOutputMode(&param));
 }
 
-Player::Player(const WasmEnvPtr& env,
-               base::WeakPtr<MediaStore> store,
-               SbDrmSystem sb_drm_system,
-               const CobaltMediaAudioStreamInfo& audio_stream_info,
-               const CobaltMediaVideoStreamInfo& video_stream_info,
-               CobaltPlayerOutputMode output_mode,
-               CobaltPlayerDecoderStatusCallback decoder_status_callback,
-               CobaltPlayerStatusCallback status_callback,
-               CobaltPlayerErrorCallback error_callback)
+Player::Player(
+    const WasmEnvPtr& env,
+    base::WeakPtr<MediaStore> store,
+    SbDrmSystem sb_drm_system,
+    const CobaltMediaAudioStreamInfo& audio_stream_info,
+    const CobaltMediaVideoStreamInfo& video_stream_info,
+    CobaltPlayerOutputMode output_mode,
+    base::span<const CobaltPlayerExperimentalFeature> experimental_features,
+    CobaltPlayerDecoderStatusCallback decoder_status_callback,
+    CobaltPlayerStatusCallback status_callback,
+    CobaltPlayerErrorCallback error_callback)
     : WasmResource(kType),
       task_runner_(env->task_runner()),
       store_(std::move(store)),
@@ -276,6 +315,7 @@ Player::Player(const WasmEnvPtr& env,
   audio_info.ToSbMediaAudioStreamInfo(&param.audio_stream_info);
   video_info.ToSbMediaVideoStreamInfo(&param.video_stream_info);
   param.output_mode = ToSbPlayerOutputMode(output_mode);
+  SetExperimentalFeaturesForCurrentThread(experimental_features);
   // No window, and no graphics context provider: only decode-to-texture
   // needs one. Starboard can call back before this returns: a callback only
   // posts a task, which runs after the constructor.
