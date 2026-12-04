@@ -153,7 +153,7 @@ void RunCobaltPlayerErrorCallback(const WasmEnvPtr& env_,
 namespace raw {
 
 // MODULE_IMPORT Handle create(Handle media_store, Handle drm_system,
-//                             Handle video_surface,
+//                             uint32_t video_surface_id,
 //                             media::AudioStreamInfo audio_stream_info,
 //                             media::VideoStreamInfo video_stream_info,
 //                             OutputMode output_mode,
@@ -164,7 +164,7 @@ namespace raw {
 uint32_t cobalt_player_create(WasmEnv& env,
                               uint32_t media_store,
                               uint32_t drm_system,
-                              uint32_t video_surface,
+                              uint32_t video_surface_id,
                               uint32_t audio_stream_info,
                               uint32_t video_stream_info,
                               uint32_t output_mode,
@@ -204,7 +204,7 @@ uint32_t cobalt_player_create(WasmEnv& env,
     }
   }
   return cobalt::wasm::cobalt_player_create(
-      env.GetWeakPtr(), media_store, drm_system, video_surface,
+      env.GetWeakPtr(), media_store, drm_system, video_surface_id,
       audio_stream_info_, video_stream_info_,
       static_cast<CobaltPlayerOutputMode>(output_mode), experimental_features_,
       base::BindRepeating(&RunCobaltPlayerDecoderStatusCallback,

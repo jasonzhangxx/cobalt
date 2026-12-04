@@ -67,7 +67,7 @@ unsafe extern "C" {
     pub(crate) fn cobalt_player_create(
         media_store: u32,
         drm_system: u32,
-        video_surface: u32,
+        video_surface_id: u32,
         audio_stream_info: u32,
         video_stream_info: u32,
         output_mode: u32,

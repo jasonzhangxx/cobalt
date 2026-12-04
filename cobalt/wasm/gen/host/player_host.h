@@ -188,9 +188,16 @@ using CobaltPlayerErrorCallback =
 //
 // `media_store` is the media store whose samples the player plays.
 // `drm_system` is a DRM system of the interface drm if the stream has
-// encrypted parts, and 0 if it has none. `video_surface` is where the player
-// shows its video: it has to be 0, which is the surface that the platform
-// has, as no other surface can be made yet.
+// encrypted parts, and 0 if it has none.
+//
+// `video_surface_id` names the surface where the player shows its video. It
+// is not a handle: the app picks the number, and gives the same one to the
+// surface. The host pairs the first player and the first surface that have
+// a number, and the player then shows its video where the surface is. A
+// later player with that number is paired with no surface. 0 is the surface
+// that the platform has: the app places the player on it with set_bounds(),
+// as it does a player that is paired with no surface. No surface can be
+// given a number yet, so a player is paired with none for now.
 //
 // `audio_stream_info` and `video_stream_info` are those of the first samples.
 // If the codec of one is NONE, the media has no such track: it has one track
@@ -206,7 +213,7 @@ using CobaltPlayerErrorCallback =
 //
 // The callbacks are those of the player for as long as it exists.
 // MODULE_IMPORT Handle create(Handle media_store, Handle drm_system,
-//                             Handle video_surface,
+//                             uint32_t video_surface_id,
 //                             media::AudioStreamInfo audio_stream_info,
 //                             media::VideoStreamInfo video_stream_info,
 //                             OutputMode output_mode,
@@ -218,7 +225,7 @@ CobaltRuntimeHandle cobalt_player_create(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle media_store,
     CobaltRuntimeHandle drm_system,
-    CobaltRuntimeHandle video_surface,
+    uint32_t video_surface_id,
     const CobaltMediaAudioStreamInfo& audio_stream_info,
     const CobaltMediaVideoStreamInfo& video_stream_info,
     CobaltPlayerOutputMode output_mode,
@@ -317,7 +324,8 @@ void cobalt_player_write_end_of_stream(const WasmEnvPtr& env,
 // frame of the graphics. Of two players that overlap, the one with the
 // larger `z_index` is on top. Only a player with the output mode PUNCH_OUT
 // uses it. It can be called for every frame of the graphics. It does nothing
-// with a negative width or height.
+// with a negative width or height, and nothing for a player that is paired
+// with a surface: the surface says where its video is.
 // MODULE_IMPORT void set_bounds(Handle player, int32_t z_index, int32_t x,
 //                               int32_t y, int32_t width, int32_t height);
 void cobalt_player_set_bounds(const WasmEnvPtr& env,

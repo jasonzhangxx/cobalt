@@ -388,7 +388,7 @@ uint32_t cobalt_media_store_get_bytes_in_use(
 uint32_t cobalt_player_create(v8::Local<v8::Object> receiver_,
                               uint32_t media_store,
                               uint32_t drm_system,
-                              uint32_t video_surface,
+                              uint32_t video_surface_id,
                               uint32_t audio_stream_info,
                               uint32_t video_stream_info,
                               uint32_t output_mode,
@@ -403,7 +403,7 @@ uint32_t cobalt_player_create(v8::Local<v8::Object> receiver_,
     return 0;
   }
   return raw::cobalt_player_create(
-      *env_, media_store, drm_system, video_surface, audio_stream_info,
+      *env_, media_store, drm_system, video_surface_id, audio_stream_info,
       video_stream_info, output_mode, experimental_features,
       experimental_features_count, decoder_status_callback, status_callback,
       error_callback);
@@ -1116,7 +1116,7 @@ void cobalt_player_create(const v8::FunctionCallbackInfo<v8::Value>& info_) {
   v8::Local<v8::Context> context_ = info_.GetIsolate()->GetCurrentContext();
   uint32_t media_store;
   uint32_t drm_system;
-  uint32_t video_surface;
+  uint32_t video_surface_id;
   uint32_t audio_stream_info;
   uint32_t video_stream_info;
   uint32_t output_mode;
@@ -1127,7 +1127,7 @@ void cobalt_player_create(const v8::FunctionCallbackInfo<v8::Value>& info_) {
   uint32_t error_callback;
   if (!ArgFromV8(context_, info_[0], &media_store) ||
       !ArgFromV8(context_, info_[1], &drm_system) ||
-      !ArgFromV8(context_, info_[2], &video_surface) ||
+      !ArgFromV8(context_, info_[2], &video_surface_id) ||
       !ArgFromV8(context_, info_[3], &audio_stream_info) ||
       !ArgFromV8(context_, info_[4], &video_stream_info) ||
       !ArgFromV8(context_, info_[5], &output_mode) ||
@@ -1147,7 +1147,7 @@ void cobalt_player_create(const v8::FunctionCallbackInfo<v8::Value>& info_) {
   }
   SetResult(info_,
             raw::cobalt_player_create(
-                *env_, media_store, drm_system, video_surface,
+                *env_, media_store, drm_system, video_surface_id,
                 audio_stream_info, video_stream_info, output_mode,
                 experimental_features, experimental_features_count,
                 decoder_status_callback, status_callback, error_callback));

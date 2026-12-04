@@ -37,7 +37,7 @@ CobaltRuntimeHandle cobalt_player_create(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle media_store,
     CobaltRuntimeHandle drm_system,
-    CobaltRuntimeHandle video_surface,
+    uint32_t video_surface_id,
     const CobaltMediaAudioStreamInfo& audio_stream_info,
     const CobaltMediaVideoStreamInfo& video_stream_info,
     CobaltPlayerOutputMode output_mode,

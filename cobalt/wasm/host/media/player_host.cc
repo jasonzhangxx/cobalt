@@ -58,7 +58,7 @@ CobaltRuntimeHandle cobalt_player_create(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle store_handle,
     CobaltRuntimeHandle drm_system_handle,
-    CobaltRuntimeHandle video_surface_handle,
+    uint32_t video_surface_id,
     const CobaltMediaAudioStreamInfo& audio_stream_info,
     const CobaltMediaVideoStreamInfo& video_stream_info,
     CobaltPlayerOutputMode output_mode,
@@ -81,11 +81,8 @@ CobaltRuntimeHandle cobalt_player_create(
       return COBALT_RUNTIME_INVALID_HANDLE;
     }
   }
-  // No video surface can be made yet: 0 is the surface of the platform.
-  if (video_surface_handle != COBALT_RUNTIME_INVALID_HANDLE) {
-    LOG(ERROR) << "player: a video surface is not supported yet.";
-    return COBALT_RUNTIME_INVALID_HANDLE;
-  }
+  // No surface can be given a number yet: whatever `video_surface_id` is, the
+  // player is paired with no surface, and the guest places it.
   if (output_mode != COBALT_PLAYER_OUTPUT_MODE_PUNCH_OUT) {
     LOG(ERROR) << "player: only the output mode PUNCH_OUT is supported.";
     return COBALT_RUNTIME_INVALID_HANDLE;

@@ -49,7 +49,7 @@ namespace raw {
 uint32_t cobalt_player_create(WasmEnv& env,
                               uint32_t media_store,
                               uint32_t drm_system,
-                              uint32_t video_surface,
+                              uint32_t video_surface_id,
                               uint32_t audio_stream_info,
                               uint32_t video_stream_info,
                               uint32_t output_mode,

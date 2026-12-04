@@ -440,7 +440,8 @@ pub fn play(audio: Option<&Dmp>, video: Option<&Dmp>) -> Result<(), String> {
     let player = cobalt_player_create(
         store,
         COBALT_RUNTIME_INVALID_HANDLE,
-        COBALT_RUNTIME_INVALID_HANDLE,
+        // The surface that the platform has: the app places the video.
+        0,
         &audio_info,
         &video_info,
         output_mode,

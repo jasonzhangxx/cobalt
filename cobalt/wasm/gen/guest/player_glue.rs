@@ -160,7 +160,7 @@ impl Drop for CobaltPlayerErrorCallback {
 // ---- Imports ----
 
 // MODULE_IMPORT Handle create(Handle media_store, Handle drm_system,
-//                             Handle video_surface,
+//                             uint32_t video_surface_id,
 //                             media::AudioStreamInfo audio_stream_info,
 //                             media::VideoStreamInfo video_stream_info,
 //                             OutputMode output_mode,
@@ -171,7 +171,7 @@ impl Drop for CobaltPlayerErrorCallback {
 pub(crate) fn cobalt_player_create(
     media_store: CobaltRuntimeHandle,
     drm_system: CobaltRuntimeHandle,
-    video_surface: CobaltRuntimeHandle,
+    video_surface_id: u32,
     audio_stream_info: &CobaltMediaAudioStreamInfo<'_>,
     video_stream_info: &CobaltMediaVideoStreamInfo<'_>,
     output_mode: CobaltPlayerOutputMode,
@@ -185,7 +185,7 @@ pub(crate) fn cobalt_player_create(
         player_raw::cobalt_player_create(
             media_store,
             drm_system,
-            video_surface,
+            video_surface_id,
             audio_stream_info as *const CobaltMediaAudioStreamInfo<'_> as u32,
             video_stream_info as *const CobaltMediaVideoStreamInfo<'_> as u32,
             output_mode as u32,
