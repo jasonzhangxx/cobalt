@@ -16,7 +16,8 @@
 // app (worker.js), and shows what the worker says. The .dmp files to play
 // are parameters of the URL of the page: `audio` is the URL of the file
 // whose audio is played, and `video` that of the file whose video is played.
-// The page needs one of the two at least.
+// The page needs one of the two at least. The page also tells the worker the
+// size of the window, where the video is shown.
 
 'use strict';
 
@@ -62,10 +63,38 @@ function waitForTheApp() {
   }
 }
 
+// The size of the window, in the pixels of the screen: the bounds of a player
+// are in those. It is 0 x 0 while the window has no size yet, which is so on
+// Android when the page starts.
+function windowSize() {
+  const ratio = window.devicePixelRatio || 1;
+  return {
+    width: Math.round(window.innerWidth * ratio),
+    height: Math.round(window.innerHeight * ratio),
+  };
+}
+
 const parameters = new URLSearchParams(location.search);
 const audioUrl = parameters.get('audio');
 const videoUrl = parameters.get('video');
 let worker = null;
+// The size that the worker has, if it has one: only a new size is sent.
+let sentSize = null;
+
+// Tells the worker the size of the window, if the window has a size, and
+// another one than the worker has.
+function sendWindowSize() {
+  const size = windowSize();
+  if (size.width <= 0 || size.height <= 0) {
+    return;
+  }
+  if (sentSize && sentSize.width === size.width &&
+      sentSize.height === size.height) {
+    return;
+  }
+  sentSize = size;
+  worker.postMessage({type: 'bounds', width: size.width, height: size.height});
+}
 if (!audioUrl && !videoUrl) {
   log('No file to play. Give a .dmp file in the URL of the page, or two:');
   log('  index.html?audio=<URL of a .dmp file>&video=<URL of a .dmp file>');
@@ -86,11 +115,14 @@ if (!audioUrl && !videoUrl) {
     finish(false);
   };
   worker.postMessage({
+    type: 'start',
     wasmUrl: 'dmp_player.wasm',
     audioUrl,
     videoUrl,
-    width: window.innerWidth,
-    height: window.innerHeight,
   });
+  // The video fills the window. The worker gets the size of the window now,
+  // if the window has one, and whenever the window gets another one.
+  sendWindowSize();
+  window.addEventListener('resize', sendWindowSize);
   waitForTheApp();
 }
