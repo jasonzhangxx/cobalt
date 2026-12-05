@@ -19,10 +19,13 @@
 
 #include <algorithm>
 #include <limits>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "base/check.h"
+#include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
 #include "base/logging.h"
@@ -30,13 +33,121 @@
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/time/time.h"
+#include "cobalt/wasm/gen/host/drm_host.h"
 #include "cobalt/wasm/host/common/starboard_conversions.h"
-#include "media/starboard/sbplayer_interface.h"
 #include "starboard/extension/experimental/experimental_features.h"
 #include "starboard/system.h"
 #include "starboard/window.h"
 
 namespace cobalt::wasm {
+
+// A copy of the audio stream info of the guest, with its strings, as
+// Starboard takes it. A codec that is not of the enum becomes NONE, which
+// says that the media has no audio. Starboard has the channels and the bits
+// of a sample in 16 bits: a larger number becomes the largest that it has.
+// The other values are those of the guest.
+struct AudioStreamInfo {
+  explicit AudioStreamInfo(const CobaltMediaAudioStreamInfo& from)
+      : codec(ToSbMediaAudioCodec(from.codec)),
+        mime(ToCString(from.mime)),
+        number_of_channels(
+            base::saturated_cast<uint16_t>(from.number_of_channels)),
+        samples_per_second(from.samples_per_second),
+        bits_per_sample(base::saturated_cast<uint16_t>(from.bits_per_sample)),
+        audio_specific_config(from.audio_specific_config.begin(),
+                              from.audio_specific_config.end()) {}
+
+  SbMediaAudioCodec codec;
+  std::string mime;
+  uint16_t number_of_channels;
+  uint32_t samples_per_second;
+  uint16_t bits_per_sample;
+  std::vector<uint8_t> audio_specific_config;
+};
+
+// The same for video.
+struct VideoStreamInfo {
+  explicit VideoStreamInfo(const CobaltMediaVideoStreamInfo& from)
+      : codec(ToSbMediaVideoCodec(from.codec)),
+        mime(ToCString(from.mime)),
+        max_video_capabilities(ToCString(from.max_video_capabilities)),
+        frame_width(from.frame_width),
+        frame_height(from.frame_height) {
+    ToSbMediaColorMetadata(from.color_metadata, &color_metadata);
+  }
+
+  SbMediaVideoCodec codec;
+  std::string mime;
+  std::string max_video_capabilities;
+  int frame_width;
+  int frame_height;
+  SbMediaColorMetadata color_metadata;
+};
+
+// What an audio and a video sample that the guest has written both have: the
+// bytes, which are a buffer of the store, the timestamp, and what decrypts
+// the sample. AudioSampleInfo and VideoSampleInfo derive from it. It is what
+// Starboard needs to know of a sample, but for its stream info, which is the
+// stream's.
+//
+// A sample is made on the heap, and is not copied or moved: Starboard is
+// given pointers into it. Its stream has it from when the guest writes it
+// until Starboard gives it back.
+struct PlayerSample {
+  // `buffer` is the buffer of the store that the guest named: it is not
+  // null.
+  PlayerSample(scoped_refptr<BufferStore::Buffer> buffer, int64_t timestamp)
+      : buffer(std::move(buffer)), timestamp(timestamp) {
+    DCHECK(this->buffer);
+  }
+  PlayerSample(const PlayerSample&) = delete;
+  PlayerSample& operator=(const PlayerSample&) = delete;
+
+  const scoped_refptr<BufferStore::Buffer> buffer;
+  const int64_t timestamp;
+  // What decrypts the sample, if it is encrypted. `sb_drm_info` points to
+  // `subsample_mapping`.
+  bool is_encrypted = false;
+  SbDrmSampleInfo sb_drm_info = {};
+  std::vector<SbDrmSubSampleMapping> subsample_mapping;
+};
+
+// An audio sample: a PlayerSample, and the durations that are discarded.
+// `buffer` is the buffer that the sample of the guest names.
+struct AudioSampleInfo : PlayerSample {
+  AudioSampleInfo(const CobaltPlayerAudioSample& from,
+                  scoped_refptr<BufferStore::Buffer> buffer)
+      : PlayerSample(std::move(buffer), from.timestamp),
+        discarded_duration_from_front(from.discarded_duration_from_front),
+        discarded_duration_from_back(from.discarded_duration_from_back) {}
+
+  const int64_t discarded_duration_from_front;
+  const int64_t discarded_duration_from_back;
+};
+
+// A video sample: a PlayerSample, whether it is a key frame, and its side
+// data. The sample of the guest has at most one side data, of the one type
+// that there is.
+struct VideoSampleInfo : PlayerSample {
+  VideoSampleInfo(const CobaltPlayerVideoSample& from,
+                  scoped_refptr<BufferStore::Buffer> buffer)
+      : PlayerSample(std::move(buffer), from.timestamp),
+        is_key_frame(from.is_key_frame) {
+    if (!from.side_data.empty()) {
+      side_data.assign(from.side_data[0].data.begin(),
+                       from.side_data[0].data.end());
+      sb_side_data = {kMatroskaBlockAdditional, side_data.data(),
+                      side_data.size()};
+    }
+  }
+
+  const bool is_key_frame;
+  // Empty if the sample has none. Starboard is given its address, and can
+  // read it until it gives the sample back.
+  std::vector<uint8_t> side_data;
+  // Points to `side_data`.
+  SbPlayerSampleSideData sb_side_data = {};
+};
 
 namespace {
 
@@ -86,104 +197,110 @@ void SetExperimentalFeaturesForCurrentThread(
   api->SetExperimentalFeaturesForCurrentThread(&sb_features);
 }
 
-}  // namespace
+// Gives `sample` the DRM info of the sample of the guest: `drm_info` has one
+// element if the sample is encrypted, and none if it is not. False if
+// Starboard can't be given it.
+bool SetDrmInfo(base::span<const CobaltDrmSampleInfo> drm_info,
+                PlayerSample* sample) {
+  if (drm_info.empty()) {
+    return true;
+  }
+  // The subsamples are, together, the bytes of the buffer.
+  if (!ToSbDrmSampleInfo(drm_info[0], sample->buffer->size(),
+                         &sample->sb_drm_info, &sample->subsample_mapping)) {
+    return false;
+  }
+  sample->is_encrypted = true;
+  return true;
+}
 
-struct Player::AudioStreamInfo {
-  // A copy of the stream info of the guest, as Starboard takes it. A codec
-  // that is not of the enum becomes NONE, which says that the media has no
-  // audio. The other values are those of the guest.
-  explicit AudioStreamInfo(const CobaltMediaAudioStreamInfo& from);
-
-  // The same for Starboard, in `to`. Its pointers are to this object:
-  // Starboard copies what it needs in the call that it is given to.
-  void ToSbMediaAudioStreamInfo(SbMediaAudioStreamInfo* to) const;
-  // Makes it the stream info of `info`, which is of an audio sample.
-  void FillSbSampleInfo(SbPlayerSampleInfo* info) const;
-
-  SbMediaAudioCodec codec;
-  std::string mime;
-  uint16_t number_of_channels;
-  uint32_t samples_per_second;
-  uint16_t bits_per_sample;
-  std::vector<uint8_t> audio_specific_config;
-};
-
-// The same for video.
-struct Player::VideoStreamInfo {
-  explicit VideoStreamInfo(const CobaltMediaVideoStreamInfo& from);
-
-  void ToSbMediaVideoStreamInfo(SbMediaVideoStreamInfo* to) const;
-  void FillSbSampleInfo(SbPlayerSampleInfo* info) const;
-
-  SbMediaVideoCodec codec;
-  std::string mime;
-  std::string max_video_capabilities;
-  int frame_width;
-  int frame_height;
-  SbMediaColorMetadata color_metadata;
-};
-
-// Starboard has the channels and the bits of a sample in 16 bits: a larger
-// number becomes the largest that it has.
-Player::AudioStreamInfo::AudioStreamInfo(const CobaltMediaAudioStreamInfo& from)
-    : codec(ToSbMediaAudioCodec(from.codec)),
-      mime(ToCString(from.mime)),
-      number_of_channels(
-          base::saturated_cast<uint16_t>(from.number_of_channels)),
-      samples_per_second(from.samples_per_second),
-      bits_per_sample(base::saturated_cast<uint16_t>(from.bits_per_sample)),
-      audio_specific_config(from.audio_specific_config.begin(),
-                            from.audio_specific_config.end()) {}
-
-void Player::AudioStreamInfo::ToSbMediaAudioStreamInfo(
-    SbMediaAudioStreamInfo* to) const {
+// `from` for Starboard, in `to`. The pointers of `to` are to `from`:
+// Starboard copies what it needs in the call that it is given to.
+void ToSbMediaAudioStreamInfo(const AudioStreamInfo& from,
+                              SbMediaAudioStreamInfo* to) {
   *to = {};
-  to->codec = codec;
-  to->mime = mime.c_str();
-  to->number_of_channels = number_of_channels;
-  to->samples_per_second = samples_per_second;
-  to->bits_per_sample = bits_per_sample;
+  to->codec = from.codec;
+  to->mime = from.mime.c_str();
+  to->number_of_channels = from.number_of_channels;
+  to->samples_per_second = from.samples_per_second;
+  to->bits_per_sample = from.bits_per_sample;
   // Starboard has the size in 16 bits: it sees no more of a larger config.
   to->audio_specific_config_size =
-      base::saturated_cast<uint16_t>(audio_specific_config.size());
-  to->audio_specific_config = audio_specific_config.data();
+      base::saturated_cast<uint16_t>(from.audio_specific_config.size());
+  to->audio_specific_config = from.audio_specific_config.data();
 }
 
-void Player::AudioStreamInfo::FillSbSampleInfo(SbPlayerSampleInfo* info) const {
-  ToSbMediaAudioStreamInfo(&info->audio_sample_info.stream_info);
-}
-
-Player::VideoStreamInfo::VideoStreamInfo(const CobaltMediaVideoStreamInfo& from)
-    : codec(ToSbMediaVideoCodec(from.codec)),
-      mime(ToCString(from.mime)),
-      max_video_capabilities(ToCString(from.max_video_capabilities)),
-      frame_width(from.frame_width),
-      frame_height(from.frame_height) {
-  ToSbMediaColorMetadata(from.color_metadata, &color_metadata);
-}
-
-void Player::VideoStreamInfo::ToSbMediaVideoStreamInfo(
-    SbMediaVideoStreamInfo* to) const {
+// The same for video.
+void ToSbMediaVideoStreamInfo(const VideoStreamInfo& from,
+                              SbMediaVideoStreamInfo* to) {
   *to = {};
-  to->codec = codec;
-  to->mime = mime.c_str();
-  to->max_video_capabilities = max_video_capabilities.c_str();
-  to->frame_width = frame_width;
-  to->frame_height = frame_height;
-  to->color_metadata = color_metadata;
+  to->codec = from.codec;
+  to->mime = from.mime.c_str();
+  to->max_video_capabilities = from.max_video_capabilities.c_str();
+  to->frame_width = from.frame_width;
+  to->frame_height = from.frame_height;
+  to->color_metadata = from.color_metadata;
 }
 
-void Player::VideoStreamInfo::FillSbSampleInfo(SbPlayerSampleInfo* info) const {
-  ToSbMediaVideoStreamInfo(&info->video_sample_info.stream_info);
+// What an audio and a video sample both have, for Starboard: `to` is made
+// empty, and then gets `type` and what `from` has. The pointers of `to` are
+// to `from`, and to its buffer.
+void ToSbPlayerSampleInfo(SbMediaType type,
+                          const PlayerSample& from,
+                          SbPlayerSampleInfo* to) {
+  *to = {};
+  to->type = type;
+  // Starboard gives this address back when it has done with the sample.
+  to->buffer = from.buffer->data();
+  // At most the maximum size of a store, which is an int32_t.
+  to->buffer_size = static_cast<int>(from.buffer->size());
+  to->timestamp = from.timestamp;
+  to->drm_info = from.is_encrypted ? &from.sb_drm_info : nullptr;
 }
 
-template <typename StreamInfo>
-Player::Stream<StreamInfo>::Stream(StreamInfo stream_info) {
+// The sample `from` for Starboard, in `to`, with the stream info that the
+// player had when the guest wrote the sample. The pointers of `to` are to
+// `from` and to `stream_info`.
+void ToSbPlayerSampleInfo(const AudioSampleInfo& from,
+                          const AudioStreamInfo& stream_info,
+                          SbPlayerSampleInfo* to) {
+  ToSbPlayerSampleInfo(kSbMediaTypeAudio, from, to);
+  ToSbMediaAudioStreamInfo(stream_info, &to->audio_sample_info.stream_info);
+  to->audio_sample_info.discarded_duration_from_front =
+      from.discarded_duration_from_front;
+  to->audio_sample_info.discarded_duration_from_back =
+      from.discarded_duration_from_back;
+}
+
+// The same for video.
+void ToSbPlayerSampleInfo(const VideoSampleInfo& from,
+                          const VideoStreamInfo& stream_info,
+                          SbPlayerSampleInfo* to) {
+  ToSbPlayerSampleInfo(kSbMediaTypeVideo, from, to);
+  ToSbMediaVideoStreamInfo(stream_info, &to->video_sample_info.stream_info);
+  to->video_sample_info.is_key_frame = from.is_key_frame;
+  // Starboard is given no side data that is empty.
+  if (!from.side_data.empty()) {
+    // Starboard's struct has a pointer that is not const: it does not write
+    // through it.
+    to->side_data = const_cast<SbPlayerSampleSideData*>(&from.sb_side_data);
+    to->side_data_count = 1;
+  }
+}
+
+}  // namespace
+
+template <typename StreamInfo, typename SampleInfo>
+PlayerStream<StreamInfo, SampleInfo>::PlayerStream(StreamInfo stream_info) {
   runs_.push_back({std::move(stream_info), {}});
 }
 
-template <typename StreamInfo>
-void Player::Stream<StreamInfo>::UpdateStreamInfo(StreamInfo stream_info) {
+template <typename StreamInfo, typename SampleInfo>
+PlayerStream<StreamInfo, SampleInfo>::~PlayerStream() = default;
+
+template <typename StreamInfo, typename SampleInfo>
+void PlayerStream<StreamInfo, SampleInfo>::UpdateStreamInfo(
+    StreamInfo stream_info) {
   if (runs_.back().samples.empty()) {
     // No sample waits with the stream info that the player had.
     runs_.back().stream_info = std::move(stream_info);
@@ -194,31 +311,30 @@ void Player::Stream<StreamInfo>::UpdateStreamInfo(StreamInfo stream_info) {
   }
 }
 
-template <typename StreamInfo>
-void Player::Stream<StreamInfo>::AddSample(
-    scoped_refptr<MediaStore::Sample> sample) {
+template <typename StreamInfo, typename SampleInfo>
+void PlayerStream<StreamInfo, SampleInfo>::AddSample(
+    std::unique_ptr<SampleInfo> sample) {
   // It is of the stream info that the player has now, which is that of the
   // last run. Starboard gets the two together later.
   runs_.back().samples.push_back(std::move(sample));
 }
 
-template <typename StreamInfo>
-void Player::Stream<StreamInfo>::ReachEndOfStream() {
+template <typename StreamInfo, typename SampleInfo>
+void PlayerStream<StreamInfo, SampleInfo>::ReachEndOfStream() {
   has_eos_ = true;
 }
 
-template <typename StreamInfo>
-void Player::Stream<StreamInfo>::Reset() {
+template <typename StreamInfo, typename SampleInfo>
+void PlayerStream<StreamInfo, SampleInfo>::Reset() {
   StreamInfo stream_info = std::move(runs_.back().stream_info);
   runs_.clear();
   runs_.push_back({std::move(stream_info), {}});
   has_eos_ = false;
 }
 
-template <typename StreamInfo>
-void Player::Stream<StreamInfo>::TakeSamples(
+template <typename StreamInfo, typename SampleInfo>
+void PlayerStream<StreamInfo, SampleInfo>::TakeSamples(
     size_t max_count,
-    std::vector<scoped_refptr<MediaStore::Sample>>* samples,
     std::vector<SbPlayerSampleInfo>* infos) {
   // A run that is not the last, and whose samples are all given, is done.
   while (runs_.size() > 1 && runs_.front().samples.empty()) {
@@ -227,15 +343,35 @@ void Player::Stream<StreamInfo>::TakeSamples(
   // The samples of one run, so of one stream info.
   Run& run = runs_.front();
   for (size_t count = 0; count < max_count && !run.samples.empty(); ++count) {
-    // What is the sample's own, and then the stream info, which is the
-    // player's: the two come together here, as in SbPlayerBridge. The stream
-    // info points to the run, which stays until the next call.
-    infos->emplace_back();
-    run.samples.front()->FillSbSampleInfo(&infos->back());
-    run.stream_info.FillSbSampleInfo(&infos->back());
-    samples->push_back(std::move(run.samples.front()));
+    std::unique_ptr<SampleInfo> sample = std::move(run.samples.front());
     run.samples.pop_front();
+    // What is the sample's own, and the stream info, which is the stream's:
+    // the two come together here, as in SbPlayerBridge. The stream info
+    // points to the run, which stays until the next call.
+    infos->emplace_back();
+    ToSbPlayerSampleInfo(*sample, run.stream_info, &infos->back());
+    // The sample is on the heap, and stays where it is: it is the stream's
+    // until Starboard gives it back.
+    const void* const sample_buffer = sample->buffer->data();
+    written_samples_[sample_buffer].samples.push_back(std::move(sample));
   }
+}
+
+template <typename StreamInfo, typename SampleInfo>
+bool PlayerStream<StreamInfo, SampleInfo>::DeallocateSample(
+    const void* sample_buffer) {
+  const auto it = written_samples_.find(sample_buffer);
+  if (it == written_samples_.end()) {
+    return false;
+  }
+  // Starboard has done with one sample of the buffer. When it has done with
+  // them all, they go: the memory of the buffer is free if the store has it
+  // no more either.
+  WrittenSamples& written = it->second;
+  if (++written.returned_count == written.samples.size()) {
+    written_samples_.erase(it);
+  }
+  return true;
 }
 
 // static
@@ -263,8 +399,8 @@ CobaltPlayerOutputMode Player::GetPreferredOutputMode(
   }
   SbPlayerCreationParam param = {};
   param.drm_system = sb_drm_system;
-  audio_info.ToSbMediaAudioStreamInfo(&param.audio_stream_info);
-  video_info.ToSbMediaVideoStreamInfo(&param.video_stream_info);
+  ToSbMediaAudioStreamInfo(audio_info, &param.audio_stream_info);
+  ToSbMediaVideoStreamInfo(video_info, &param.video_stream_info);
   param.output_mode = ToSbPlayerOutputMode(output_mode);
   return FromSbPlayerOutputMode(
       GetSbPlayerInterface()->GetPreferredOutputMode(&param));
@@ -272,7 +408,7 @@ CobaltPlayerOutputMode Player::GetPreferredOutputMode(
 
 Player::Player(
     const WasmEnvPtr& env,
-    base::WeakPtr<MediaStore> store,
+    base::WeakPtr<BufferStore> store,
     SbDrmSystem sb_drm_system,
     uint32_t video_surface_id,
     const CobaltMediaAudioStreamInfo& audio_stream_info,
@@ -320,8 +456,8 @@ Player::Player(
   // copies what it needs when it makes the player.
   SbPlayerCreationParam param = {};
   param.drm_system = sb_drm_system;
-  audio_info.ToSbMediaAudioStreamInfo(&param.audio_stream_info);
-  video_info.ToSbMediaVideoStreamInfo(&param.video_stream_info);
+  ToSbMediaAudioStreamInfo(audio_info, &param.audio_stream_info);
+  ToSbMediaVideoStreamInfo(video_info, &param.video_stream_info);
   param.output_mode = ToSbPlayerOutputMode(output_mode);
   SetExperimentalFeaturesForCurrentThread(experimental_features);
   // No window, and no graphics context provider: only decode-to-texture
@@ -411,11 +547,10 @@ void Player::DestroySbPlayer() {
     sb_player_interface_->Destroy(sb_player_);
     sb_player_ = kSbPlayerInvalid;
   }
-  // The player has no stream any more, and lets go of its samples:
-  // Starboard has done with them.
+  // The player has no stream any more. Each lets go of its samples, also of
+  // those that Starboard had: it has done with them.
   audio_stream_.reset();
   video_stream_.reset();
-  written_samples_.clear();
 }
 
 void Player::WritePendingSamples() {
@@ -424,11 +559,14 @@ void Player::WritePendingSamples() {
   // not asked: the samples wait in the streams, or come with its next write.
   // If no sample waits, and the stream has not ended, Starboard waits.
   if (is_valid() && audio_stream_ && audio_needs_data_) {
-    std::vector<scoped_refptr<MediaStore::Sample>> samples;
+    // The stream keeps the samples until Starboard gives them back:
+    // HandleDeallocateSample(). Starboard copies the infos in the write.
     std::vector<SbPlayerSampleInfo> infos;
-    audio_stream_->TakeSamples(audio_max_samples_per_write_, &samples, &infos);
-    if (!samples.empty()) {
-      WriteToSbPlayer(kSbMediaTypeAudio, std::move(samples), infos);
+    audio_stream_->TakeSamples(audio_max_samples_per_write_, &infos);
+    if (!infos.empty()) {
+      sb_player_interface_->WriteSamples(sb_player_, kSbMediaTypeAudio,
+                                         infos.data(),
+                                         static_cast<int>(infos.size()));
       audio_needs_data_ = false;
     } else if (audio_stream_->has_eos()) {
       sb_player_interface_->WriteEndOfStream(sb_player_, kSbMediaTypeAudio);
@@ -436,31 +574,18 @@ void Player::WritePendingSamples() {
     }
   }
   if (is_valid() && video_stream_ && video_needs_data_) {
-    std::vector<scoped_refptr<MediaStore::Sample>> samples;
     std::vector<SbPlayerSampleInfo> infos;
-    video_stream_->TakeSamples(video_max_samples_per_write_, &samples, &infos);
-    if (!samples.empty()) {
-      WriteToSbPlayer(kSbMediaTypeVideo, std::move(samples), infos);
+    video_stream_->TakeSamples(video_max_samples_per_write_, &infos);
+    if (!infos.empty()) {
+      sb_player_interface_->WriteSamples(sb_player_, kSbMediaTypeVideo,
+                                         infos.data(),
+                                         static_cast<int>(infos.size()));
       video_needs_data_ = false;
     } else if (video_stream_->has_eos()) {
       sb_player_interface_->WriteEndOfStream(sb_player_, kSbMediaTypeVideo);
       video_needs_data_ = false;
     }
   }
-}
-
-void Player::WriteToSbPlayer(
-    SbMediaType media_type,
-    std::vector<scoped_refptr<MediaStore::Sample>> samples,
-    const std::vector<SbPlayerSampleInfo>& infos) {
-  // The player keeps each sample until Starboard gives it back:
-  // HandleDeallocateSample().
-  for (size_t i = 0; i < samples.size(); ++i) {
-    written_samples_.emplace(infos[i].buffer, std::move(samples[i]));
-  }
-  // Starboard copies the stream infos in the write.
-  sb_player_interface_->WriteSamples(sb_player_, media_type, infos.data(),
-                                     static_cast<int>(infos.size()));
 }
 
 void Player::Seek(int64_t seek_to_timestamp) {
@@ -517,41 +642,92 @@ void Player::UpdateVideoStreamInfo(
   PublishPlayerState();
 }
 
-void Player::WriteSamples(base::span<const CobaltMediaStoreSampleId> samples) {
+void Player::WriteAudioSamples(
+    base::span<const CobaltPlayerAudioSample> samples) {
   if (!is_valid()) {
     return;
   }
   if (!store_) {
-    ReportError("the media store of the player is destroyed.");
+    ReportError("the buffer store of the player is destroyed.");
     return;
   }
-  // Each sample goes to the stream of its media type. A sample that can't be
-  // written is an error of the player: it takes no more, and gives Starboard
-  // nothing more, also not the samples before that one.
-  for (CobaltMediaStoreSampleId id : samples) {
-    scoped_refptr<MediaStore::Sample> sample = store_->GetSample(id);
-    if (!sample) {
-      ReportError(base::NumberToString(id) +
-                  " is not the id of a sample of the media store.");
+  // A sample that can't be written is an error of the player: it takes no
+  // more, and gives Starboard nothing more, also not the samples before that
+  // one.
+  for (const CobaltPlayerAudioSample& sample : samples) {
+    if (!audio_stream_ || audio_stream_->has_eos()) {
+      ReportError(
+          "an audio sample is written to a player that has no "
+          "audio stream, or after the end of the audio stream.");
       return;
     }
-    if (sample->type() == kSbMediaTypeAudio) {
-      if (!audio_stream_ || audio_stream_->has_eos()) {
-        ReportError(
-            "an audio sample is written to a player that has no "
-            "audio stream, or after the end of the audio stream.");
-        return;
-      }
-      audio_stream_->AddSample(std::move(sample));
-    } else {
-      if (!video_stream_ || video_stream_->has_eos()) {
-        ReportError(
-            "a video sample is written to a player that has no "
-            "video stream, or after the end of the video stream.");
-        return;
-      }
-      video_stream_->AddSample(std::move(sample));
+    scoped_refptr<BufferStore::Buffer> buffer =
+        store_->GetBuffer(sample.buffer);
+    if (!buffer) {
+      ReportError(base::NumberToString(sample.buffer) +
+                  " is not the id of a buffer of the buffer store.");
+      return;
     }
+    // Starboard takes at most one DRM info.
+    if (sample.drm_info.size() > 1) {
+      ReportError("an audio sample has more than one DRM info.");
+      return;
+    }
+    auto written = std::make_unique<AudioSampleInfo>(sample, std::move(buffer));
+    if (!SetDrmInfo(sample.drm_info, written.get())) {
+      ReportError("the DRM info of an audio sample is not valid.");
+      return;
+    }
+    audio_stream_->AddSample(std::move(written));
+  }
+  // If Starboard waits for samples, it gets them now.
+  WritePendingSamples();
+}
+
+void Player::WriteVideoSamples(
+    base::span<const CobaltPlayerVideoSample> samples) {
+  if (!is_valid()) {
+    return;
+  }
+  if (!store_) {
+    ReportError("the buffer store of the player is destroyed.");
+    return;
+  }
+  // As in WriteAudioSamples(): a sample that can't be written is an error of
+  // the player.
+  for (const CobaltPlayerVideoSample& sample : samples) {
+    if (!video_stream_ || video_stream_->has_eos()) {
+      ReportError(
+          "a video sample is written to a player that has no "
+          "video stream, or after the end of the video stream.");
+      return;
+    }
+    scoped_refptr<BufferStore::Buffer> buffer =
+        store_->GetBuffer(sample.buffer);
+    if (!buffer) {
+      ReportError(base::NumberToString(sample.buffer) +
+                  " is not the id of a buffer of the buffer store.");
+      return;
+    }
+    // Starboard takes at most one DRM info.
+    if (sample.drm_info.size() > 1) {
+      ReportError("a video sample has more than one DRM info.");
+      return;
+    }
+    // It takes at most one side data, of the one type that there is.
+    if (sample.side_data.size() > 1 ||
+        (!sample.side_data.empty() &&
+         sample.side_data[0].side_data_type !=
+             COBALT_PLAYER_SAMPLE_SIDE_DATA_TYPE_MATROSKA_BLOCK_ADDITIONAL)) {
+      ReportError("the side data of a video sample is not valid.");
+      return;
+    }
+    auto written = std::make_unique<VideoSampleInfo>(sample, std::move(buffer));
+    if (!SetDrmInfo(sample.drm_info, written.get())) {
+      ReportError("the DRM info of a video sample is not valid.");
+      return;
+    }
+    video_stream_->AddSample(std::move(written));
   }
   // If Starboard waits for samples, it gets them now.
   WritePendingSamples();
@@ -680,11 +856,13 @@ void Player::HandleDecoderStatus(SbMediaType type, int ticket) {
 }
 
 void Player::HandleDeallocateSample(const void* sample_buffer) {
-  // Starboard has done with the sample. If the store has it no more, its
-  // memory is free now.
-  const auto it = written_samples_.find(sample_buffer);
-  if (it != written_samples_.end()) {
-    written_samples_.erase(it);
+  // Starboard has done with a sample. It does not say of which media type:
+  // the stream that gave it the sample has it.
+  if (audio_stream_ && audio_stream_->DeallocateSample(sample_buffer)) {
+    return;
+  }
+  if (video_stream_) {
+    video_stream_->DeallocateSample(sample_buffer);
   }
 }
 

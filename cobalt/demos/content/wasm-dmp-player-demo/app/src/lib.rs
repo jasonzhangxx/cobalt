@@ -13,7 +13,7 @@
 // limitations under the License.
 
 //! The app of the Wasm dmp player demo: a guest module of the Cobalt Wasm IDL
-//! that plays .dmp files with the interfaces media_store, player and system.
+//! that plays .dmp files with the interfaces buffer_store, player and system.
 //!
 //! The page drives it: worker.js instantiates the module, and calls the
 //! exports of this file. The app tells the page what happens with the two

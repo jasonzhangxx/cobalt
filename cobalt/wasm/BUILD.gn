@@ -52,13 +52,13 @@ source_set("host") {
     sources += [
       "host/common/starboard_conversions.cc",
       "host/common/starboard_conversions.h",
+      "host/media/buffer_store.cc",
+      "host/media/buffer_store.h",
+      "host/media/buffer_store_host.cc",
       "host/media/drm_host.cc",
       "host/media/drm_system.cc",
       "host/media/drm_system.h",
       "host/media/media_host.cc",
-      "host/media/media_store.cc",
-      "host/media/media_store.h",
-      "host/media/media_store_host.cc",
       "host/media/player.cc",
       "host/media/player.h",
       "host/media/player_host.cc",
@@ -72,8 +72,8 @@ source_set("host") {
   } else {
     # There is no Starboard media to ask: the imports are stubs.
     sources += [
+      "host/stub/buffer_store_stub.cc",
       "host/stub/drm_stub.cc",
-      "host/stub/media_store_stub.cc",
       "host/stub/media_stub.cc",
       "host/stub/player_stub.cc",
     ]

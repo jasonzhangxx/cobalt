@@ -19,6 +19,7 @@
 #include <stdint.h>
 
 #include <atomic>
+#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -31,29 +32,110 @@
 #include "base/memory/weak_ptr.h"
 #include "base/task/single_thread_task_runner.h"
 #include "cobalt/wasm/gen/host/media_host.h"
-#include "cobalt/wasm/gen/host/media_store_host.h"
 #include "cobalt/wasm/gen/host/player_host.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
 #include "cobalt/wasm/host/core/wasm_resource.h"
-#include "cobalt/wasm/host/media/media_store.h"
+#include "cobalt/wasm/host/media/buffer_store.h"
 #include "cobalt/wasm/host/media/wasm_player_registry.h"
+#include "media/starboard/sbplayer_interface.h"
 #include "starboard/drm.h"
 #include "starboard/media.h"
 #include "starboard/player.h"
 
-namespace media {
-class SbPlayerInterface;
-}  // namespace media
-
 namespace cobalt::wasm {
+
+// A copy of an audio and of a video stream info of the guest, with their
+// strings: a player has those of create(), and then those of the last
+// updates. And an audio and a video sample that the guest has written: what
+// Starboard needs to know of it, but for its stream info. The four are
+// defined in player.cc.
+struct AudioStreamInfo;
+struct VideoStreamInfo;
+struct AudioSampleInfo;
+struct VideoSampleInfo;
+
+// One stream of a player, audio or video: the stream infos that it has had,
+// the samples that wait for Starboard, and the samples that Starboard has.
+// `StreamInfo` and `SampleInfo` are AudioStreamInfo and AudioSampleInfo, or
+// VideoStreamInfo and VideoSampleInfo. Its functions are in player.cc.
+template <typename StreamInfo, typename SampleInfo>
+class PlayerStream {
+ public:
+  // A stream with no sample. `stream_info` is the first stream info that the
+  // player has for it: it has a codec.
+  explicit PlayerStream(StreamInfo stream_info);
+  PlayerStream(const PlayerStream&) = delete;
+  PlayerStream& operator=(const PlayerStream&) = delete;
+  ~PlayerStream();
+
+  // Whether ReachEndOfStream() was called, and Reset() was not since.
+  bool has_eos() const { return has_eos_; }
+
+  // Makes `stream_info` the stream info that the player has, for the samples
+  // that are added from now on.
+  void UpdateStreamInfo(StreamInfo stream_info);
+  // Puts `sample` after the samples that wait, with the stream info that the
+  // player has now.
+  void AddSample(std::unique_ptr<SampleInfo> sample);
+  // The guest has written the end of the stream: it follows the samples that
+  // wait.
+  void ReachEndOfStream();
+  // Lets go of the samples that wait, and of the end of the stream. The
+  // stream info that the player has now stays, and so do the samples that
+  // Starboard has: it gives them back in its own time.
+  void Reset();
+  // Takes the samples of the next write to Starboard out of those that wait:
+  // at most `max_count`, and all of one stream info, as Starboard takes no
+  // change of the stream inside a write. `infos` gets one info for each, in
+  // the order in which the guest wrote them. The stream keeps each sample
+  // until Starboard gives it back: DeallocateSample(). The stream infos
+  // of `infos` point into this stream: they are good until the next call of
+  // a function of it that is not const. Nothing if no sample waits.
+  void TakeSamples(size_t max_count, std::vector<SbPlayerSampleInfo>* infos);
+  // Starboard gives back a sample whose bytes are at `sample_buffer`: it
+  // says no more of the sample than that. False if the stream has given
+  // Starboard no such sample, or has got them all back.
+  bool DeallocateSample(const void* sample_buffer);
+
+ private:
+  // Samples that the guest wrote while the player had one stream info, in
+  // the order in which it wrote them. Starboard has not been given them.
+  struct Run {
+    StreamInfo stream_info;
+    base::circular_deque<std::unique_ptr<SampleInfo>> samples;
+  };
+
+  // The samples of one buffer that Starboard was given. Most of the time
+  // there is one. There are more if the guest writes a buffer again before
+  // Starboard has given it back, as after a seek. Starboard does not say
+  // which of them it gives back, so they all stay until it has given back as
+  // many as it was given.
+  struct WrittenSamples {
+    std::vector<std::unique_ptr<SampleInfo>> samples;
+    size_t returned_count = 0;
+  };
+
+  // Never empty. The last run has the stream info that the player has now:
+  // a sample that is added goes to it, and a new stream info makes a new
+  // one. Starboard is given the samples of the first run, so each sample
+  // goes to it with the stream info that the player had when the sample was
+  // added.
+  base::circular_deque<Run> runs_;
+  // ReachEndOfStream() was called, and Reset() was not since.
+  bool has_eos_ = false;
+  // The samples that Starboard has, by the address of their bytes, which is
+  // how it names a sample when it gives it back.
+  std::unordered_map<const void*, WrittenSamples> written_samples_;
+};
 
 // A player of player.widl: an SbPlayer, the samples that it has still to
 // play, and the callbacks of the guest. The env of the instance owns it, as
 // a resource: create() gives it to the env, and destroy() removes it.
 //
-// The guest writes samples of the player's media store ahead of time. They
-// wait in the player, audio and video apart, and the player gives them to
-// Starboard when its decoders ask: the guest is not asked.
+// The guest writes samples ahead of time, each with a buffer of the player's
+// buffer store, which has its bytes. They wait in the player, audio and
+// video apart, and the player gives them to Starboard when its decoders ask:
+// the guest is not asked.
 //
 // Every function of the player runs on one thread, the thread of the Wasm
 // instance: the imports, and the Handle*() and Run*() functions. Starboard
@@ -90,7 +172,7 @@ class Player final : public WasmResource,
       const CobaltMediaVideoStreamInfo& video_stream_info,
       CobaltPlayerOutputMode output_mode);
 
-  // Asks Starboard for a player. `env` is not null, and `store` is a media
+  // Asks Starboard for a player. `env` is not null, and `store` is a buffer
   // store of that env, and not null. `sb_drm_system` is kSbDrmSystemInvalid
   // if the stream has no encrypted parts. `video_surface_id` is the one of
   // create() of player.widl: any number, but not 0 if the media has video,
@@ -102,7 +184,7 @@ class Player final : public WasmResource,
   // AddResource().
   Player(
       const WasmEnvPtr& env,
-      base::WeakPtr<MediaStore> store,
+      base::WeakPtr<BufferStore> store,
       SbDrmSystem sb_drm_system,
       uint32_t video_surface_id,
       const CobaltMediaAudioStreamInfo& audio_stream_info,
@@ -125,10 +207,10 @@ class Player final : public WasmResource,
   void Seek(int64_t seek_to_timestamp);
   void UpdateAudioStreamInfo(const CobaltMediaAudioStreamInfo& stream_info);
   void UpdateVideoStreamInfo(const CobaltMediaVideoStreamInfo& stream_info);
-  // One call can have audio samples and video samples together: each sample
-  // goes to the stream of its media type. A sample that can't be written is
-  // an error of the player, and the samples after it are not looked at.
-  void WriteSamples(base::span<const CobaltMediaStoreSampleId> samples);
+  // A sample that can't be written is an error of the player, and the
+  // samples after it are not looked at.
+  void WriteAudioSamples(base::span<const CobaltPlayerAudioSample> samples);
+  void WriteVideoSamples(base::span<const CobaltPlayerVideoSample> samples);
   void WriteEndOfStream(CobaltMediaType media_type);
   // Nothing once the web player has said where the video is: it places the
   // player from then on.
@@ -145,68 +227,6 @@ class Player final : public WasmResource,
   void GetInfo(CobaltPlayerInfo* info);
 
  private:
-  // A copy of an audio and of a video stream info of the guest, with their
-  // strings. The player has those of create(), and then those of the last
-  // updates. They are defined in player.cc.
-  struct AudioStreamInfo;
-  struct VideoStreamInfo;
-
-  // One stream of the player, audio or video: the stream infos that it has
-  // had, and the samples that wait for Starboard. `StreamInfo` is
-  // AudioStreamInfo or VideoStreamInfo. Its functions are in player.cc.
-  template <typename StreamInfo>
-  class Stream {
-   public:
-    // A stream with no sample. `stream_info` is the first stream info that
-    // the player has for it: it has a codec.
-    explicit Stream(StreamInfo stream_info);
-    Stream(const Stream&) = delete;
-    Stream& operator=(const Stream&) = delete;
-
-    // Whether ReachEndOfStream() was called, and Reset() was not since.
-    bool has_eos() const { return has_eos_; }
-
-    // Makes `stream_info` the stream info that the player has, for the
-    // samples that are added from now on.
-    void UpdateStreamInfo(StreamInfo stream_info);
-    // Puts `sample`, which is of the media type of the stream, after the
-    // samples that wait, with the stream info that the player has now.
-    void AddSample(scoped_refptr<MediaStore::Sample> sample);
-    // The guest has written the end of the stream: it follows the samples
-    // that wait.
-    void ReachEndOfStream();
-    // Lets go of the samples that wait, and of the end of the stream. The
-    // stream info that the player has now stays.
-    void Reset();
-    // Takes the samples of the next write to Starboard out of those that
-    // wait, and puts them at the end of `samples`: at most `max_count`, and
-    // all of one stream info, as Starboard takes no change of the stream
-    // inside a write. `infos` gets one info for each, in the same order. The
-    // stream infos of `infos` point into this stream: they are good until
-    // the next call of a function of it that is not const. Nothing if no
-    // sample waits.
-    void TakeSamples(size_t max_count,
-                     std::vector<scoped_refptr<MediaStore::Sample>>* samples,
-                     std::vector<SbPlayerSampleInfo>* infos);
-
-   private:
-    // Samples that the guest wrote while the player had one stream info, in
-    // the order in which it wrote them. Starboard has not been given them.
-    struct Run {
-      StreamInfo stream_info;
-      base::circular_deque<scoped_refptr<MediaStore::Sample>> samples;
-    };
-
-    // Never empty. The last run has the stream info that the player has now:
-    // a sample that is added goes to it, and a new stream info makes a new
-    // one. Starboard is given the samples of the first run, so each sample
-    // goes to it with the stream info that the player had when the sample
-    // was added.
-    base::circular_deque<Run> runs_;
-    // ReachEndOfStream() was called, and Reset() was not since.
-    bool has_eos_ = false;
-  };
-
   // WasmResource: the instance ends. The SbPlayer is destroyed here, and not
   // only in the destructor, so that it is gone before the env destroys a DRM
   // system.
@@ -227,11 +247,6 @@ class Player final : public WasmResource,
   // for each stream for which Starboard has asked for data and has got none
   // since.
   void WritePendingSamples();
-  // One write to Starboard: `samples`, with their `infos`, one for each. It
-  // has a sample at least.
-  void WriteToSbPlayer(SbMediaType media_type,
-                       std::vector<scoped_refptr<MediaStore::Sample>> samples,
-                       const std::vector<SbPlayerSampleInfo>& infos);
 
   // The callbacks of Starboard, on its threads. `context` is the Player.
   // Each posts the function of the same name below to the instance's thread.
@@ -269,9 +284,9 @@ class Player final : public WasmResource,
   void ReportError(const std::string& message);
 
   const scoped_refptr<base::SingleThreadTaskRunner> task_runner_;
-  // The media store whose samples the player plays. Null from when the guest
-  // has destroyed the store.
-  const base::WeakPtr<MediaStore> store_;
+  // The buffer store that has the bytes of the samples that the guest
+  // writes. Null from when the guest has destroyed the store.
+  const base::WeakPtr<BufferStore> store_;
   // Not used right now: the player answers its decoders by itself,
   // and never runs it.
   const CobaltPlayerDecoderStatusCallback decoder_status_callback_;
@@ -309,8 +324,8 @@ class Player final : public WasmResource,
   // when it has made the SbPlayer, if the stream info of create() has a
   // codec, and it is there until the SbPlayer is destroyed: no stream comes
   // or goes in between.
-  std::optional<Stream<AudioStreamInfo>> audio_stream_;
-  std::optional<Stream<VideoStreamInfo>> video_stream_;
+  std::optional<PlayerStream<AudioStreamInfo, AudioSampleInfo>> audio_stream_;
+  std::optional<PlayerStream<VideoStreamInfo, VideoSampleInfo>> video_stream_;
   // Starboard has asked for data of the media type, with the ticket of the
   // last seek, and has got none since.
   bool audio_needs_data_ = false;
@@ -319,12 +334,6 @@ class Player final : public WasmResource,
   // At least 1: a write has a sample.
   size_t audio_max_samples_per_write_ = 1;
   size_t video_max_samples_per_write_ = 1;
-  // The samples that were written to Starboard, audio and video, by the
-  // address of their bytes, each until Starboard gives it back: it names a
-  // sample by that address, and does not say its media type. A sample can be
-  // there twice: the guest can write it again after a seek.
-  std::unordered_multimap<const void*, scoped_refptr<MediaStore::Sample>>
-      written_samples_;
   // Set before the SbPlayer is made, and the same from then on: a callback
   // of Starboard copies it on its own thread. A weak pointer may be copied
   // on any thread. The factory may not be asked for one there.

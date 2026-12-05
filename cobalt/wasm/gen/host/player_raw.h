@@ -25,6 +25,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "cobalt/wasm/gen/host/buffer_store_host.h"
+#include "cobalt/wasm/gen/host/player_host.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
 #include "cobalt/wasm/host/core/wire.h"
 
@@ -41,13 +43,54 @@ static_assert(sizeof(CobaltPlayerExperimentalFeature) == 16 &&
 static_assert(offsetof(CobaltPlayerExperimentalFeature, key) == 0);
 static_assert(offsetof(CobaltPlayerExperimentalFeature, value) == 8);
 
+struct CobaltPlayerSampleSideData {
+  CobaltPlayerSampleSideDataType side_data_type;
+  Pair data;
+};
+static_assert(sizeof(CobaltPlayerSampleSideData) == 12 &&
+              alignof(CobaltPlayerSampleSideData) == 4);
+static_assert(offsetof(CobaltPlayerSampleSideData, side_data_type) == 0);
+static_assert(offsetof(CobaltPlayerSampleSideData, data) == 4);
+
+struct CobaltPlayerAudioSample {
+  CobaltBufferStoreBufferId buffer;
+  alignas(8) int64_t timestamp;
+  alignas(8) int64_t discarded_duration_from_front;
+  alignas(8) int64_t discarded_duration_from_back;
+  Pair drm_info;
+};
+static_assert(sizeof(CobaltPlayerAudioSample) == 40 &&
+              alignof(CobaltPlayerAudioSample) == 8);
+static_assert(offsetof(CobaltPlayerAudioSample, buffer) == 0);
+static_assert(offsetof(CobaltPlayerAudioSample, timestamp) == 8);
+static_assert(offsetof(CobaltPlayerAudioSample,
+                       discarded_duration_from_front) == 16);
+static_assert(offsetof(CobaltPlayerAudioSample, discarded_duration_from_back) ==
+              24);
+static_assert(offsetof(CobaltPlayerAudioSample, drm_info) == 32);
+
+struct CobaltPlayerVideoSample {
+  CobaltBufferStoreBufferId buffer;
+  alignas(8) int64_t timestamp;
+  bool is_key_frame;
+  Pair side_data;
+  Pair drm_info;
+};
+static_assert(sizeof(CobaltPlayerVideoSample) == 40 &&
+              alignof(CobaltPlayerVideoSample) == 8);
+static_assert(offsetof(CobaltPlayerVideoSample, buffer) == 0);
+static_assert(offsetof(CobaltPlayerVideoSample, timestamp) == 8);
+static_assert(offsetof(CobaltPlayerVideoSample, is_key_frame) == 16);
+static_assert(offsetof(CobaltPlayerVideoSample, side_data) == 20);
+static_assert(offsetof(CobaltPlayerVideoSample, drm_info) == 28);
+
 }  // namespace wire
 
 namespace raw {
 
 // Imports: the glue defines these.
 uint32_t cobalt_player_create(WasmEnv& env,
-                              uint32_t media_store,
+                              uint32_t buffer_store,
                               uint32_t drm_system,
                               uint32_t video_surface_id,
                               uint32_t audio_stream_info,
@@ -73,10 +116,14 @@ void cobalt_player_update_audio_stream_info(WasmEnv& env,
 void cobalt_player_update_video_stream_info(WasmEnv& env,
                                             uint32_t player,
                                             uint32_t stream_info);
-void cobalt_player_write_samples(WasmEnv& env,
-                                 uint32_t player,
-                                 uint32_t samples,
-                                 uint32_t samples_count);
+void cobalt_player_write_audio_samples(WasmEnv& env,
+                                       uint32_t player,
+                                       uint32_t samples,
+                                       uint32_t samples_count);
+void cobalt_player_write_video_samples(WasmEnv& env,
+                                       uint32_t player,
+                                       uint32_t samples,
+                                       uint32_t samples_count);
 void cobalt_player_write_end_of_stream(WasmEnv& env,
                                        uint32_t player,
                                        uint32_t media_type);

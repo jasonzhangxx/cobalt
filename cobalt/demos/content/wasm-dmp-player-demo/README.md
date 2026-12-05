@@ -3,8 +3,9 @@
 A guest module of the Cobalt Wasm IDL (`cobalt/wasm`) that plays `.dmp` files:
 the demuxed samples that the player tests of Starboard play. The demo runs the
 Rust guest binding and the host code of Cobalt together. The app puts the
-samples of a file into a media store, makes a player for it, and follows the
-playback with a timer and with the callbacks of the player.
+bytes of the samples of a file into a buffer store, makes a player for it,
+writes the samples to the player, and follows the playback with a timer and
+with the callbacks of the player.
 
 ## Files
 
@@ -77,7 +78,7 @@ the <video> element has a video of 1920 x 1080
 the Cobalt Wasm ABI of the host is 0.1
 a file of 69557 bytes: Vp9 video, 144 x 256, 300 samples, 3 of them key frames
 the player is made with the video surface id 1
-the media store has 300 samples, 16733 bytes
+the buffer store has 300 buffers, 16733 bytes
 the <video> element has a video of 144 x 256
 made a player: the media ends at 4.98 s
 the player is Initialized

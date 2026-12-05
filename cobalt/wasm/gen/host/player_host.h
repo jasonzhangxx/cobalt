@@ -23,9 +23,10 @@
 // player run on the instance's thread, after the import that caused them has
 // returned.
 //
-// A player plays samples of a media store (media_store.widl). The app
-// writes them ahead of time, with write_samples(), and the player gives them
-// to its decoders when they can take them: it does not ask the app for
+// A player plays samples whose data is in a buffer store
+// (buffer_store.widl). The app writes them ahead of time, with
+// write_audio_samples() and write_video_samples(), and the player gives
+// them to its decoders when they can take them: it does not ask the app for
 // samples.
 //
 // An import does nothing if its `player` is not the handle of a player. If
@@ -44,8 +45,9 @@
 
 #include "base/containers/span.h"
 #include "base/functional/callback.h"
+#include "cobalt/wasm/gen/host/buffer_store_host.h"
+#include "cobalt/wasm/gen/host/drm_host.h"
 #include "cobalt/wasm/gen/host/media_host.h"
-#include "cobalt/wasm/gen/host/media_store_host.h"
 #include "cobalt/wasm/gen/host/runtime_host.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
 
@@ -82,7 +84,7 @@ enum CobaltPlayerState : uint32_t {
 enum CobaltPlayerError : uint32_t {
   // The player can't decode the media. A player also says it when it can't
   // go on for another reason, which the message of the callback says: its
-  // media store is destroyed, for example.
+  // buffer store is destroyed, for example.
   COBALT_PLAYER_ERROR_DECODE = 0,
   // What the player can play has changed, likely because the system has
   // changed: an external GPU that decodes VP9 has been taken away, for
@@ -154,6 +156,54 @@ struct CobaltPlayerExperimentalFeature {
   int64_t value;
 };
 
+// Where the side data of a sample comes from.
+enum CobaltPlayerSampleSideDataType : uint32_t {
+  // The BlockAdditional data of a Matroska or WebM container. Its first 8
+  // bytes are the BlockAddID, in big-endian order, and the content of the
+  // BlockAdditional follows.
+  COBALT_PLAYER_SAMPLE_SIDE_DATA_TYPE_MATROSKA_BLOCK_ADDITIONAL = 0,
+};
+
+// Side data of a video sample: binary data that comes with it.
+struct CobaltPlayerSampleSideData {
+  CobaltPlayerSampleSideDataType side_data_type;
+  base::span<const uint8_t> data;
+};
+
+// An audio sample: a whole audio frame.
+struct CobaltPlayerAudioSample {
+  // The buffer that has the data of the sample, in the buffer store of the
+  // player.
+  CobaltBufferStoreBufferId buffer;
+  // The timestamp of the sample, in microseconds.
+  int64_t timestamp;
+  // How much of the sample is not played, at its start and at its end, in
+  // microseconds.
+  int64_t discarded_duration_from_front;
+  int64_t discarded_duration_from_back;
+  // What decrypts the sample: one element if the sample is encrypted, and
+  // none if it is not.
+  base::span<const CobaltDrmSampleInfo> drm_info;
+};
+
+// A video sample: a sequence of whole NAL units.
+struct CobaltPlayerVideoSample {
+  // The buffer that has the data of the sample, in the buffer store of the
+  // player.
+  CobaltBufferStoreBufferId buffer;
+  // The timestamp of the sample, in microseconds.
+  int64_t timestamp;
+  // Whether the sample is a key frame. An AVC key frame starts with the SPS
+  // and PPS NAL units.
+  bool is_key_frame;
+  // The side data of the sample: one element if the sample has side data,
+  // and none if it has not. The player copies it in write_video_samples().
+  base::span<const CobaltPlayerSampleSideData> side_data;
+  // What decrypts the sample: one element if the sample is encrypted, and
+  // none if it is not.
+  base::span<const CobaltDrmSampleInfo> drm_info;
+};
+
 // Not used right now: the player never runs it. The player takes samples
 // ahead of time, and gives them to its decoders by itself when they ask.
 // typedef void DecoderStatusCallback(Handle player, media::Type media_type,
@@ -186,7 +236,8 @@ using CobaltPlayerErrorCallback =
 // a handle is not what it has to be, if the platform can't have one more
 // player, or if it can't make this one.
 //
-// `media_store` is the media store whose samples the player plays.
+// `buffer_store` is the buffer store that has the data of the samples that
+// the player plays.
 // `drm_system` is a DRM system of the interface drm if the stream has
 // encrypted parts, and 0 if it has none.
 //
@@ -212,7 +263,7 @@ using CobaltPlayerErrorCallback =
 // counts. A platform without experimental features does nothing with them.
 //
 // The callbacks are those of the player for as long as it exists.
-// MODULE_IMPORT Handle create(Handle media_store, Handle drm_system,
+// MODULE_IMPORT Handle create(Handle buffer_store, Handle drm_system,
 //                             uint32_t video_surface_id,
 //                             media::AudioStreamInfo audio_stream_info,
 //                             media::VideoStreamInfo video_stream_info,
@@ -223,7 +274,7 @@ using CobaltPlayerErrorCallback =
 //                             ErrorCallback error_callback);
 CobaltRuntimeHandle cobalt_player_create(
     const WasmEnvPtr& env,
-    CobaltRuntimeHandle media_store,
+    CobaltRuntimeHandle buffer_store,
     CobaltRuntimeHandle drm_system,
     uint32_t video_surface_id,
     const CobaltMediaAudioStreamInfo& audio_stream_info,
@@ -261,9 +312,9 @@ void cobalt_player_destroy(const WasmEnvPtr& env, CobaltRuntimeHandle player);
 // nearest that it can. The app calls it before it writes the first sample.
 // The player lets go of the samples that were written and that it has not
 // played: after the call, the app writes the samples of the new position.
-// They are still in the media store, if the app has not removed them. A
-// seek can come before an earlier one has ended. A timestamp below 0 counts
-// as 0.
+// Their buffers are still in the buffer store, if the app has not removed
+// them. A seek can come before an earlier one has ended. A timestamp below 0
+// counts as 0.
 // MODULE_IMPORT void seek(Handle player, int64_t seek_to_timestamp);
 void cobalt_player_seek(const WasmEnvPtr& env,
                         CobaltRuntimeHandle player,
@@ -292,23 +343,33 @@ void cobalt_player_update_video_stream_info(
     CobaltRuntimeHandle player,
     const CobaltMediaVideoStreamInfo& stream_info);
 
-// Writes samples of the player's media store to the player. One call can
-// have audio samples and video samples together. The player puts them after
-// the samples that it has still to play, in the order of `samples`: the
-// audio samples after its audio, and the video samples after its video.
-// Each sample is of the stream info that the player has now. The player
-// plays a sample when its turn comes, so the app can write far ahead. The
-// samples stay in the store, and can be written again, as after a seek().
-// The player has an error, and its error callback runs with DECODE, if the
-// store is destroyed, if one of `samples` is not the id of a sample of the
-// store, if the player has no track for a sample, or if the end of the
-// stream of a sample was written. The player plays nothing after an error.
-// MODULE_IMPORT void write_samples(Handle player,
-//                                  ARRAY(media_store::SampleId) samples);
-void cobalt_player_write_samples(
+// Writes audio samples to the player. The player puts them after the audio
+// samples that it has still to play, in the order of `samples`. Each sample
+// is of the audio stream info that the player has now. The player plays a
+// sample when its turn comes, so the app can write far ahead. The buffer of
+// a sample stays in the store, and can be written again, with the same
+// sample or with another one, as after a seek(). The player has an error,
+// and its error callback runs with DECODE, if the buffer store is
+// destroyed, if the `buffer` of a sample is not the id of a buffer of the
+// store, if the `drm_info` of a sample has more than one element, or one
+// that is not valid, if the player has no audio track, or if the end of the
+// audio stream was written. The player plays nothing after an error.
+// MODULE_IMPORT void write_audio_samples(Handle player,
+//                                        ARRAY(AudioSample) samples);
+void cobalt_player_write_audio_samples(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle player,
-    base::span<const CobaltMediaStoreSampleId> samples);
+    base::span<const CobaltPlayerAudioSample> samples);
+
+// Writes video samples to the player, as write_audio_samples() does for
+// audio. The player also has an error if the `side_data` of a sample has
+// more than one element, or one whose type is not of the enum.
+// MODULE_IMPORT void write_video_samples(Handle player,
+//                                        ARRAY(VideoSample) samples);
+void cobalt_player_write_video_samples(
+    const WasmEnvPtr& env,
+    CobaltRuntimeHandle player,
+    base::span<const CobaltPlayerVideoSample> samples);
 
 // Tells the player that the stream of `media_type` has no more samples
 // after those that were written: the player takes no more of them. A call

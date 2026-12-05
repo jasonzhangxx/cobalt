@@ -28,11 +28,10 @@
 #include "base/logging.h"
 #include "base/memory/weak_ptr.h"
 #include "cobalt/wasm/gen/host/media_host.h"
-#include "cobalt/wasm/gen/host/media_store_host.h"
 #include "cobalt/wasm/gen/host/runtime_host.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
+#include "cobalt/wasm/host/media/buffer_store.h"
 #include "cobalt/wasm/host/media/drm_system.h"
-#include "cobalt/wasm/host/media/media_store.h"
 #include "cobalt/wasm/host/media/player.h"
 #include "starboard/drm.h"
 
@@ -66,8 +65,8 @@ CobaltRuntimeHandle cobalt_player_create(
     CobaltPlayerDecoderStatusCallback decoder_status_callback,
     CobaltPlayerStatusCallback status_callback,
     CobaltPlayerErrorCallback error_callback) {
-  base::WeakPtr<MediaStore> store =
-      MediaStore::GetMediaStore(*env, store_handle);
+  base::WeakPtr<BufferStore> store =
+      BufferStore::GetBufferStore(*env, store_handle);
   if (!store) {
     return COBALT_RUNTIME_INVALID_HANDLE;
   }
@@ -153,13 +152,23 @@ void cobalt_player_update_video_stream_info(
   }
 }
 
-void cobalt_player_write_samples(
+void cobalt_player_write_audio_samples(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle player_handle,
-    base::span<const CobaltMediaStoreSampleId> samples) {
+    base::span<const CobaltPlayerAudioSample> samples) {
   Player* player = GetPlayer(env, player_handle);
   if (player) {
-    player->WriteSamples(samples);
+    player->WriteAudioSamples(samples);
+  }
+}
+
+void cobalt_player_write_video_samples(
+    const WasmEnvPtr& env,
+    CobaltRuntimeHandle player_handle,
+    base::span<const CobaltPlayerVideoSample> samples) {
+  Player* player = GetPlayer(env, player_handle);
+  if (player) {
+    player->WriteVideoSamples(samples);
   }
 }
 

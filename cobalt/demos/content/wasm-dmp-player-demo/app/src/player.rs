@@ -14,9 +14,9 @@
 
 //! Plays the streams of .dmp files with the Cobalt Wasm binding.
 //!
-//! play() puts every sample into a media store, makes a player for the
-//! store, and starts a timer. The rest happens in callbacks, which the host
-//! runs later:
+//! play() puts the bytes of every sample into a buffer store, makes a player
+//! for the store, and starts a timer. The rest happens in callbacks, which
+//! the host runs later:
 //!
 //!   the player is INITIALIZED   the app seeks to 0, writes every sample, and
 //!                               writes the end of each stream
@@ -28,8 +28,8 @@
 
 use std::cell::{Cell, RefCell};
 
+use cobalt_wasm::buffer_store::*;
 use cobalt_wasm::media::*;
-use cobalt_wasm::media_store::*;
 use cobalt_wasm::player::*;
 use cobalt_wasm::runtime::{CobaltRuntimeHandle, COBALT_RUNTIME_INVALID_HANDLE};
 use cobalt_wasm::system::*;
@@ -41,8 +41,8 @@ use crate::{done, log};
 const TICK_MS: u32 = 500;
 // The playback has failed when its position is the same for this many ticks.
 const STALLED_TICKS: u32 = 20;
-// How many samples one call gives to the media store.
-const SAMPLES_PER_CALL: usize = 64;
+// How many buffers one call gives to the buffer store.
+const BUFFERS_PER_CALL: usize = 64;
 // How far before its last sample a playback can say that it has ended.
 const END_TOLERANCE_US: i64 = 1_000_000;
 
@@ -63,8 +63,11 @@ struct Playback {
     store: CobaltRuntimeHandle,
     player: CobaltRuntimeHandle,
     timer: CobaltRuntimeHandle,
-    // The samples of the store, in the order in which they are written.
-    samples: Vec<CobaltMediaStoreSampleId>,
+    // The samples, in the order in which they are written. The store has
+    // the bytes of each, in a buffer: the app keeps the rest, and gives it
+    // to the player with each write.
+    audio_samples: Vec<CobaltPlayerAudioSample<'static>>,
+    video_samples: Vec<CobaltPlayerVideoSample<'static>>,
     has_audio: bool,
     has_video: bool,
     // The timestamp of the last sample, in microseconds.
@@ -286,63 +289,61 @@ pub fn describe(file: &Dmp) -> Result<String, String> {
     Ok(parts.join("; "))
 }
 
-// Puts the samples of `stream` into `store`, and their ids at the end of
-// `ids`.
-fn add_audio_samples(
+// Puts each of `data` into `store`, as a buffer, and gives the ids of the
+// buffers, in the same order.
+fn add_buffers(
+    store: CobaltRuntimeHandle,
+    data: &[&[u8]],
+) -> Result<Vec<CobaltBufferStoreBufferId>, String> {
+    let mut ids = Vec::with_capacity(data.len());
+    for chunk in data.chunks(BUFFERS_PER_CALL) {
+        let buffers: Vec<_> = chunk.iter().map(|data| CobaltBufferStoreBuffer { data }).collect();
+        let mut chunk_ids = [COBALT_BUFFER_STORE_INVALID_BUFFER_ID; BUFFERS_PER_CALL];
+        let chunk_ids = &mut chunk_ids[..buffers.len()];
+        let added = cobalt_buffer_store_add_buffers(store, &buffers, chunk_ids) as usize;
+        if added != buffers.len() {
+            return Err(format!("the buffer store took {added} of {} buffers", buffers.len()));
+        }
+        ids.extend_from_slice(chunk_ids);
+    }
+    Ok(ids)
+}
+
+// The samples of `stream`, as the player takes them: the bytes of each are
+// put into `store`, and the sample names the buffer that has them.
+fn audio_samples(
     store: CobaltRuntimeHandle,
     file: &Dmp,
     stream: &AudioStream,
-    ids: &mut Vec<CobaltMediaStoreSampleId>,
-) -> Result<(), String> {
-    for chunk in stream.samples.chunks(SAMPLES_PER_CALL) {
-        let samples: Vec<_> = chunk
-            .iter()
-            .map(|sample| CobaltMediaStoreAudioSample {
-                buffer: file.bytes(&sample.data),
-                timestamp: sample.timestamp,
-                discarded_duration_from_front: 0,
-                discarded_duration_from_back: 0,
-                drm_info: &[],
-            })
-            .collect();
-        let mut chunk_ids = [COBALT_MEDIA_STORE_INVALID_SAMPLE_ID; SAMPLES_PER_CALL];
-        let chunk_ids = &mut chunk_ids[..samples.len()];
-        let added = cobalt_media_store_add_audio_samples(store, &samples, chunk_ids) as usize;
-        if added != samples.len() {
-            return Err(format!("the media store took {added} of {} audio samples", samples.len()));
-        }
-        ids.extend_from_slice(chunk_ids);
-    }
-    Ok(())
+) -> Result<Vec<CobaltPlayerAudioSample<'static>>, String> {
+    let data: Vec<_> = stream.samples.iter().map(|sample| file.bytes(&sample.data)).collect();
+    let ids = add_buffers(store, &data)?;
+    let samples = stream.samples.iter().zip(ids).map(|(sample, buffer)| CobaltPlayerAudioSample {
+        buffer,
+        timestamp: sample.timestamp,
+        discarded_duration_from_front: 0,
+        discarded_duration_from_back: 0,
+        drm_info: &[],
+    });
+    Ok(samples.collect())
 }
 
-// As add_audio_samples(), for video.
-fn add_video_samples(
+// As audio_samples(), for video.
+fn video_samples(
     store: CobaltRuntimeHandle,
     file: &Dmp,
     stream: &VideoStream,
-    ids: &mut Vec<CobaltMediaStoreSampleId>,
-) -> Result<(), String> {
-    for chunk in stream.samples.chunks(SAMPLES_PER_CALL) {
-        let samples: Vec<_> = chunk
-            .iter()
-            .map(|sample| CobaltMediaStoreVideoSample {
-                buffer: file.bytes(&sample.data),
-                timestamp: sample.timestamp,
-                is_key_frame: sample.is_key_frame,
-                side_data: &[],
-                drm_info: &[],
-            })
-            .collect();
-        let mut chunk_ids = [COBALT_MEDIA_STORE_INVALID_SAMPLE_ID; SAMPLES_PER_CALL];
-        let chunk_ids = &mut chunk_ids[..samples.len()];
-        let added = cobalt_media_store_add_video_samples(store, &samples, chunk_ids) as usize;
-        if added != samples.len() {
-            return Err(format!("the media store took {added} of {} video samples", samples.len()));
-        }
-        ids.extend_from_slice(chunk_ids);
-    }
-    Ok(())
+) -> Result<Vec<CobaltPlayerVideoSample<'static>>, String> {
+    let data: Vec<_> = stream.samples.iter().map(|sample| file.bytes(&sample.data)).collect();
+    let ids = add_buffers(store, &data)?;
+    let samples = stream.samples.iter().zip(ids).map(|(sample, buffer)| CobaltPlayerVideoSample {
+        buffer,
+        timestamp: sample.timestamp,
+        is_key_frame: sample.is_key_frame,
+        side_data: &[],
+        drm_info: &[],
+    });
+    Ok(samples.collect())
 }
 
 /// Sets the video surface id that a player is made with. The host pairs the
@@ -363,11 +364,11 @@ pub fn set_experimental_features(features: Vec<(String, i64)>) {
 
 /// Starts to play the audio stream of the file `audio` and the video stream
 /// of the file `video`, together, or the one of them that is given. The
-/// files are not needed after the call: the media store has a copy of their
-/// samples. The player shows its video where the element of the page with
-/// the video surface id of set_video_surface_id() is, and has the
-/// experimental features of set_experimental_features(). An error if the
-/// playback can't start.
+/// files are not needed after the call: the buffer store has a copy of the
+/// bytes of their samples, and the app keeps the rest of each sample. The
+/// player shows its video where the element of the page with the video surface
+/// id of set_video_surface_id() is, and has the experimental features of
+/// set_experimental_features(). An error if the playback can't start.
 pub fn play(audio: Option<&Dmp>, video: Option<&Dmp>) -> Result<(), String> {
     if PLAYBACK.with(|playback| playback.borrow().is_some()) {
         return Err("a playback is in progress".into());
@@ -386,26 +387,28 @@ pub fn play(audio: Option<&Dmp>, video: Option<&Dmp>) -> Result<(), String> {
     let video_sizes = video.iter().flat_map(|(_, stream)| &stream.samples).map(|s| s.data.len());
     let size: usize = audio_sizes.chain(video_sizes).sum();
     let store =
-        i32::try_from(size).map_or(COBALT_RUNTIME_INVALID_HANDLE, cobalt_media_store_create);
+        i32::try_from(size).map_or(COBALT_RUNTIME_INVALID_HANDLE, cobalt_buffer_store_create);
     if store == COBALT_RUNTIME_INVALID_HANDLE {
-        return Err(format!("the platform has no media store of {size} bytes"));
+        return Err(format!("the platform has no buffer store of {size} bytes"));
     }
-    let mut samples = Vec::new();
     let added = audio
-        .map_or(Ok(()), |(file, stream)| add_audio_samples(store, file, stream, &mut samples))
-        .and_then(|()| {
-            video.map_or(Ok(()), |(file, stream)| {
-                add_video_samples(store, file, stream, &mut samples)
-            })
+        .map_or(Ok(Vec::new()), |(file, stream)| audio_samples(store, file, stream))
+        .and_then(|audio_samples| {
+            video
+                .map_or(Ok(Vec::new()), |(file, stream)| video_samples(store, file, stream))
+                .map(|video_samples| (audio_samples, video_samples))
         });
-    if let Err(error) = added {
-        cobalt_media_store_destroy(store);
-        return Err(error);
-    }
+    let (audio_samples, video_samples) = match added {
+        Ok(samples) => samples,
+        Err(error) => {
+            cobalt_buffer_store_destroy(store);
+            return Err(error);
+        }
+    };
     log(&format!(
-        "the media store has {} samples, {} bytes",
-        samples.len(),
-        cobalt_media_store_get_bytes_in_use(store)
+        "the buffer store has {} buffers, {} bytes",
+        audio_samples.len() + video_samples.len(),
+        cobalt_buffer_store_get_bytes_in_use(store)
     ));
 
     // Punch-out is the one output mode that create() takes for now.
@@ -446,14 +449,14 @@ pub fn play(audio: Option<&Dmp>, video: Option<&Dmp>) -> Result<(), String> {
         &error,
     );
     if player == COBALT_RUNTIME_INVALID_HANDLE {
-        cobalt_media_store_destroy(store);
+        cobalt_buffer_store_destroy(store);
         return Err("the platform made no player".into());
     }
     let tick = CobaltSystemTimerCallback::new(on_tick);
     let timer = cobalt_system_set_timer(TICK_MS, true, &tick);
     if timer == COBALT_RUNTIME_INVALID_HANDLE {
         cobalt_player_destroy(player);
-        cobalt_media_store_destroy(store);
+        cobalt_buffer_store_destroy(store);
         return Err("the platform made no timer".into());
     }
 
@@ -466,7 +469,8 @@ pub fn play(audio: Option<&Dmp>, video: Option<&Dmp>) -> Result<(), String> {
             store,
             player,
             timer,
-            samples,
+            audio_samples,
+            video_samples,
             has_audio: audio.is_some(),
             has_video: video.is_some(),
             last_timestamp,
@@ -559,14 +563,18 @@ impl Playback {
     // Gives the player all that it plays: it takes samples ahead of time.
     fn write_everything(&self) {
         cobalt_player_seek(self.player, 0);
-        cobalt_player_write_samples(self.player, &self.samples);
         if self.has_audio {
+            cobalt_player_write_audio_samples(self.player, &self.audio_samples);
             cobalt_player_write_end_of_stream(self.player, CobaltMediaType::Audio);
         }
         if self.has_video {
+            cobalt_player_write_video_samples(self.player, &self.video_samples);
             cobalt_player_write_end_of_stream(self.player, CobaltMediaType::Video);
         }
-        log(&format!("wrote {} samples, and the end of the stream", self.samples.len()));
+        log(&format!(
+            "wrote {} samples, and the end of the stream",
+            self.audio_samples.len() + self.video_samples.len()
+        ));
     }
 
     // One tick: tells the page where the player is, and sees whether it
@@ -603,7 +611,7 @@ impl Playback {
     fn end(self, ok: bool) {
         cobalt_system_cancel_timer(self.timer);
         cobalt_player_destroy(self.player);
-        cobalt_media_store_destroy(self.store);
+        cobalt_buffer_store_destroy(self.store);
         log(if ok { "the playback played to its end" } else { "the playback failed" });
         done(ok);
     }

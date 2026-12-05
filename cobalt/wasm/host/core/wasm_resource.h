@@ -25,7 +25,7 @@ enum class WasmResourceType : uint16_t {
   kUnknown = 0,  // Not the type of a class: no resource has it.
   kSystemTimer = 1,
   kDrmSystem = 2,
-  kMediaStore = 3,
+  kBufferStore = 3,
   kPlayer = 4,
 };
 

@@ -24,7 +24,6 @@
 #include "base/containers/span.h"
 #include "base/notimplemented.h"
 #include "cobalt/wasm/gen/host/media_host.h"
-#include "cobalt/wasm/gen/host/media_store_host.h"
 #include "cobalt/wasm/gen/host/player_host.h"
 #include "cobalt/wasm/gen/host/runtime_host.h"
 #include "cobalt/wasm/host/core/wasm_env.h"
@@ -35,7 +34,7 @@ namespace cobalt::wasm {
 // of a player: the platform can't make this one.
 CobaltRuntimeHandle cobalt_player_create(
     const WasmEnvPtr& env,
-    CobaltRuntimeHandle media_store,
+    CobaltRuntimeHandle buffer_store,
     CobaltRuntimeHandle drm_system,
     uint32_t video_surface_id,
     const CobaltMediaAudioStreamInfo& audio_stream_info,
@@ -84,10 +83,18 @@ void cobalt_player_update_video_stream_info(
 }
 
 // Nothing is written.
-void cobalt_player_write_samples(
+void cobalt_player_write_audio_samples(
     const WasmEnvPtr& env,
     CobaltRuntimeHandle player,
-    base::span<const CobaltMediaStoreSampleId> samples) {
+    base::span<const CobaltPlayerAudioSample> samples) {
+  NOTIMPLEMENTED_LOG_ONCE();
+}
+
+// Nothing is written.
+void cobalt_player_write_video_samples(
+    const WasmEnvPtr& env,
+    CobaltRuntimeHandle player,
+    base::span<const CobaltPlayerVideoSample> samples) {
   NOTIMPLEMENTED_LOG_ONCE();
 }
 

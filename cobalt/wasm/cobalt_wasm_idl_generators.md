@@ -121,8 +121,8 @@ python3 cobalt/wasm/tools/widl/widl_gen.py \
     --clang-format-style=file:.clang-format \
     --rustfmt=third_party/rust-toolchain/bin/rustfmt \
     --rustfmt-config=.rustfmt.toml \
-    cobalt/wasm/idl/drm.widl cobalt/wasm/idl/media.widl \
-    cobalt/wasm/idl/media_store.widl cobalt/wasm/idl/player.widl \
+    cobalt/wasm/idl/buffer_store.widl cobalt/wasm/idl/drm.widl \
+    cobalt/wasm/idl/media.widl cobalt/wasm/idl/player.widl \
     cobalt/wasm/idl/runtime.widl cobalt/wasm/idl/system.widl
 ```
 
@@ -406,7 +406,7 @@ Chapter 3 of the engine binding document defines the binding description: its me
 - **G9.2** *`raw_header`.* It is `<interface>_raw.h` in the directory of `--gen-include-dir`: `cobalt/wasm/gen/host/<interface>_raw.h` with the default.
 - **G9.3** *Layout.* Each import and each export is on a line of its own, so that a change of one function is a change of one line.
 
-*Example.* The start of `cobalt/wasm/gen/host/binding_description.json`. Its interfaces are in the order of the IDL files (G4.5): `runtime`, `drm`, `media`, `media_store`, `player`, `system`.
+*Example.* The start of `cobalt/wasm/gen/host/binding_description.json`. Its interfaces are in the order of the IDL files (G4.5): `runtime`, `buffer_store`, `drm`, `media`, `player`, `system`.
 
 ```json
 {
