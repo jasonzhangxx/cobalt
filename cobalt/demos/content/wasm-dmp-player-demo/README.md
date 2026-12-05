@@ -59,23 +59,36 @@ playback with a timer and with the callbacks of the player.
     of the URL, the player is made with those two. The platform does nothing
     with a key that it does not know.
 
+    The video is shown in a `<video>` element that fills the window. The
+    page gives the element a number, the video surface id, and the app makes
+    its player with the same id: Cobalt pairs the two, and the player shows
+    its video where the element is. A player of media that has video can't
+    be made without one. The id is 1. The parameter `surface` gives another:
+    with `&surface=7` at the end of the URL it is 7. The page also shows what
+    the element says: that it plays, and the size of its video.
+
 The page shows what the app does, and `PASS` when the player has played to
 the end of the media, or `FAIL`. The same lines are in the log of Cobalt, each
 after `wasm-dmp-player-demo:`. For the first of the two:
 
 ```
+the video is shown in a <video> element, with the video surface id 1
+the <video> element has a video of 1920 x 1080
 the Cobalt Wasm ABI of the host is 0.1
 a file of 69557 bytes: Vp9 video, 144 x 256, 300 samples, 3 of them key frames
-the video is shown in 1920 x 1080 pixels
+the player is made with the video surface id 1
 the media store has 300 samples, 16733 bytes
+the <video> element has a video of 144 x 256
 made a player: the media ends at 4.98 s
 the player is Initialized
 wrote 300 samples, and the end of the stream
 the player is Prerolling
+the <video> element plays
 the player is Presenting
 at 0.94 s, 69 video frames, 0 of them dropped
 ...
 the player is EndOfStream
+the <video> element is paused
 the playback played to its end
 ```
 

@@ -62,6 +62,8 @@ source_set("host") {
       "host/media/player.cc",
       "host/media/player.h",
       "host/media/player_host.cc",
+      "host/media/wasm_player_registry.cc",
+      "host/media/wasm_player_registry.h",
     ]
     deps += [
       "//media",

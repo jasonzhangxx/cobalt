@@ -81,14 +81,12 @@ CobaltRuntimeHandle cobalt_player_create(
       return COBALT_RUNTIME_INVALID_HANDLE;
     }
   }
-  // No surface can be given a number yet: whatever `video_surface_id` is, the
-  // player is paired with no surface, and the guest places it.
   if (output_mode != COBALT_PLAYER_OUTPUT_MODE_PUNCH_OUT) {
     LOG(ERROR) << "player: only the output mode PUNCH_OUT is supported.";
     return COBALT_RUNTIME_INVALID_HANDLE;
   }
   auto player = std::make_unique<Player>(
-      env, std::move(store), sb_drm_system, audio_stream_info,
+      env, std::move(store), sb_drm_system, video_surface_id, audio_stream_info,
       video_stream_info, output_mode, experimental_features,
       std::move(decoder_status_callback), std::move(status_callback),
       std::move(error_callback));

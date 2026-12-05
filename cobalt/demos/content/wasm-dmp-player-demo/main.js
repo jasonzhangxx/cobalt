@@ -18,8 +18,15 @@
 // whose audio is played, and `video` that of the file whose video is played.
 // The page needs one of the two at least. The parameter `features` has the
 // experimental features of the player, as "Key=1;Other.Key=2": the page can
-// do without it. The page also tells the worker the size of the window,
-// where the video is shown.
+// do without it.
+//
+// The video is shown in a <video> element that fills the window. A player
+// of media that has video needs a video surface: the page makes the element,
+// and gives the element and the worker the same number, the video surface
+// id. Cobalt pairs the element with the player that the app makes with that
+// id, and the player shows its video where the element is. The id is 1, or
+// the number above 0 that the parameter `surface` has. A page that plays
+// audio only makes no element.
 
 'use strict';
 
@@ -65,38 +72,39 @@ function waitForTheApp() {
   }
 }
 
-// The size of the window, in the pixels of the screen: the bounds of a player
-// are in those. It is 0 x 0 while the window has no size yet, which is so on
-// Android when the page starts.
-function windowSize() {
-  const ratio = window.devicePixelRatio || 1;
-  return {
-    width: Math.round(window.innerWidth * ratio),
-    height: Math.round(window.innerHeight * ratio),
-  };
-}
-
 const parameters = new URLSearchParams(location.search);
 const audioUrl = parameters.get('audio');
 const videoUrl = parameters.get('video');
 const features = parameters.get('features');
+// The video surface id of the player: 0, which is no surface, if the page
+// plays no video. Else the number of the parameter `surface`, or 1 if that
+// is not a number above 0.
+const videoSurfaceId = videoUrl ?
+    Math.max(0, parseInt(parameters.get('surface'), 10) || 0) || 1 :
+    0;
 let worker = null;
-// The size that the worker has, if it has one: only a new size is sent.
-let sentSize = null;
-
-// Tells the worker the size of the window, if the window has a size, and
-// another one than the worker has.
-function sendWindowSize() {
-  const size = windowSize();
-  if (size.width <= 0 || size.height <= 0) {
-    return;
-  }
-  if (sentSize && sentSize.width === size.width &&
-      sentSize.height === size.height) {
-    return;
-  }
-  sentSize = size;
-  worker.postMessage({type: 'bounds', width: size.width, height: size.height});
+// Makes the element that shows the video of the player with the video
+// surface id `id`: a <video> whose URL is a blob: URL with the fragment
+// "cobalt-video-surface=<id>". Cobalt gives such an element a web player
+// that plays nothing: it puts a hole for the video where the element is,
+// and tells the player of the app where that is. The blob has nothing: only
+// the URL counts.
+function addVideoElement(id) {
+  const video = document.createElement('video');
+  video.id = 'video';
+  video.src = URL.createObjectURL(new Blob([])) + '#cobalt-video-surface=' + id;
+  // The element follows the player of the app: it plays while that one
+  // plays. The page shows it, to say that the two are paired.
+  video.addEventListener('playing', () => log('the <video> element plays'));
+  video.addEventListener('pause', () => log('the <video> element is paused'));
+  video.addEventListener(
+      'resize',
+      () =>
+          log(`the <video> element has a video of ${video.videoWidth} x ` +
+              `${video.videoHeight}`));
+  video.addEventListener(
+      'error', () => log('the <video> element has an error'));
+  document.body.appendChild(video);
 }
 if (!audioUrl && !videoUrl) {
   log('No file to play. Give a .dmp file in the URL of the page, or two:');
@@ -123,10 +131,14 @@ if (!audioUrl && !videoUrl) {
     audioUrl,
     videoUrl,
     features,
+    videoSurfaceId,
   });
-  // The video fills the window. The worker gets the size of the window now,
-  // if the window has one, and whenever the window gets another one.
-  sendWindowSize();
-  window.addEventListener('resize', sendWindowSize);
+  if (videoSurfaceId) {
+    // The element fills the window, and Cobalt places the video of the
+    // player with the same id there.
+    log(`the video is shown in a <video> element, with the video surface ` +
+        `id ${videoSurfaceId}`);
+    addVideoElement(videoSurfaceId);
+  }
   waitForTheApp();
 }

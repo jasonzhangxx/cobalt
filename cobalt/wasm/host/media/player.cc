@@ -274,6 +274,7 @@ Player::Player(
     const WasmEnvPtr& env,
     base::WeakPtr<MediaStore> store,
     SbDrmSystem sb_drm_system,
+    uint32_t video_surface_id,
     const CobaltMediaAudioStreamInfo& audio_stream_info,
     const CobaltMediaVideoStreamInfo& video_stream_info,
     CobaltPlayerOutputMode output_mode,
@@ -282,6 +283,7 @@ Player::Player(
     CobaltPlayerStatusCallback status_callback,
     CobaltPlayerErrorCallback error_callback)
     : WasmResource(kType),
+      HostPlayerClient(video_surface_id),
       task_runner_(env->task_runner()),
       store_(std::move(store)),
       decoder_status_callback_(std::move(decoder_status_callback)),
@@ -297,6 +299,12 @@ Player::Player(
       video_stream_info.codec != COBALT_MEDIA_VIDEO_CODEC_NONE;
   if (!has_audio && !has_video) {
     LOG(ERROR) << "player: the media has no audio and no video.";
+    return;
+  }
+  // 0 is no surface, and video has to be shown on one.
+  if (has_video && video_surface_id == 0) {
+    LOG(ERROR) << "player: the media has video, so the video surface id "
+                  "can't be 0.";
     return;
   }
 
@@ -337,11 +345,18 @@ Player::Player(
                         sb_player_, kSbMediaTypeAudio)));
   }
   if (has_video) {
+    video_width_ = video_info.frame_width;
+    video_height_ = video_info.frame_height;
     video_stream_.emplace(std::move(video_info));
     video_max_samples_per_write_ = static_cast<size_t>(
         std::max(1, sb_player_interface_->GetMaximumNumberOfSamplesPerWrite(
                         sb_player_, kSbMediaTypeVideo)));
   }
+  // The player is made, and can be called by the registry from here on. A
+  // web player that came first says where the video is, and learns that it
+  // has a host player.
+  Register();
+  PublishPlayerState();
 }
 
 Player::~Player() {
@@ -352,7 +367,43 @@ void Player::OnWasmEnvShutdown() {
   DestroySbPlayer();
 }
 
+void Player::OnWebPlayerBoundsChanged(const WasmPlayerBounds& bounds) {
+  if (!task_runner_->RunsTasksInCurrentSequence()) {
+    // The thread of the web player, with the lock of the registry held:
+    // nothing of the player is used here but what a thread of Starboard
+    // uses too.
+    task_runner_->PostTask(
+        FROM_HERE,
+        base::BindOnce(&Player::OnWebPlayerBoundsChanged, weak_this_, bounds));
+    return;
+  }
+  is_placed_by_web_player_ = true;
+  if (!is_valid()) {
+    return;
+  }
+  sb_player_interface_->SetBounds(sb_player_, bounds.z_index, bounds.x,
+                                  bounds.y, bounds.width, bounds.height);
+}
+
+void Player::PublishPlayerState() {
+  if (!is_valid()) {
+    return;
+  }
+  WasmPlayerState state;
+  state.has_audio = audio_stream_.has_value();
+  state.has_video = video_stream_.has_value();
+  state.video_width = video_width_;
+  state.video_height = video_height_;
+  state.playing = has_presented_ && playback_rate_ > 0.0;
+  state.audible = state.has_audio && volume_ > 0.0;
+  UpdateHostPlayerState(state);
+}
+
 void Player::DestroySbPlayer() {
+  // The registry calls the player no more, and the web player learns that
+  // this host player is gone. It comes first: the registry can call the
+  // player on another thread until it has returned.
+  Unregister();
   // Not is_valid(): a player that has had an error has its SbPlayer still.
   if (SbPlayerIsValid(sb_player_)) {
     // No callback of Starboard comes after this, as SbPlayerBridge has it.
@@ -458,7 +509,12 @@ void Player::UpdateVideoStreamInfo(
                   "keeps the one that it has.";
     return;
   }
+  // The web player is told the new size now, though the samples that were
+  // written before are still to be played.
+  video_width_ = info.frame_width;
+  video_height_ = info.frame_height;
   video_stream_->UpdateStreamInfo(std::move(info));
+  PublishPlayerState();
 }
 
 void Player::WriteSamples(base::span<const CobaltMediaStoreSampleId> samples) {
@@ -520,7 +576,8 @@ void Player::SetBounds(int32_t z_index,
                        int32_t y,
                        int32_t width,
                        int32_t height) {
-  if (!is_valid() || width < 0 || height < 0) {
+  // The web player places the player once it has said where the video is.
+  if (!is_valid() || is_placed_by_web_player_ || width < 0 || height < 0) {
     return;
   }
   sb_player_interface_->SetBounds(sb_player_, z_index, x, y, width, height);
@@ -532,9 +589,13 @@ bool Player::SetPlaybackRate(double playback_rate) {
   if (!is_valid()) {
     return false;
   }
-  return sb_player_interface_->SetPlaybackRate(
-      sb_player_,
-      std::clamp(playback_rate, kMinPlaybackRate, kMaxPlaybackRate));
+  playback_rate = std::clamp(playback_rate, kMinPlaybackRate, kMaxPlaybackRate);
+  if (!sb_player_interface_->SetPlaybackRate(sb_player_, playback_rate)) {
+    return false;
+  }
+  playback_rate_ = playback_rate;
+  PublishPlayerState();
+  return true;
 }
 
 void Player::SetVolume(double volume) {
@@ -543,8 +604,9 @@ void Player::SetVolume(double volume) {
   if (!is_valid()) {
     return;
   }
-  sb_player_interface_->SetVolume(sb_player_,
-                                  std::clamp(volume, kMinVolume, kMaxVolume));
+  volume_ = std::clamp(volume, kMinVolume, kMaxVolume);
+  sb_player_interface_->SetVolume(sb_player_, volume_);
+  PublishPlayerState();
 }
 
 void Player::GetInfo(CobaltPlayerInfo* info) {
@@ -633,6 +695,11 @@ void Player::RunStatus(SbPlayerState state, int ticket) {
   if (!is_valid() ||
       (ticket != ticket_ && state != kSbPlayerStateInitialized)) {
     return;
+  }
+  if (state == kSbPlayerStatePresenting && !has_presented_) {
+    // The web player learns that the player plays, if its rate is above 0.
+    has_presented_ = true;
+    PublishPlayerState();
   }
   status_callback_.Run(handle(), FromSbPlayerState(state));
 }

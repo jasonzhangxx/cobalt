@@ -36,6 +36,7 @@
 #include "cobalt/wasm/host/core/wasm_env.h"
 #include "cobalt/wasm/host/core/wasm_resource.h"
 #include "cobalt/wasm/host/media/media_store.h"
+#include "cobalt/wasm/host/media/wasm_player_registry.h"
 #include "starboard/drm.h"
 #include "starboard/media.h"
 #include "starboard/player.h"
@@ -59,8 +60,22 @@ namespace cobalt::wasm {
 // calls back on its own threads, and the OnSb*() functions do nothing there
 // but post a Handle*() or Run*() function to the instance's thread, as
 // DrmSystem does. So the player needs no lock. The one member that a thread
-// of Starboard writes is `has_error_`, which is atomic.
-class Player final : public WasmResource {
+// of Starboard writes is `has_error_`, which is atomic. The player registry
+// calls OnWebPlayerBoundsChanged() on the thread of a web player, and it
+// does the same there: it posts itself to the instance's thread.
+//
+// A player that the guest makes with a video surface id is paired with the
+// web player of the <video> element that has the same id, through the
+// player registry: the player is a HostPlayerClient. It tells the web
+// player the size of its video, and whether it plays and can be heard, and
+// the web player tells it where the video is: from then on the guest does
+// not place the player.
+//
+// The video surface id 0 is no surface. A player of media that has video
+// can't have it: the constructor makes no player for it. A player of media
+// that has no video can: it is then paired with nothing.
+class Player final : public WasmResource,
+                     public WasmPlayerRegistry::HostPlayerClient {
  public:
   static constexpr WasmResourceType kType = WasmResourceType::kPlayer;
 
@@ -77,8 +92,10 @@ class Player final : public WasmResource {
 
   // Asks Starboard for a player. `env` is not null, and `store` is a media
   // store of that env, and not null. `sb_drm_system` is kSbDrmSystemInvalid
-  // if the stream has no encrypted parts. `output_mode` is punch-out, the
-  // one that the first version has: the caller has checked it.
+  // if the stream has no encrypted parts. `video_surface_id` is the one of
+  // create() of player.widl: any number, but not 0 if the media has video,
+  // which is_valid() says. `output_mode` is punch-out, the one that the
+  // first version has: the caller has checked it.
   // `experimental_features` are those that Starboard makes the player with:
   // they are the guest's, and are read only in the constructor. If is_valid()
   // is true, the caller gives the object to that env at once, with
@@ -87,6 +104,7 @@ class Player final : public WasmResource {
       const WasmEnvPtr& env,
       base::WeakPtr<MediaStore> store,
       SbDrmSystem sb_drm_system,
+      uint32_t video_surface_id,
       const CobaltMediaAudioStreamInfo& audio_stream_info,
       const CobaltMediaVideoStreamInfo& video_stream_info,
       CobaltPlayerOutputMode output_mode,
@@ -112,6 +130,8 @@ class Player final : public WasmResource {
   // an error of the player, and the samples after it are not looked at.
   void WriteSamples(base::span<const CobaltMediaStoreSampleId> samples);
   void WriteEndOfStream(CobaltMediaType media_type);
+  // Nothing once the web player has said where the video is: it places the
+  // player from then on.
   void SetBounds(int32_t z_index,
                  int32_t x,
                  int32_t y,
@@ -192,6 +212,15 @@ class Player final : public WasmResource {
   // system.
   void OnWasmEnvShutdown() override;
 
+  // WasmPlayerRegistry::HostPlayerClient: the web player says where the
+  // video is. The registry calls it on any thread: on another thread than
+  // that of the instance, it only posts itself to that thread.
+  void OnWebPlayerBoundsChanged(const WasmPlayerBounds& bounds) override;
+
+  // Tells the web player the state of the player as it is now. Nothing if
+  // the player can't play, or is paired with nothing.
+  void PublishPlayerState();
+
   void DestroySbPlayer();
 
   // Gives Starboard the next samples that wait, or the end of the stream,
@@ -259,6 +288,23 @@ class Player final : public WasmResource {
   // The ticket of the last seek. A callback of Starboard with another one
   // is of an earlier seek, and is dropped.
   int ticket_ = SB_PLAYER_INITIAL_TICKET;
+  // What the web player is told. The rate and the volume are those that the
+  // guest set last, and those that Starboard makes a player with until the
+  // guest sets them. The size is that of the video stream info that the
+  // guest gave last, and 0 if the player has no video.
+  double playback_rate_ = 1.0;
+  double volume_ = 1.0;
+  int video_width_ = 0;
+  int video_height_ = 0;
+  // The web player has said where the video is: the bounds of the guest
+  // count no more.
+  bool is_placed_by_web_player_ = false;
+  // Starboard has said once that the player presents. The player counts as
+  // playing from then on, while its rate is above 0, and not from when it is
+  // made: a guest that wants its player paused sets the rate 0 before that.
+  // It is never false again: a player that prerolls after a seek, or that is
+  // at the end of its stream, still counts as playing.
+  bool has_presented_ = false;
   // The audio and the video stream of the player. The constructor makes one
   // when it has made the SbPlayer, if the stream info of create() has a
   // codec, and it is there until the SbPlayer is destroyed: no stream comes

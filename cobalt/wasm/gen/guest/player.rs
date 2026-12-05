@@ -201,12 +201,12 @@ impl CobaltPlayerErrorCallback {
 //
 // `video_surface_id` names the surface where the player shows its video. It
 // is not a handle: the app picks the number, and gives the same one to the
-// surface. The host pairs the first player and the first surface that have
-// a number, and the player then shows its video where the surface is. A
-// later player with that number is paired with no surface. 0 is the surface
-// that the platform has: the app places the player on it with set_bounds(),
-// as it does a player that is paired with no surface. No surface can be
-// given a number yet, so a player is paired with none for now.
+// surface. The host pairs the player and the surface that have the same
+// number, and the player then shows its video where the surface is. The app
+// gives a number to one player and one surface at a time: the host does not
+// check that. 0 is no surface. A player of media that has video needs a
+// surface: the result is 0 if its `video_surface_id` is 0. A player of media
+// that has no video can have 0.
 //
 // `audio_stream_info` and `video_stream_info` are those of the first samples.
 // If the codec of one is NONE, the media has no such track: it has one track
@@ -361,8 +361,9 @@ pub fn cobalt_player_write_end_of_stream(player: CobaltRuntimeHandle, media_type
 // frame of the graphics. Of two players that overlap, the one with the
 // larger `z_index` is on top. Only a player with the output mode PUNCH_OUT
 // uses it. It can be called for every frame of the graphics. It does nothing
-// with a negative width or height, and nothing for a player that is paired
-// with a surface: the surface says where its video is.
+// with a negative width or height, and nothing once the surface of the
+// player has said where the video is: the surface places the player from
+// then on.
 // MODULE_IMPORT void set_bounds(Handle player, int32_t z_index, int32_t x,
 //                               int32_t y, int32_t width, int32_t height);
 pub fn cobalt_player_set_bounds(

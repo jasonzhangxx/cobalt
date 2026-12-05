@@ -28,10 +28,10 @@
 //!                               reads the text that the page put in the
 //!                               buffer, "Key=1;Other.Key=2": the
 //!                               experimental features of the player
-//!   demo_set_video_bounds(width, height)
-//!                               says where the video is shown: in a
-//!                               rectangle of this size, at the top left of
-//!                               the window
+//!   demo_set_video_surface_id(id)
+//!                               says where the video is shown: where the
+//!                               <video> element of the page with this video
+//!                               surface id is
 //!   demo_play()                 plays the audio and the video that were set,
 //!                               or the one of them that was
 //!
@@ -232,16 +232,16 @@ pub extern "C" fn demo_set_experimental_features(buffer: *const u8) -> u32 {
     }
 }
 
-/// Says where the video is shown: in a rectangle of `width` x `height`
-/// pixels, at the top left of the window. The app can't ask for the size of
-/// the window, so the page gives it. The bounds stay until they are set
-/// again: they are those of the video that plays now, and of the next
-/// demo_play(). Without them, the video is where the platform puts it.
+/// Sets the video surface id of the player that demo_play() makes. The page
+/// has a <video> element with the same id, and Cobalt shows the video of the
+/// player where that element is. 0, which is what the app has until this is
+/// called, is no surface: the host then makes a player only for media that
+/// has no video.
 #[no_mangle]
-pub extern "C" fn demo_set_video_bounds(width: i32, height: i32) {
+pub extern "C" fn demo_set_video_surface_id(video_surface_id: u32) {
     init();
-    log(&format!("the video is shown in {width} x {height} pixels"));
-    player::set_video_bounds(width, height);
+    log(&format!("the player is made with the video surface id {video_surface_id}"));
+    player::set_video_surface_id(video_surface_id);
 }
 
 /// Plays the audio and the video that were set, together, or the one of them

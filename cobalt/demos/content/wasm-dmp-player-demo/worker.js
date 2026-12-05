@@ -15,28 +15,20 @@
 // The worker of the Wasm dmp player demo. A guest module of the Cobalt Wasm
 // IDL runs in a dedicated worker: only there is CobaltWebAssembly. The page
 // (main.js) sends one message
-// {type: 'start', wasmUrl, audioUrl, videoUrl, features}, with the URL of the
-// module, the URL of the .dmp file of the audio, the URL of the .dmp file of
-// the video, and the experimental features of the player, as the text
-// "Key=1;Other.Key=2". One of the two files can be missing: its URL is then
-// null. So can the features. The page also sends a message
-// {type: 'bounds', width, height} with the size of the window, in the pixels
-// of the screen, when the window has a size, and for each new size: before
-// the start message, or after it. The worker answers with messages
-// {type: 'log', text} and, once, {type: 'done', ok}.
+// {type: 'start', wasmUrl, audioUrl, videoUrl, features, videoSurfaceId},
+// with the URL of the module, the URL of the .dmp file of the audio, the URL
+// of the .dmp file of the video, the experimental features of the player, as
+// the text "Key=1;Other.Key=2", and the video surface id of the player. One
+// of the two files can be missing: its URL is then null. So can the
+// features. The video surface id is that of the <video> element of the page
+// where the video is shown, and 0 if there is no video. The worker answers
+// with messages {type: 'log', text} and, once, {type: 'done', ok}.
 
 'use strict';
 
 // The instance of the app. The worker keeps it: Cobalt ends an instance that
 // script has let go.
 let instance = null;
-
-// The size of the window, {width, height}, once the page has told it: the
-// video is shown in a rectangle of this size.
-let videoBounds = null;
-
-// Whether the app has a video to show, so that it is told the bounds.
-let hasVideo = false;
 
 function log(text) {
   postMessage({type: 'log', text});
@@ -106,7 +98,7 @@ function giveExperimentalFeatures(app, features) {
   }
 }
 
-async function run({wasmUrl, audioUrl, videoUrl, features}) {
+async function run({wasmUrl, audioUrl, videoUrl, features, videoSurfaceId}) {
   if (typeof CobaltWebAssembly === 'undefined') {
     throw new Error(
         'CobaltWebAssembly is not defined: the demo needs a Cobalt that has ' +
@@ -129,32 +121,21 @@ async function run({wasmUrl, audioUrl, videoUrl, features}) {
   }
   if (video) {
     giveFile(app, app.demo_set_video_dmp, video, videoUrl);
-    hasVideo = true;
-    // The video fills the window. The page says how large that is: a worker
-    // has no window, and neither has the app. If the page has not said it
-    // yet, the video is where the platform puts it until the page does.
-    if (videoBounds) {
-      app.demo_set_video_bounds(videoBounds.width, videoBounds.height);
-    }
   }
   if (features) {
     giveExperimentalFeatures(app, features);
+  }
+  if (videoSurfaceId) {
+    // The page has a <video> element with this id: the app makes its player
+    // with the same one, and Cobalt pairs the two. A player of media that
+    // has video can't be made without one.
+    app.demo_set_video_surface_id(videoSurfaceId);
   }
   if (!app.demo_play()) {
     throw new Error('the app could not start the playback');
   }
   // The playback goes on in callbacks that Cobalt runs: the timer of the
   // app, and the callbacks of its player. The app calls done() at its end.
-}
-
-// The window has a size, or another size. The app is told now if it has a
-// video, and else when it gets one: the app moves the video of a playback
-// that is in progress.
-function setVideoBounds(width, height) {
-  videoBounds = {width, height};
-  if (instance && hasVideo && !isDone) {
-    instance.exports.demo_set_video_bounds(width, height);
-  }
 }
 
 // An export that throws has trapped. Cobalt does not know it, and would go on
@@ -169,11 +150,5 @@ function fail(error) {
 onmessage = (event) => {
   if (event.data.type === 'start') {
     run(event.data).catch(fail);
-  } else if (event.data.type === 'bounds') {
-    try {
-      setVideoBounds(event.data.width, event.data.height);
-    } catch (error) {
-      fail(error);
-    }
   }
 };

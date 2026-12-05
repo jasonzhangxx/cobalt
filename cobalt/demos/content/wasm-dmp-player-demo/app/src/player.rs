@@ -49,9 +49,9 @@ const END_TOLERANCE_US: i64 = 1_000_000;
 thread_local! {
     // The playback that is in progress. The callbacks find it here.
     static PLAYBACK: RefCell<Option<Playback>> = const { RefCell::new(None) };
-    // The width and the height of the rectangle where a player shows its
-    // video, once set_video_bounds() has set them.
-    static VIDEO_BOUNDS: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
+    // The video surface id that a player is made with: 0, which is no
+    // surface, until set_video_surface_id() has set another.
+    static VIDEO_SURFACE_ID: Cell<u32> = const { Cell::new(0) };
     // The experimental features that a player is made with: the key and the
     // value of each, once set_experimental_features() has set them.
     static EXPERIMENTAL_FEATURES: RefCell<Vec<(String, i64)>> =
@@ -345,19 +345,13 @@ fn add_video_samples(
     Ok(())
 }
 
-/// Sets where a player shows its video: a rectangle of `width` x `height`
-/// pixels, at the top left of the window. A punch-out player draws its video
-/// under the page, where the app says. The bounds are for the playback that
-/// is in progress, if it has video, and for those that start later.
-pub fn set_video_bounds(width: i32, height: i32) {
-    VIDEO_BOUNDS.with(|bounds| bounds.set(Some((width, height))));
-    let player = PLAYBACK.with(|playback| {
-        let playback = playback.borrow();
-        playback.as_ref().filter(|playback| playback.has_video).map(|playback| playback.player)
-    });
-    if let Some(player) = player {
-        cobalt_player_set_bounds(player, 0, 0, 0, width, height);
-    }
+/// Sets the video surface id that a player is made with. The host pairs the
+/// player with the <video> element of the page that has the same id, and
+/// the player shows its video where the element is. 0 is no surface: the
+/// host makes no player with it for media that has video. It is for the
+/// playbacks that start later.
+pub fn set_video_surface_id(video_surface_id: u32) {
+    VIDEO_SURFACE_ID.with(|id| id.set(video_surface_id));
 }
 
 /// Sets the experimental features that a player is made with: the key and
@@ -370,9 +364,10 @@ pub fn set_experimental_features(features: Vec<(String, i64)>) {
 /// Starts to play the audio stream of the file `audio` and the video stream
 /// of the file `video`, together, or the one of them that is given. The
 /// files are not needed after the call: the media store has a copy of their
-/// samples. The player shows its video where set_video_bounds() has said,
-/// and has the experimental features of set_experimental_features(). An
-/// error if the playback can't start.
+/// samples. The player shows its video where the element of the page with
+/// the video surface id of set_video_surface_id() is, and has the
+/// experimental features of set_experimental_features(). An error if the
+/// playback can't start.
 pub fn play(audio: Option<&Dmp>, video: Option<&Dmp>) -> Result<(), String> {
     if PLAYBACK.with(|playback| playback.borrow().is_some()) {
         return Err("a playback is in progress".into());
@@ -440,8 +435,8 @@ pub fn play(audio: Option<&Dmp>, video: Option<&Dmp>) -> Result<(), String> {
     let player = cobalt_player_create(
         store,
         COBALT_RUNTIME_INVALID_HANDLE,
-        // The surface that the platform has: the app places the video.
-        0,
+        // 0 is no surface: the host takes it only for media with no video.
+        VIDEO_SURFACE_ID.with(Cell::get),
         &audio_info,
         &video_info,
         output_mode,
@@ -453,11 +448,6 @@ pub fn play(audio: Option<&Dmp>, video: Option<&Dmp>) -> Result<(), String> {
     if player == COBALT_RUNTIME_INVALID_HANDLE {
         cobalt_media_store_destroy(store);
         return Err("the platform made no player".into());
-    }
-    if video.is_some() {
-        if let Some((width, height)) = VIDEO_BOUNDS.with(Cell::get) {
-            cobalt_player_set_bounds(player, 0, 0, 0, width, height);
-        }
     }
     let tick = CobaltSystemTimerCallback::new(on_tick);
     let timer = cobalt_system_set_timer(TICK_MS, true, &tick);
